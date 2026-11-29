@@ -27,6 +27,66 @@ fn next_flag_value(
 }
 
 ///|
+fn parent_dir_prefix(path : String) -> String {
+  let chars = path.to_array()
+  let mut last_sep = -1
+  for i, ch in chars {
+    if ch == '/' || ch == '\\' {
+      last_sep = i
+    }
+  }
+  if last_sep < 0 {
+    ""
+  } else {
+    let sb = StringBuilder()
+    for i = 0; i <= last_sep; i = i + 1 {
+      sb.write_char(chars[i])
+    }
+    sb.to_string()
+  }
+}
+
+///|
+async fn load_tla_with_instances(tla_path : String) -> @moon-tla.TlaModule {
+  let tla_src = @fs.read_file(tla_path).text()
+  let mods = @moon-tla.parse_modules(tla_src)
+  let main_raw = mods[0]
+  if main_raw.instances.is_empty() {
+    return main_raw
+  }
+  let lib_mods : Map[String, @moon-tla.TlaModule] = Map([])
+  for m in mods {
+    lib_mods[m.name] = m
+  }
+  let dir = parent_dir_prefix(tla_path)
+  let pending : Array[String] = []
+  for inst in main_raw.instances {
+    if !lib_mods.contains(inst.module_name) {
+      pending.push(inst.module_name)
+    }
+  }
+  let mut idx = 0
+  while idx < pending.length() {
+    let mname = pending[idx]
+    idx += 1
+    if lib_mods.contains(mname) {
+      continue
+    }
+    let dep_path = "\{dir}\{mname}.tla"
+    let dep_src = @fs.read_file(dep_path).text()
+    for dm in @moon-tla.parse_modules(dep_src) {
+      lib_mods[dm.name] = dm
+      for sub_inst in dm.instances {
+        if !lib_mods.contains(sub_inst.module_name) {
+          pending.push(sub_inst.module_name)
+        }
+      }
+    }
+  }
+  @moon-tla.expand_instances(main_raw, lib_mods)
+}
+
+///|
 async fn emit_text(content : String, out_path : String?) -> Unit {
   match out_path {
     Some(p) => @fs.write_file(p, content, create_mode=CreateOrTruncate)
@@ -110,8 +170,7 @@ async fn cmd_check(args : Array[String]) -> Int32 {
     }
   }
 
-  let tla_src = @fs.read_file(tla_path).text()
-  let tla_mod = @moon-tla.parse_module(tla_src)
+  let tla_mod = load_tla_with_instances(tla_path)
 
   let base_cfg = match cfg_path {
     Some(cp) => @moon-tla.parse_cfg(@fs.read_file(cp).text())
@@ -184,8 +243,7 @@ async fn cmd_parse(args : Array[String]) -> Int32 {
         raise @moon-tla.TlaError::InvalidInput("unknown option: \{other}")
     }
   }
-  let tla_src = @fs.read_file(tla_path).text()
-  let tla_mod = @moon-tla.parse_module(tla_src)
+  let tla_mod = load_tla_with_instances(tla_path)
   let def_names : Array[String] = []
   for d in tla_mod.defs {
     def_names.push(d.name)

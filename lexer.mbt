@@ -37,6 +37,7 @@ priv enum TokKind {
   MergeFunc // @@
   MapsTo // |->
   Arrow // ->
+  LArrow // <-
   DotDot // ..
   Dot // .
   Comma // ,
@@ -351,6 +352,12 @@ fn lex_tla(src : String) -> Array[Token] raise TlaError {
         let _ = advance()
         let _ = advance()
         tokens.push({ kind: Eventually, line: tok_line, col: tok_col, })
+        continue
+      }
+      if peek(1) == Some('-') {
+        let _ = advance()
+        let _ = advance()
+        tokens.push({ kind: LArrow, line: tok_line, col: tok_col, })
         continue
       }
       if peek(1) == Some('=') {

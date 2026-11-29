@@ -100,6 +100,8 @@ fn is_reserved_terminator(word : String) -> Bool {
     | "VARIABLE"
     | "VARIABLES"
     | "LOCAL"
+    | "INSTANCE"
+    | "WITH"
     | "RECURSIVE"
     | "ASSUME"
     | "ASSUMPTION"
@@ -174,6 +176,7 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
   let constants : Array[String] = []
   let variables : Array[String] = []
   let assumes : Array[Expr] = []
+  let instances : Array[InstanceDecl] = []
   let defs : Array[OpDef] = []
 
   while p.peek().kind != Eof && p.peek().kind != EqLine {
@@ -241,11 +244,82 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
       is_local = true
       let _ = p.advance()
     }
+    if p.is_kw("INSTANCE") {
+      let _ = p.advance()
+      let mod_name = p.expect_ident()
+      let subst : Array[(String, Expr)] = []
+      if p.is_kw("WITH") {
+        let _ = p.advance()
+        while true {
+          let lhs = p.expect_ident()
+          p.expect_kind(LArrow, "'<-'")
+          let rhs = p.parse_expr(0)
+          subst.push((lhs, rhs))
+          if p.peek().kind == Comma {
+            let _ = p.advance()
+          } else {
+            break
+          }
+        }
+      }
+      instances.push({
+        alias_name: None,
+        params: [],
+        module_name: mod_name,
+        subst,
+        is_local,
+      })
+      continue
+    }
+    // Check for named instance `Alias[(params)] == INSTANCE ModName [WITH ...]`
+    let saved_pos = p.pos
+    let alias_cand = p.expect_ident()
+    let inst_params : Array[String] = []
+    if p.peek().kind == LParen {
+      let _ = p.advance()
+      if p.peek().kind != RParen {
+        inst_params.push(p.expect_ident())
+        while p.peek().kind == Comma {
+          let _ = p.advance()
+          inst_params.push(p.expect_ident())
+        }
+      }
+      p.expect_kind(RParen, "')'")
+    }
+    p.expect_kind(DefEq, "'=='")
+    if p.is_kw("INSTANCE") {
+      let _ = p.advance()
+      let mod_name = p.expect_ident()
+      let subst : Array[(String, Expr)] = []
+      if p.is_kw("WITH") {
+        let _ = p.advance()
+        while true {
+          let lhs = p.expect_ident()
+          p.expect_kind(LArrow, "'<-'")
+          let rhs = p.parse_expr(0)
+          subst.push((lhs, rhs))
+          if p.peek().kind == Comma {
+            let _ = p.advance()
+          } else {
+            break
+          }
+        }
+      }
+      instances.push({
+        alias_name: Some(alias_cand),
+        params: inst_params,
+        module_name: mod_name,
+        subst,
+        is_local,
+      })
+      continue
+    }
+    p.pos = saved_pos
     let def = p.parse_op_def(is_local)
     defs.push(def)
   }
 
-  { name, extends, constants, variables, assumes, defs, }
+  { name, extends, constants, variables, assumes, instances, defs, }
 }
 
 ///|
@@ -684,18 +758,43 @@ fn Parser::parse_atom(self : Parser) -> Expr raise TlaError {
         return Fairness(kind, Ident(vars_name), action)
       }
       let _ = self.advance()
+      let inst_args : Array[Expr] = []
+      let mut has_parens = false
       if self.peek().kind == LParen {
+        has_parens = true
         let _ = self.advance()
-        let args : Array[Expr] = []
         if self.peek().kind != RParen {
-          args.push(self.parse_expr(0))
+          inst_args.push(self.parse_expr(0))
           while self.peek().kind == Comma {
             let _ = self.advance()
-            args.push(self.parse_expr(0))
+            inst_args.push(self.parse_expr(0))
           }
         }
         self.expect_kind(RParen, "')'")
-        Call(name, args)
+      }
+      if self.peek().kind == Bang {
+        let _ = self.advance()
+        let op_name = self.expect_ident()
+        let all_args = inst_args.copy()
+        if self.peek().kind == LParen {
+          let _ = self.advance()
+          if self.peek().kind != RParen {
+            all_args.push(self.parse_expr(0))
+            while self.peek().kind == Comma {
+              let _ = self.advance()
+              all_args.push(self.parse_expr(0))
+            }
+          }
+          self.expect_kind(RParen, "')'")
+        }
+        let qname = "\{name}!\{op_name}"
+        if all_args.is_empty() {
+          Ident(qname)
+        } else {
+          Call(qname, all_args)
+        }
+      } else if has_parens {
+        Call(name, inst_args)
       } else {
         Ident(name)
       }

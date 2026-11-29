@@ -839,6 +839,11 @@ fn check_temporal_expr(
     }
     // <>Q
     Unary(Eventually, q) => {
+      if expr_contains_temporal(ctx, q, 0) {
+        return check_general_ltl_gba(
+          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+        )
+      }
       let q_holds : Array[Bool] = Array::make(n, false)
       for i = 0; i < n; i = i + 1 {
         q_holds[i] = eval_state_pred_ctx(ctx, states[i].vals, q, prop_name)
@@ -852,8 +857,45 @@ fn check_temporal_expr(
         None => None
       }
     }
+    // [][Action]_vars (step/refinement action property)
+    Unary(Always, StutterAction(act, vars_e)) => {
+      for u = 0; u < n; u = u + 1 {
+        let vu = eval_vars_val(ctx, states[u].vals, vars_e)
+        for pair in adj[u] {
+          let w = pair.0
+          let vw = eval_vars_val(ctx, states[w].vals, vars_e)
+          if compare_val(vu, vw) == 0 {
+            continue
+          }
+          // Non-stuttering transition (u -> w) must satisfy `act`
+          let next_opt : Array[TlaVal?] = states[w].vals.map(v => Some(v))
+          let act_ctx : EvalCtx = {
+            defs: ctx.defs,
+            consts: ctx.consts,
+            var_index: ctx.var_index,
+            curr: Some(states[u].vals),
+            next: Some(next_opt),
+            locals: ctx.locals,
+            local_ops: ctx.local_ops,
+            at_val: None,
+            depth: 0,
+          }
+          let ok = expect_bool(eval_expr(act_ctx, act), prop_name)
+          if !ok {
+            let trace = reconstruct_bfs_trace(var_names, states, w)
+            return Some((prop_name, trace, None, w))
+          }
+        }
+      }
+      None
+    }
     // []P (box invariant property)
     Unary(Always, p) => {
+      if expr_contains_temporal(ctx, p, 0) {
+        return check_general_ltl_gba(
+          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+        )
+      }
       for i = 0; i < n; i = i + 1 {
         if !eval_state_pred_ctx(ctx, states[i].vals, p, prop_name) {
           let trace = reconstruct_bfs_trace(var_names, states, i)
@@ -862,16 +904,21 @@ fn check_temporal_expr(
       }
       None
     }
-    // Fallback: state predicate evaluated on all reachable states
-    other => {
-      for i = 0; i < n; i = i + 1 {
-        if !eval_state_pred_ctx(ctx, states[i].vals, other, prop_name) {
-          let trace = reconstruct_bfs_trace(var_names, states, i)
-          return Some((prop_name, trace, None, i))
+    // General LTL fallback via GPVW GBA product graph, or initial-state predicate
+    other =>
+      if expr_contains_temporal(ctx, other, 0) {
+        check_general_ltl_gba(
+          ctx, var_names, states, adj, init_ids, prop_name, other, fairness,
+        )
+      } else {
+        for i in init_ids {
+          if !eval_state_pred_ctx(ctx, states[i].vals, other, prop_name) {
+            let trace = reconstruct_bfs_trace(var_names, states, i)
+            return Some((prop_name, trace, None, i))
+          }
         }
+        None
       }
-      None
-    }
   }
 }
 

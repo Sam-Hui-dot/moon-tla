@@ -42,6 +42,12 @@ SPEC_ORDER = [
     "ChandyLamport",
     "BagsDemo",
     "SlidingWindow",
+    "TwoPhaseRefinement",
+    "ComplexLtlNested",
+    "ComplexLtlBuggy",
+    "LeaderLease",
+    "BakeryScale",
+    "RaftLogScale",
 ]
 
 

@@ -233,6 +233,7 @@ fn collect_unchanged_vars(
   out : Array[Int32],
 ) -> Unit raise TlaError {
   match target {
+    VarSlot(idx) => out.push(idx)
     Ident(name) =>
       match ctx.var_index.get(name) {
         Some(idx) => out.push(idx)
@@ -258,11 +259,14 @@ fn collect_unchanged_vars(
 fn match_target_var(ctx : EvalCtx, expr : Expr, is_init : Bool) -> Int32? {
   if is_init {
     match expr {
+      VarSlot(idx) => Some(idx)
       Ident(name) => ctx.var_index.get(name)
       _ => None
     }
   } else {
     match expr {
+      NextVarSlot(idx) => Some(idx)
+      Unary(Prime, VarSlot(idx)) => Some(idx)
       Unary(Prime, Ident(name)) => ctx.var_index.get(name)
       _ => None
     }
@@ -1053,13 +1057,232 @@ fn extract_spec(
 }
 
 ///|
+
+///|
+fn resolve_expr_slots(
+  expr : Expr,
+  var_index : Map[String, Int32],
+  bound : Set[String],
+) -> Expr {
+  match expr {
+    BoolLit(_)
+    | IntLit(_)
+    | StrLit(_)
+    | BuiltinSet(_)
+    | At
+    | VarSlot(_)
+    | NextVarSlot(_) => expr
+    Ident(name) =>
+      if !bound.contains(name) {
+        match var_index.get(name) {
+          Some(idx) => VarSlot(idx)
+          None => expr
+        }
+      } else {
+        expr
+      }
+    Unary(Prime, Ident(name)) =>
+      if !bound.contains(name) {
+        match var_index.get(name) {
+          Some(idx) => NextVarSlot(idx)
+          None => expr
+        }
+      } else {
+        expr
+      }
+    Call(name, args) =>
+      Call(name, args.map(a => resolve_expr_slots(a, var_index, bound)))
+    Unary(op, e) => Unary(op, resolve_expr_slots(e, var_index, bound))
+    Bin(op, a, b) =>
+      Bin(
+        op,
+        resolve_expr_slots(a, var_index, bound),
+        resolve_expr_slots(b, var_index, bound),
+      )
+    ConjList(xs) =>
+      ConjList(xs.map(x => resolve_expr_slots(x, var_index, bound)))
+    DisjList(xs) =>
+      DisjList(xs.map(x => resolve_expr_slots(x, var_index, bound)))
+    IfThenElse(c, t, e) =>
+      IfThenElse(
+        resolve_expr_slots(c, var_index, bound),
+        resolve_expr_slots(t, var_index, bound),
+        resolve_expr_slots(e, var_index, bound),
+      )
+    CaseExpr(arms, oth) =>
+      CaseExpr(
+        arms.map(p => {
+          (
+            resolve_expr_slots(p.0, var_index, bound),
+            resolve_expr_slots(p.1, var_index, bound),
+          )
+        }),
+        match oth {
+          Some(o) => Some(resolve_expr_slots(o, var_index, bound))
+          None => None
+        },
+      )
+    LetIn(defs, body) => {
+      let names : Array[String] = defs.map(d => d.name)
+      let nb = extend_bound(bound, names)
+      LetIn(
+        defs.map(d => {
+          let db = extend_bound(nb, d.params)
+          { ..d, body: resolve_expr_slots(d.body, var_index, db), }
+        }),
+        resolve_expr_slots(body, var_index, nb),
+      )
+    }
+    ForAll(gs, body) => {
+      let nb : Set[String] = Set([])
+      for k in bound {
+        nb.insert(k)
+      }
+      let ngs : Array[BoundGroup] = []
+      for g in gs {
+        ngs.push({
+          pats: g.pats,
+          domain: resolve_expr_slots(g.domain, var_index, nb),
+        })
+        for pat in g.pats {
+          bound_pat_names(pat, nb)
+        }
+      }
+      ForAll(ngs, resolve_expr_slots(body, var_index, nb))
+    }
+    Exists(gs, body) => {
+      let nb : Set[String] = Set([])
+      for k in bound {
+        nb.insert(k)
+      }
+      let ngs : Array[BoundGroup] = []
+      for g in gs {
+        ngs.push({
+          pats: g.pats,
+          domain: resolve_expr_slots(g.domain, var_index, nb),
+        })
+        for pat in g.pats {
+          bound_pat_names(pat, nb)
+        }
+      }
+      Exists(ngs, resolve_expr_slots(body, var_index, nb))
+    }
+    Choose(pat, dom, body) => {
+      let nd = resolve_expr_slots(dom, var_index, bound)
+      let nb : Set[String] = Set([])
+      for k in bound {
+        nb.insert(k)
+      }
+      bound_pat_names(pat, nb)
+      Choose(pat, nd, resolve_expr_slots(body, var_index, nb))
+    }
+    SetEnum(xs) => SetEnum(xs.map(x => resolve_expr_slots(x, var_index, bound)))
+    SetFilter(pat, dom, body) => {
+      let nd = resolve_expr_slots(dom, var_index, bound)
+      let nb : Set[String] = Set([])
+      for k in bound {
+        nb.insert(k)
+      }
+      bound_pat_names(pat, nb)
+      SetFilter(pat, nd, resolve_expr_slots(body, var_index, nb))
+    }
+    SetMap(body, gs) => {
+      let nb : Set[String] = Set([])
+      for k in bound {
+        nb.insert(k)
+      }
+      let ngs : Array[BoundGroup] = []
+      for g in gs {
+        ngs.push({
+          pats: g.pats,
+          domain: resolve_expr_slots(g.domain, var_index, nb),
+        })
+        for pat in g.pats {
+          bound_pat_names(pat, nb)
+        }
+      }
+      SetMap(resolve_expr_slots(body, var_index, nb), ngs)
+    }
+    TupleLit(xs) =>
+      TupleLit(xs.map(x => resolve_expr_slots(x, var_index, bound)))
+    RecordLit(fs) =>
+      RecordLit(fs.map(p => (p.0, resolve_expr_slots(p.1, var_index, bound))))
+    RecordSet(fs) =>
+      RecordSet(fs.map(p => (p.0, resolve_expr_slots(p.1, var_index, bound))))
+    FuncDef(gs, body) => {
+      let nb : Set[String] = Set([])
+      for k in bound {
+        nb.insert(k)
+      }
+      let ngs : Array[BoundGroup] = []
+      for g in gs {
+        ngs.push({
+          pats: g.pats,
+          domain: resolve_expr_slots(g.domain, var_index, nb),
+        })
+        for pat in g.pats {
+          bound_pat_names(pat, nb)
+        }
+      }
+      FuncDef(ngs, resolve_expr_slots(body, var_index, nb))
+    }
+    FuncSet(d, c) =>
+      FuncSet(
+        resolve_expr_slots(d, var_index, bound),
+        resolve_expr_slots(c, var_index, bound),
+      )
+    FuncApply(f, args) =>
+      FuncApply(
+        resolve_expr_slots(f, var_index, bound),
+        args.map(a => resolve_expr_slots(a, var_index, bound)),
+      )
+    RecordField(r, fld) =>
+      RecordField(resolve_expr_slots(r, var_index, bound), fld)
+    Except(base, clauses) =>
+      Except(
+        resolve_expr_slots(base, var_index, bound),
+        clauses.map(cl => {
+          path: cl.path.map(st => {
+            match st {
+              Index(xs) =>
+                Index(xs.map(x => resolve_expr_slots(x, var_index, bound)))
+              Field(f) => Field(f)
+            }
+          }),
+          value: resolve_expr_slots(cl.value, var_index, bound),
+        }),
+      )
+    StutterAction(a, v) =>
+      StutterAction(
+        resolve_expr_slots(a, var_index, bound),
+        resolve_expr_slots(v, var_index, bound),
+      )
+    Fairness(k, v, a) =>
+      Fairness(
+        k,
+        resolve_expr_slots(v, var_index, bound),
+        resolve_expr_slots(a, var_index, bound),
+      )
+  }
+}
+
+///|
 fn build_eval_ctx(
   tla_mod : TlaModule,
   cfg : TlaConfig,
 ) -> EvalCtx raise TlaError {
+  let var_index : Map[String, Int32] = Map([])
+  for i = 0; i < tla_mod.variables.length(); i = i + 1 {
+    var_index.set(tla_mod.variables[i], i)
+  }
   let defs : Map[String, OpDef] = Map([])
   for d in tla_mod.defs {
-    defs.set(d.name, d)
+    let bound : Set[String] = Set([])
+    for p in d.params {
+      bound.insert(p)
+    }
+    let resolved_body = resolve_expr_slots(d.body, var_index, bound)
+    defs.set(d.name, { ..d, body: resolved_body, })
   }
   for ov in cfg.overrides {
     match defs.get(ov.1) {
@@ -1076,11 +1299,7 @@ fn build_eval_ctx(
       raise CfgError("CONSTANT '\{c}' is not assigned in .cfg")
     }
   }
-  let var_index : Map[String, Int32] = Map([])
-  for i = 0; i < tla_mod.variables.length(); i = i + 1 {
-    var_index.set(tla_mod.variables[i], i)
-  }
-  {
+  let base_ctx : EvalCtx = {
     defs,
     consts,
     var_index,
@@ -1091,6 +1310,28 @@ fn build_eval_ctx(
     at_val: None,
     depth: 0,
   }
+  // Pre-evaluate constant 0-arg value definitions (e.g. Quorum, Ballot, Procs) once at startup
+  for d in tla_mod.defs {
+    if d.params.is_empty() && !consts.contains(d.name) {
+      match defs.get(d.name) {
+        Some(rd) => {
+          let val_opt : TlaVal? = Some(eval_expr(base_ctx, rd.body)) catch {
+            _ => None
+          }
+          match val_opt {
+            Some(v) =>
+              match v {
+                Bool(_) => ()
+                _ => consts.set(d.name, v)
+              }
+            None => ()
+          }
+        }
+        None => ()
+      }
+    }
+  }
+  base_ctx
 }
 
 ///|
@@ -1530,13 +1771,44 @@ pub fn check_module(
 }
 
 ///|
-/// Convenience entry point: parse both `.tla` and `.cfg` source strings and run model checking.
+/// Convenience entry point: parse `.tla` (supporting multi-module `INSTANCE WITH` in the same source)
+/// and `.cfg` source strings and run model checking.
 pub fn check_spec_sources(
   tla_src : String,
   cfg_src : String,
   options~ : CheckOptions = check_options(),
 ) -> CheckResult raise TlaError {
-  let tla_mod = parse_module(tla_src)
+  let mods = parse_modules(tla_src)
+  let main_raw = mods[0]
+  let lib_mods : Map[String, TlaModule] = Map([])
+  for m in mods {
+    lib_mods[m.name] = m
+  }
+  let tla_mod = expand_instances(main_raw, lib_mods)
+  let cfg = parse_cfg(cfg_src)
+  check_module(tla_mod, cfg, options~)
+}
+
+///|
+/// Check a TLA+ specification alongside external library module sources for `INSTANCE ModName [WITH ...]`.
+pub fn check_spec_sources_with_modules(
+  tla_src : String,
+  cfg_src : String,
+  extra_module_sources : Array[String],
+  options~ : CheckOptions = check_options(),
+) -> CheckResult raise TlaError {
+  let mods = parse_modules(tla_src)
+  let main_raw = mods[0]
+  let lib_mods : Map[String, TlaModule] = Map([])
+  for m in mods {
+    lib_mods[m.name] = m
+  }
+  for src in extra_module_sources {
+    for m in parse_modules(src) {
+      lib_mods[m.name] = m
+    }
+  }
+  let tla_mod = expand_instances(main_raw, lib_mods)
   let cfg = parse_cfg(cfg_src)
   check_module(tla_mod, cfg, options~)
 }

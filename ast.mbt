@@ -188,6 +188,8 @@ pub(all) enum Expr {
   StrLit(String)
   BuiltinSet(String)
   Ident(String)
+  VarSlot(Int32)
+  NextVarSlot(Int32)
   At
   Call(String, Array[Expr])
   Unary(UnaryOp, Expr)
@@ -222,6 +224,23 @@ pub extend Expr with @debug.Debug::{to_repr}
 pub extend Expr with Eq::{not_equal, equal}
 
 ///|
+/// Module instantiation declaration (`[Alias ==] INSTANCE ModName [WITH p <- e, ...]`).
+#derive(Debug, Eq)
+pub(all) struct InstanceDecl {
+  alias_name : String?
+  params : Array[String]
+  module_name : String
+  subst : Array[(String, Expr)]
+  is_local : Bool
+}
+
+///|
+pub extend InstanceDecl with @debug.Debug::{to_repr}
+
+///|
+pub extend InstanceDecl with Eq::{not_equal, equal}
+
+///|
 /// Parsed TLA+ module.
 #derive(Debug, Eq)
 pub(all) struct TlaModule {
@@ -230,6 +249,7 @@ pub(all) struct TlaModule {
   constants : Array[String]
   variables : Array[String]
   assumes : Array[Expr]
+  instances : Array[InstanceDecl]
   defs : Array[OpDef]
 }
 

@@ -793,6 +793,23 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
             "cannot enumerate infinite built-in set '\{name}' (use inside \\in)",
           )
       }
+    VarSlot(idx) =>
+      match ctx.curr {
+        Some(st) => st[idx]
+        None => raise EvalError("UNASSIGNED_VAR:slot_\{idx}")
+      }
+    NextVarSlot(idx) =>
+      match ctx.next {
+        Some(ns) =>
+          match ns[idx] {
+            Some(v) => v
+            None => raise EvalError("UNASSIGNED_PRIMED:slot_\{idx}")
+          }
+        None =>
+          raise EvalError(
+            "primed variable slot '\{idx}' evaluated outside action context",
+          )
+      }
     Ident(name) => {
       if name == "EmptyBag" {
         return Tuple([])
