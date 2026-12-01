@@ -136,6 +136,39 @@ PRESET_META = [
         "check_deadlock": True,
         "description": "4-node fair token ring verifying \\A n \\in Nodes : []<>(holder = n) under WF_holder(Next).",
     },
+    {
+        "id": "TwoPhaseRefinement",
+        "title": "Two-Phase Commit Refines TCommit (INSTANCE WITH)",
+        "tag": "Refinement",
+        "pair": "TwoPhase",
+        "check_deadlock": True,
+        "extra_modules": ["TCommit"],
+        "description": "Lamport refinement mapping via TC == INSTANCE TCommit WITH rmState <- rmState, verifying both INVARIANT TC!TCConsistent and temporal step property TC!TCSpec across 288 states.",
+    },
+    {
+        "id": "ComplexLtlNested",
+        "title": "Nested LTL via GPVW Generalized Buchi (Safe)",
+        "tag": "GBA LTL",
+        "pair": "ComplexLtlBuggy",
+        "check_deadlock": True,
+        "description": "Verifies general nested temporal formulas <>(phase = \"live\" /\\ [](count >= 2)) and ([]<>(count = 3)) => (<>[](phase = \"live\")) using on-the-fly GPVW Generalized Buchi Automaton.",
+    },
+    {
+        "id": "ComplexLtlBuggy",
+        "title": "Nested LTL Oscillation (GBA Fair Lasso Bug)",
+        "tag": "GBA Bug",
+        "pair": "ComplexLtlNested",
+        "check_deadlock": True,
+        "description": "Violates <>(mode = \"b\" /\\ [](x = 1)) under weak fairness; GPVW GBA product graph + Emerson-Lei SCC pruning synthesizes the exact 4-state fair lasso counterexample.",
+    },
+    {
+        "id": "LeaderLease",
+        "title": "Distributed Leader Lease Renewal (Safe)",
+        "tag": "Safe",
+        "pair": None,
+        "check_deadlock": True,
+        "description": "3-node leader lease protocol with bounded term progression, lease renewal, and expiry verifying LeaseSafety across 22 reachable states.",
+    },
 ]
 
 
@@ -158,7 +191,10 @@ def main() -> None:
         tla_path = SPECS_DIR / f"{meta['id']}.tla"
         cfg_path = SPECS_DIR / f"{meta['id']}.cfg"
         entry = dict(meta)
-        entry["tla"] = tla_path.read_text(encoding="utf-8")
+        tla_text = tla_path.read_text(encoding="utf-8")
+        for extra_mod in meta.get("extra_modules", []):
+            tla_text += "\n\n" + (SPECS_DIR / f"{extra_mod}.tla").read_text(encoding="utf-8")
+        entry["tla"] = tla_text
         entry["cfg"] = cfg_path.read_text(encoding="utf-8")
         samples.append(entry)
 

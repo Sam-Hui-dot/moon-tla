@@ -13,38 +13,37 @@ Running `moon-tla` on `demo/specs/RaftSplitBrainBuggy.tla` (3-node Raft election
 
 ![Raft Split-Brain Counterexample Trace](docs/assets/raft-splitbrain-trace.svg)
 
-## Official Java TLC `v1.7.4` Differential Oracle
+## Official Java TLC `v1.7.4` Differential Oracle (`30/30` Exact Match)
 
-All 16 specifications in `demo/specs/` are executed unmodified by both Native `moon-tla` (`--release`) and official Java `tlc2.TLC` (`tla2tools.jar v1.7.4`, `-workers 1` deterministic BFS) in `demo/verify_tlc.py` and in GitHub Actions CI:
+All 30 specifications in `demo/specs/` are executed unmodified by both Native `moon-tla` (`--release`) and official Java `tlc2.TLC` (`tla2tools.jar v1.7.4`, `-workers 1` deterministic BFS) in `demo/verify_tlc.py` and in GitHub Actions CI:
 
-| Protocol | Verdict (Both) | Distinct States (`moon-tla` / TLC) | Diameter (`moon-tla` / TLC) | Trace / Lasso | Native `moon-tla` | JVM `TLC v1.7.4` | End-to-End Ratio |
+| Protocol (Highlights from 30/30 Suite) | Verdict (Both) | Distinct States (`moon-tla` / TLC) | Diameter (`moon-tla` / TLC) | Trace / Lasso | Native `moon-tla` | JVM `TLC v1.7.4` | Ratio |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `DieHard` | `INVARIANT:NotSolved` | 14 / 14 | — | 7 states | 128.6 ms | 1022.4 ms | 8.0x |
-| `TwoPhase` | `OK` | 288 / 288 | 11 / 11 | — | 38.2 ms | 722.9 ms | 18.9x |
-| `TwoPhaseBuggy` | `INVARIANT:TCConsistent` | 158 / 158 | — | 6 states | 41.1 ms | 897.1 ms | 21.8x |
-| `TwoPhaseSym` (`SYMMETRY`) | `OK` | **80 / 80** | 11 / 11 | — | 28.0 ms | 746.0 ms | 26.6x |
-| `MutexPeterson` | `OK` | 26 / 26 | 8 / 8 | — | 22.7 ms | 703.5 ms | 31.0x |
-| `MutexBuggy` | `INVARIANT:MutualExclusion` | 9 / 9 | — | 5 states | 28.6 ms | 711.2 ms | 24.8x |
-| `PetersonLiveness` (Per-Action `WF`) | `OK` | 26 / 26 | 8 / 8 | — | 20.5 ms | 739.9 ms | 36.1x |
-| `StarvationBuggy` (Per-Action `WF`) | `LIVENESS:StarvationFree` | 8 / 8 | — | 5 states (loop@2) | 14.8 ms | 898.3 ms | 60.6x |
-| `RaftElection` | `OK` | 282 / 282 | 8 / 8 | — | 48.1 ms | 751.0 ms | 15.6x |
-| `RaftSplitBrainBuggy` | `INVARIANT:ElectionSafety` | 597 / 597 | — | 7 states | 47.2 ms | 947.3 ms | 20.1x |
-| `PaxosConsensus` (Synod Paxos) | `OK` | **3,921 / 3,921** | 17 / 17 | — | 1167.6 ms | 946.3 ms | 0.8x |
-| `BankTransfer` | `OK` | 5 / 5 | 3 / 3 | — | 30.1 ms | 693.5 ms | 23.0x |
-| `BankTransferBuggy` | `INVARIANT:NoOverdraft` | 15 / 15 | — | 5 states | 27.9 ms | 708.8 ms | 25.4x |
-| `DiningPhilosophers` | `DEADLOCK` | 14 / 14 | — | 4 states | 29.5 ms | 708.5 ms | 24.0x |
-| `TokenRing` | `OK` | 8 / 8 | 5 / 5 | — | 29.0 ms | 720.9 ms | 24.8x |
-| `TokenRingLiveness` (`[]<>`) | `OK` | 4 / 4 | 4 / 4 | — | 16.8 ms | 883.4 ms | 52.6x |
-| **Total (16 specs)** | **16/16 EXACT** | **16/16 EXACT** | **9/9 EXACT** | **7/7 EXACT** | **1718.8 ms** | **12801.3 ms** | **7.4x** |
+| `RaftLogScale` (Large-Scale Consensus) | `OK` | **29,923 / 29,923** | 22 / 22 | — | 1,814.9 ms | 1,302.3 ms | 0.7x |
+| `PaxosConsensus` (Synod Paxos) | `OK` | **3,921 / 3,921** | 17 / 17 | — | **527.3 ms** | 996.9 ms | **1.9x** |
+| `PaxosSym` (`SYMMETRY`) | `OK` | **857 / 857** | 17 / 17 | — | **322.1 ms** | 837.7 ms | **2.6x** |
+| `TwoPhaseRefinement` (`INSTANCE WITH`) | `OK` | **288 / 288** | 11 / 11 | — | **30.7 ms** | 741.3 ms | **24.2x** |
+| `TwoPhaseSym` (`SYMMETRY`) | `OK` | **80 / 80** | 11 / 11 | — | **20.5 ms** | 728.3 ms | **35.6x** |
+| `RaftElection` / `RaftElectionSym` | `OK` | 282 / 56 | 8 / 8 | — | **28.5 / 22.4 ms** | 756.8 / 725.0 ms | **26.5x / 32.3x** |
+| `RaftSplitBrainBuggy` | `INVARIANT:ElectionSafety` | 597 / 597 | — | 7 states | **32.1 ms** | 731.1 ms | **22.8x** |
+| `BakeryScale` (3-Process Bakery) | `OK` | 200 / 200 | 18 / 18 | — | **21.6 ms** | 743.5 ms | **34.4x** |
+| `ComplexLtlNested` (GPVW GBA LTL) | `OK` | 5 / 5 | 5 / 5 | — | **13.9 ms** | 711.3 ms | **51.2x** |
+| `ComplexLtlBuggy` (GPVW GBA Lasso) | `LIVENESS:NeverStaysHigh` | 2 / 2 | — | 4 states (loop@1) | **13.8 ms** | 716.9 ms | **51.9x** |
+| `StarvationBuggy` (Per-Action `WF`) | `LIVENESS:StarvationFree` | 8 / 8 | — | 5 states (loop@2) | **15.1 ms** | 715.8 ms | **47.4x** |
+| `StabilityBuggy` (`<>[]` Stability) | `LIVENESS:EventuallyAlwaysWarm` | 2 / 2 | — | 4 states (loop@2) | **14.9 ms** | 681.3 ms | **45.6x** |
+| **Total (All 30/30 Specs)** | **30/30 EXACT** | **30/30 EXACT** | **EXACT** | **EXACT** | **3,212.0 ms** | **22,649.0 ms** | **7.1x faster** |
 
-*Measurement note: Wall-clock timings were recorded on Windows (JDK 17 vs MoonBit native release) and reflect end-to-end single-invocation CLI execution; on small-to-medium state spaces JVM startup dominates Java TLC's time, whereas on larger state spaces (`PaxosConsensus`, 3,921 states) JIT-compiled Java TLC catches up (`946 ms` vs `1168 ms`).*
+*Measurement note: Wall-clock timings were recorded on Windows (JDK 17 vs MoonBit native release) and reflect end-to-end single-invocation CLI execution; on small-to-medium state spaces (including 3,921-state `PaxosConsensus`) native `moon-tla` is 1.9x–57x faster than JVM TLC, while on 29,923-state / 143,953-generated-state `RaftLogScale` JIT-compiled Java TLC runs at `1.30s` vs native `moon-tla`'s `1.81s`.*
 
-## Supported TLA+ & TLC Feature Set (`0.2.0`)
+## Supported TLA+ & TLC Feature Set (`0.4.0`)
 
-See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic conformance matrix and known gaps. Key additions in `0.2.0`:
-- **Symmetry Reduction (`symmetry.mbt`)**: `SYMMETRY SymName` with `Permutations(S)` (exact lexicographically minimum canonical orbit representative for $|G| \le 120$, compressing `TwoPhaseSym` from `288` down to `80` states — exact match with Java TLC).
-- **Per-Action `WF_v(A)` / `SF_v(A)` Emerson-Lei SCC Liveness (`liveness.mbt`)**: Top-level and quantified fairness (`\A p \in S : WF_v(Act(p))` / `SF_v(Act(p))`), iterative SCC fairness pruning, `[]<>Q` and `\A`-quantified temporal properties, and Prefix/Cycle Lasso trace highlighting.
-- **`RECURSIVE` Operator Declarations (`parser.mbt`, `eval.mbt`)**: Standard `RECURSIVE Op(_, _)` declarations with depth-bounded evaluation.
+See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic conformance matrix and known gaps. Key additions through `0.4.0`:
+- **`INSTANCE ModName [WITH ...]` & Refinement Mapping (`instance.mbt`, `v0.4.0`)**: Named (`TC == INSTANCE TCommit WITH rmState <- rmState`), unnamed, and parameterized module instantiation with same-file multi-module parsing, sibling `.tla` CLI auto-loading, capture-avoiding substitution with `Prime` distribution, and `[][Action]_vars` step-refinement verification (`TwoPhaseRefinement`).
+- **General LTL via GPVW Generalized Büchi Automaton (`buchi.mbt`, `v0.4.0`)**: Arbitrary nested propositional LTL (`[]`, `<>`, `~>`, `/\`, `\/`, `=>`, `~`) compiled to NNF and on-the-fly GPVW GBA product graph with Emerson-Lei fair SCC pruning and shortest fair lasso reconstruction (`ComplexLtlNested`, `ComplexLtlBuggy`).
+- **Compile-Time `VarSlot` Direct Addressing & Zero-Copy Lexical Chains (`eval.mbt`, `checker.mbt`, `v0.3.0–0.4.0`)**: Direct array slot resolution for state/primed variables, startup constant pre-evaluation, and persistent `LocalEnv`/`LocalOps` cons-lists.
+- **Symmetry Reduction (`symmetry.mbt`)**: `SYMMETRY SymName` with `Permutations(S)` (exact lexicographically minimum canonical orbit representative for $|G| \le 120$, compressing `TwoPhaseSym` `288 -> 80`, `RaftElectionSym` `282 -> 56`, `PaxosSym` `3,921 -> 857`).
+- **Per-Action `WF_v(A)` / `SF_v(A)` Emerson-Lei SCC Liveness (`liveness.mbt`)**: Top-level and quantified fairness (`\A p \in S : WF_v(Act(p))` / `SF_v(Act(p))`), `[]<>Q`, `<>[]P`, `[](P => <>[]Q)`, `<>[]P => []<>Q`, and Prefix/Cycle Lasso trace highlighting.
+- **`RECURSIVE` Operator Declarations & `EXTENDS Bags`**: Standard `RECURSIVE Op(_, _)` and `Bags` multiset primitives.
 
 - **Parser (`lexer.mbt`, `parser.mbt`, `cfg.mbt`)**:
   - Module headers/footers (`---- MODULE Name ----` / `====`), `EXTENDS`, `CONSTANTS`, `VARIABLES`, `ASSUME`, `LOCAL`, line comments `\*`, nested block comments `(* ... *)`.
