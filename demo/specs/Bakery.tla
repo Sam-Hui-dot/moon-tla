@@ -1,4 +1,6 @@
 ---- MODULE Bakery ----
+\* Adapted from tlaplus/Examples (https://github.com/tlaplus/Examples)
+\* Copyright (c) 2016 The TLA+ project and other contributors (MIT License; see demo/specs/LICENSE)
 EXTENDS Integers
 CONSTANTS MaxTicket
 VARIABLES pc, num, choosing
