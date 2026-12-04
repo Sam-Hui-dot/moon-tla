@@ -6,7 +6,7 @@
 
 - **Scope**: compiled browser studio JavaScript bundle (`docs/moon-tla.js`)
 - **Upstream**: https://github.com/moonbitlang/core
-- **License**: Apache-2.0 (with LLVM-exception) plus embedded BSD-3-Clause (Golang, V8, FreeBSD), MIT (musl / Arm Limited / Rich Felker), Sun fdlibm, and Zlib (Orson Peters) components.
+- **License**: Apache-2.0 (see [`LICENSE`](LICENSE) and [`docs/LICENSE`](docs/LICENSE)) plus embedded BSD-3-Clause (Golang, V8, FreeBSD), MIT (musl / Arm Limited / Rich Felker), Sun fdlibm, and Zlib (Orson Peters) components.
 - **Verbatim Attribution**: See [`NOTICE`](NOTICE) (also mirrored alongside compiled artifacts).
 
 ## 2. `tlaplus/Examples` (Adapted TLA+ Specifications in `demo/specs/`)

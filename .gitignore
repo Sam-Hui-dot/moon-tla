@@ -4,5 +4,7 @@
 /demo/.tlc-cache/
 /docs/moon-tla.js
 /docs/samples.js
+**/__pycache__/
+*.pyc
 states/
 *.old
