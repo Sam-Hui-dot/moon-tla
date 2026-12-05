@@ -219,14 +219,64 @@ fn prime_expr(expr : Expr, bound : Set[String]) -> Expr {
 }
 
 ///|
+priv struct InstanceNames {
+  mut next : Int32
+}
+
+///|
+fn InstanceNames::bind(
+  self : InstanceNames,
+  scope : Map[String, String],
+  original : String,
+) -> String {
+  self.next += 1
+  // '$' is outside the lexer identifier alphabet.
+  let renamed = "$instance\{self.next}$\{original}"
+  scope[original] = renamed
+  renamed
+}
+
+///|
+fn InstanceNames::bind_pattern(
+  self : InstanceNames,
+  scope : Map[String, String],
+  pattern : BoundPat,
+) -> BoundPat {
+  match pattern {
+    Single(name) => Single(self.bind(scope, name))
+    TuplePat(names) => TuplePat(names.map(name => self.bind(scope, name)))
+  }
+}
+
+///|
 /// Capture-avoiding substitution of `WITH` mappings and internal module operator renaming.
 fn subst_instance_expr(
   expr : Expr,
   subst_map : Map[String, Expr],
   op_rename : Map[String, String],
   inst_param_exprs : Array[Expr],
-  bound : Set[String],
+  bound : Map[String, String],
+  fresh : InstanceNames,
 ) -> Expr {
+  fn rename_groups(
+    groups : Array[BoundGroup],
+  ) -> (Array[BoundGroup], Map[String, String]) {
+    let nested = bound.copy()
+    let renamed : Array[BoundGroup] = []
+    for g in groups {
+      let domain = subst_instance_expr(
+        g.domain,
+        subst_map,
+        op_rename,
+        inst_param_exprs,
+        nested,
+        fresh,
+      )
+      let pats = g.pats.map(pat => fresh.bind_pattern(nested, pat))
+      renamed.push({ pats, domain, })
+    }
+    (renamed, nested)
+  }
   match expr {
     BoolLit(_)
     | IntLit(_)
@@ -236,8 +286,8 @@ fn subst_instance_expr(
     | VarSlot(_)
     | NextVarSlot(_) => expr
     Ident(name) => {
-      if bound.contains(name) {
-        return expr
+      if bound.get(name) is Some(renamed) {
+        return Ident(renamed)
       }
       match subst_map.get(name) {
         Some(rep) => rep
@@ -255,10 +305,18 @@ fn subst_instance_expr(
     }
     Call(name, args) => {
       let nargs = args.map(a => {
-        subst_instance_expr(a, subst_map, op_rename, inst_param_exprs, bound)
+        subst_instance_expr(
+          a, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        )
       })
-      if bound.contains(name) {
-        return Call(name, nargs)
+      if bound.get(name) is Some(renamed) {
+        return Call(renamed, nargs)
+      }
+      if subst_map.get(name) is Some(replacement) {
+        return match replacement {
+          Ident(to) => Call(to, nargs)
+          _ => FuncApply(replacement, nargs)
+        }
       }
       match op_rename.get(name) {
         Some(qname) => {
@@ -272,8 +330,8 @@ fn subst_instance_expr(
       }
     }
     Unary(Prime, Ident(name)) => {
-      if bound.contains(name) {
-        return expr
+      if bound.get(name) is Some(renamed) {
+        return Unary(Prime, Ident(renamed))
       }
       match subst_map.get(name) {
         Some(rep) => prime_expr(rep, Set([]))
@@ -291,7 +349,7 @@ fn subst_instance_expr(
     }
     Unary(Unchanged, inner) => {
       let ni = subst_instance_expr(
-        inner, subst_map, op_rename, inst_param_exprs, bound,
+        inner, subst_map, op_rename, inst_param_exprs, bound, fresh,
       )
       // If substituted target is a complex expression (not Ident/TupleLit of Idents), rewrite as `ni' = ni`
       match ni {
@@ -302,31 +360,47 @@ fn subst_instance_expr(
     Unary(op, e) =>
       Unary(
         op,
-        subst_instance_expr(e, subst_map, op_rename, inst_param_exprs, bound),
+        subst_instance_expr(
+          e, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
       )
     Bin(op, a, b) =>
       Bin(
         op,
-        subst_instance_expr(a, subst_map, op_rename, inst_param_exprs, bound),
-        subst_instance_expr(b, subst_map, op_rename, inst_param_exprs, bound),
+        subst_instance_expr(
+          a, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
+        subst_instance_expr(
+          b, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
       )
     ConjList(xs) =>
       ConjList(
         xs.map(x => {
-          subst_instance_expr(x, subst_map, op_rename, inst_param_exprs, bound)
+          subst_instance_expr(
+            x, subst_map, op_rename, inst_param_exprs, bound, fresh,
+          )
         }),
       )
     DisjList(xs) =>
       DisjList(
         xs.map(x => {
-          subst_instance_expr(x, subst_map, op_rename, inst_param_exprs, bound)
+          subst_instance_expr(
+            x, subst_map, op_rename, inst_param_exprs, bound, fresh,
+          )
         }),
       )
     IfThenElse(c, t, e) =>
       IfThenElse(
-        subst_instance_expr(c, subst_map, op_rename, inst_param_exprs, bound),
-        subst_instance_expr(t, subst_map, op_rename, inst_param_exprs, bound),
-        subst_instance_expr(e, subst_map, op_rename, inst_param_exprs, bound),
+        subst_instance_expr(
+          c, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
+        subst_instance_expr(
+          t, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
+        subst_instance_expr(
+          e, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
       )
     CaseExpr(arms, oth) =>
       CaseExpr(
@@ -338,6 +412,7 @@ fn subst_instance_expr(
               op_rename,
               inst_param_exprs,
               bound,
+              fresh,
             ),
             subst_instance_expr(
               p.1,
@@ -345,6 +420,7 @@ fn subst_instance_expr(
               op_rename,
               inst_param_exprs,
               bound,
+              fresh,
             ),
           )
         }),
@@ -352,150 +428,105 @@ fn subst_instance_expr(
           Some(o) =>
             Some(
               subst_instance_expr(
-                o, subst_map, op_rename, inst_param_exprs, bound,
+                o, subst_map, op_rename, inst_param_exprs, bound, fresh,
               ),
             )
           None => None
         },
       )
     LetIn(defs, body) => {
-      let names : Array[String] = defs.map(d => d.name)
-      let nb = extend_bound(bound, names)
+      let nested = bound.copy()
+      let names = defs.map(d => fresh.bind(nested, d.name))
+      let rewritten : Array[OpDef] = []
+      for i, d in defs {
+        let scope = nested.copy()
+        let params = d.params.map(name => fresh.bind(scope, name))
+        let body = subst_instance_expr(
+          d.body,
+          subst_map,
+          op_rename,
+          inst_param_exprs,
+          scope,
+          fresh,
+        )
+        rewritten.push({ ..d, name: names[i], params, body, })
+      }
       LetIn(
-        defs.map(d => {
-          let db = extend_bound(nb, d.params)
-          {
-            ..d,
-            body: subst_instance_expr(
-              d.body,
-              subst_map,
-              op_rename,
-              inst_param_exprs,
-              db,
-            ),
-          }
-        }),
-        subst_instance_expr(body, subst_map, op_rename, inst_param_exprs, nb),
+        rewritten,
+        subst_instance_expr(
+          body, subst_map, op_rename, inst_param_exprs, nested, fresh,
+        ),
       )
     }
     ForAll(gs, body) => {
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      let ngs : Array[BoundGroup] = []
-      for g in gs {
-        ngs.push({
-          pats: g.pats,
-          domain: subst_instance_expr(
-            g.domain,
-            subst_map,
-            op_rename,
-            inst_param_exprs,
-            nb,
-          ),
-        })
-        for pat in g.pats {
-          bound_pat_names(pat, nb)
-        }
-      }
+      let (groups, scope) = rename_groups(gs)
       ForAll(
-        ngs,
-        subst_instance_expr(body, subst_map, op_rename, inst_param_exprs, nb),
+        groups,
+        subst_instance_expr(
+          body, subst_map, op_rename, inst_param_exprs, scope, fresh,
+        ),
       )
     }
     Exists(gs, body) => {
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      let ngs : Array[BoundGroup] = []
-      for g in gs {
-        ngs.push({
-          pats: g.pats,
-          domain: subst_instance_expr(
-            g.domain,
-            subst_map,
-            op_rename,
-            inst_param_exprs,
-            nb,
-          ),
-        })
-        for pat in g.pats {
-          bound_pat_names(pat, nb)
-        }
-      }
+      let (groups, scope) = rename_groups(gs)
       Exists(
-        ngs,
-        subst_instance_expr(body, subst_map, op_rename, inst_param_exprs, nb),
+        groups,
+        subst_instance_expr(
+          body, subst_map, op_rename, inst_param_exprs, scope, fresh,
+        ),
       )
     }
     Choose(pat, dom, body) => {
-      let nd = subst_instance_expr(
-        dom, subst_map, op_rename, inst_param_exprs, bound,
+      let domain = subst_instance_expr(
+        dom, subst_map, op_rename, inst_param_exprs, bound, fresh,
       )
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      bound_pat_names(pat, nb)
+      let scope = bound.copy()
+      let pat = fresh.bind_pattern(scope, pat)
       Choose(
         pat,
-        nd,
-        subst_instance_expr(body, subst_map, op_rename, inst_param_exprs, nb),
+        domain,
+        subst_instance_expr(
+          body, subst_map, op_rename, inst_param_exprs, scope, fresh,
+        ),
       )
     }
     SetEnum(xs) =>
       SetEnum(
         xs.map(x => {
-          subst_instance_expr(x, subst_map, op_rename, inst_param_exprs, bound)
+          subst_instance_expr(
+            x, subst_map, op_rename, inst_param_exprs, bound, fresh,
+          )
         }),
       )
     SetFilter(pat, dom, body) => {
-      let nd = subst_instance_expr(
-        dom, subst_map, op_rename, inst_param_exprs, bound,
+      let domain = subst_instance_expr(
+        dom, subst_map, op_rename, inst_param_exprs, bound, fresh,
       )
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      bound_pat_names(pat, nb)
+      let scope = bound.copy()
+      let pat = fresh.bind_pattern(scope, pat)
       SetFilter(
         pat,
-        nd,
-        subst_instance_expr(body, subst_map, op_rename, inst_param_exprs, nb),
+        domain,
+        subst_instance_expr(
+          body, subst_map, op_rename, inst_param_exprs, scope, fresh,
+        ),
       )
     }
     SetMap(body, gs) => {
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      let ngs : Array[BoundGroup] = []
-      for g in gs {
-        ngs.push({
-          pats: g.pats,
-          domain: subst_instance_expr(
-            g.domain,
-            subst_map,
-            op_rename,
-            inst_param_exprs,
-            nb,
-          ),
-        })
-        for pat in g.pats {
-          bound_pat_names(pat, nb)
-        }
-      }
+      let (groups, scope) = rename_groups(gs)
       SetMap(
-        subst_instance_expr(body, subst_map, op_rename, inst_param_exprs, nb),
-        ngs,
+        subst_instance_expr(
+          body, subst_map, op_rename, inst_param_exprs, scope, fresh,
+        ),
+        groups,
       )
     }
     TupleLit(xs) =>
       TupleLit(
         xs.map(x => {
-          subst_instance_expr(x, subst_map, op_rename, inst_param_exprs, bound)
+          subst_instance_expr(
+            x, subst_map, op_rename, inst_param_exprs, bound, fresh,
+          )
         }),
       )
     RecordLit(fs) =>
@@ -509,6 +540,7 @@ fn subst_instance_expr(
               op_rename,
               inst_param_exprs,
               bound,
+              fresh,
             ),
           )
         }),
@@ -524,56 +556,52 @@ fn subst_instance_expr(
               op_rename,
               inst_param_exprs,
               bound,
+              fresh,
             ),
           )
         }),
       )
     FuncDef(gs, body) => {
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      let ngs : Array[BoundGroup] = []
-      for g in gs {
-        ngs.push({
-          pats: g.pats,
-          domain: subst_instance_expr(
-            g.domain,
-            subst_map,
-            op_rename,
-            inst_param_exprs,
-            nb,
-          ),
-        })
-        for pat in g.pats {
-          bound_pat_names(pat, nb)
-        }
-      }
+      let (groups, scope) = rename_groups(gs)
       FuncDef(
-        ngs,
-        subst_instance_expr(body, subst_map, op_rename, inst_param_exprs, nb),
+        groups,
+        subst_instance_expr(
+          body, subst_map, op_rename, inst_param_exprs, scope, fresh,
+        ),
       )
     }
     FuncSet(d, c) =>
       FuncSet(
-        subst_instance_expr(d, subst_map, op_rename, inst_param_exprs, bound),
-        subst_instance_expr(c, subst_map, op_rename, inst_param_exprs, bound),
+        subst_instance_expr(
+          d, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
+        subst_instance_expr(
+          c, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
       )
     FuncApply(f, args) =>
       FuncApply(
-        subst_instance_expr(f, subst_map, op_rename, inst_param_exprs, bound),
+        subst_instance_expr(
+          f, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
         args.map(a => {
-          subst_instance_expr(a, subst_map, op_rename, inst_param_exprs, bound)
+          subst_instance_expr(
+            a, subst_map, op_rename, inst_param_exprs, bound, fresh,
+          )
         }),
       )
     RecordField(r, fld) =>
       RecordField(
-        subst_instance_expr(r, subst_map, op_rename, inst_param_exprs, bound),
+        subst_instance_expr(
+          r, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
         fld,
       )
     Except(base, clauses) =>
       Except(
-        subst_instance_expr(base, subst_map, op_rename, inst_param_exprs, bound),
+        subst_instance_expr(
+          base, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
         clauses.map(cl => {
           path: cl.path.map(st => {
             match st {
@@ -581,7 +609,7 @@ fn subst_instance_expr(
                 Index(
                   xs.map(x => {
                     subst_instance_expr(
-                      x, subst_map, op_rename, inst_param_exprs, bound,
+                      x, subst_map, op_rename, inst_param_exprs, bound, fresh,
                     )
                   }),
                 )
@@ -594,19 +622,28 @@ fn subst_instance_expr(
             op_rename,
             inst_param_exprs,
             bound,
+            fresh,
           ),
         }),
       )
     StutterAction(a, v) =>
       StutterAction(
-        subst_instance_expr(a, subst_map, op_rename, inst_param_exprs, bound),
-        subst_instance_expr(v, subst_map, op_rename, inst_param_exprs, bound),
+        subst_instance_expr(
+          a, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
+        subst_instance_expr(
+          v, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
       )
     Fairness(k, v, a) =>
       Fairness(
         k,
-        subst_instance_expr(v, subst_map, op_rename, inst_param_exprs, bound),
-        subst_instance_expr(a, subst_map, op_rename, inst_param_exprs, bound),
+        subst_instance_expr(
+          v, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
+        subst_instance_expr(
+          a, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
       )
   }
 }
@@ -617,14 +654,31 @@ pub fn expand_instances(
   main_mod : TlaModule,
   library_mods : Map[String, TlaModule],
 ) -> TlaModule raise TlaError {
+  expand_instances_path(main_mod, library_mods, [], { next: 0, })
+}
+
+///|
+fn expand_instances_path(
+  main_mod : TlaModule,
+  library_mods : Map[String, TlaModule],
+  path : Array[String],
+  fresh : InstanceNames,
+) -> TlaModule raise TlaError {
   if main_mod.instances.is_empty() {
     return main_mod
   }
+  path.push(main_mod.name)
   let expanded_defs : Array[OpDef] = []
   let mut inst_counter = 0
 
   for inst in main_mod.instances {
     inst_counter += 1
+    if path.contains(inst.module_name) {
+      let cycle = path.copy()
+      cycle.push(inst.module_name)
+      let chain = cycle.join(" -> ")
+      raise CheckError("cyclic INSTANCE: \{chain}")
+    }
     let target_raw = match library_mods.get(inst.module_name) {
       Some(m) => m
       None =>
@@ -635,7 +689,7 @@ pub fn expand_instances(
     let target = if target_raw.instances.is_empty() {
       target_raw
     } else {
-      expand_instances(target_raw, library_mods)
+      expand_instances_path(target_raw, library_mods, path, fresh)
     }
 
     let subst_map : Map[String, Expr] = Map([])
@@ -664,12 +718,9 @@ pub fn expand_instances(
         None => d.name
       }
       let combined_params = inst.params.copy()
+      let bound : Map[String, String] = Map([])
       for p in d.params {
-        combined_params.push(p)
-      }
-      let bound : Set[String] = Set([])
-      for p in combined_params {
-        bound.insert(p)
+        combined_params.push(fresh.bind(bound, p))
       }
       let new_body = subst_instance_expr(
         d.body,
@@ -677,6 +728,7 @@ pub fn expand_instances(
         op_rename,
         inst_param_exprs,
         bound,
+        fresh,
       )
       expanded_defs.push({
         name: exported_name,
@@ -690,5 +742,6 @@ pub fn expand_instances(
   for d in main_mod.defs {
     expanded_defs.push(d)
   }
+  ignore(path.pop())
   { ..main_mod, instances: [], defs: expanded_defs, }
 }

@@ -248,14 +248,12 @@ pub fn func_lookup(f : TlaVal, key : TlaVal) -> TlaVal? {
   match f {
     Tuple(items) =>
       match key {
-        Int(idx) => {
-          let i = idx.to_int() - 1
-          if i >= 0 && i < items.length() {
-            Some(items[i])
+        Int(idx) =>
+          if idx >= 1L && idx <= items.length().to_int64() {
+            Some(items[idx.to_int() - 1])
           } else {
             None
           }
-        }
         _ => None
       }
     Func(entries) => {

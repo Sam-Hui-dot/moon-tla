@@ -172,9 +172,15 @@ pub fn check_options(
 }
 
 ///|
+priv struct DeferredConstraint {
+  expr : Expr
+  scope : EvalCtx
+}
+
+///|
 priv struct PartialState {
   vals : Array[TlaVal?]
-  deferred : Array[Expr]
+  deferred : Array[DeferredConstraint]
   action : String
 }
 
@@ -232,27 +238,39 @@ fn collect_unchanged_vars(
   target : Expr,
   out : Array[Int32],
 ) -> Unit raise TlaError {
-  match target {
-    VarSlot(idx) => out.push(idx)
-    Ident(name) =>
-      match ctx.var_index.get(name) {
-        Some(idx) => out.push(idx)
-        None =>
-          match ctx.lookup_op(name) {
-            Some(op) if op.params.is_empty() =>
-              collect_unchanged_vars(ctx, op.body, out)
-            _ =>
-              raise CheckError(
-                "UNCHANGED target '\{name}' is neither a variable nor a variable-tuple operator",
-              )
-          }
-      }
-    TupleLit(items) =>
-      for item in items {
-        collect_unchanged_vars(ctx, item, out)
-      }
-    _ => raise CheckError("unsupported expression inside UNCHANGED")
+  let aliases : Set[String] = Set([])
+  fn visit(expr : Expr) -> Unit raise TlaError {
+    match expr {
+      VarSlot(idx) => out.push(idx)
+      Ident(name) =>
+        match ctx.var_index.get(name) {
+          Some(idx) => out.push(idx)
+          None =>
+            match ctx.lookup_op(name) {
+              Some(op) if op.params.is_empty() => {
+                if aliases.contains(name) {
+                  raise CheckError(
+                    "cyclic UNCHANGED variable-tuple operator '\{name}'",
+                  )
+                }
+                aliases.insert(name)
+                visit(op.body)
+                aliases.remove(name)
+              }
+              _ =>
+                raise CheckError(
+                  "UNCHANGED target '\{name}' is neither a variable nor a variable-tuple operator",
+                )
+            }
+        }
+      TupleLit(items) =>
+        for item in items {
+          visit(item)
+        }
+      _ => raise CheckError("unsupported expression inside UNCHANGED")
+    }
   }
+  visit(target)
 }
 
 ///|
@@ -453,7 +471,7 @@ fn solve_expr(
           }
           None => {
             let next_ps = ps.clone()
-            next_ps.deferred.push(expr)
+            next_ps.deferred.push({ expr, scope: ctx, })
             out.push(next_ps)
           }
         }
@@ -649,7 +667,7 @@ fn solve_atomic_constraint(
               }
               None => {
                 let next_ps = ps.clone()
-                next_ps.deferred.push(expr)
+                next_ps.deferred.push({ expr, scope: ctx, })
                 out.push(next_ps)
               }
             }
@@ -671,7 +689,7 @@ fn solve_atomic_constraint(
               }
               None => {
                 let next_ps = ps.clone()
-                next_ps.deferred.push(expr)
+                next_ps.deferred.push({ expr, scope: ctx, })
                 out.push(next_ps)
               }
             }
@@ -701,7 +719,7 @@ fn solve_atomic_constraint(
               }
               None => {
                 let next_ps = ps.clone()
-                next_ps.deferred.push(expr)
+                next_ps.deferred.push({ expr, scope: ctx, })
                 out.push(next_ps)
               }
             }
@@ -724,7 +742,7 @@ fn solve_atomic_constraint(
       Some(false) => ()
       None => {
         let next_ps = ps.clone()
-        next_ps.deferred.push(expr)
+        next_ps.deferred.push({ expr, scope: ctx, })
         out.push(next_ps)
       }
     }
@@ -734,7 +752,6 @@ fn solve_atomic_constraint(
 
 ///|
 fn finalize_partials(
-  ctx : EvalCtx,
   var_names : Array[String],
   partials : Array[PartialState],
   is_init : Bool,
@@ -744,7 +761,7 @@ fn finalize_partials(
   for ps in partials {
     let mut work : Array[PartialState] = [ps]
     let mut round = 0
-    while round < 8 {
+    while round <= var_names.length() {
       let mut any_deferred = false
       let next_work : Array[PartialState] = []
       for w in work {
@@ -760,7 +777,7 @@ fn finalize_partials(
           }
           let mut cur = [seed]
           for d in todo {
-            cur = solve_expr(ctx, d, cur, is_init, top_next_name)
+            cur = solve_expr(d.scope, d.expr, cur, is_init, top_next_name)
             if cur.is_empty() {
               break
             }
@@ -837,7 +854,7 @@ fn eval_init_states(
     true,
     "",
   )
-  let pairs = finalize_partials(init_ctx, var_names, partials, true, "")
+  let pairs = finalize_partials(var_names, partials, true, "")
   let out : Array[Array[TlaVal]] = []
   for p in pairs {
     out.push(p.1)
@@ -881,7 +898,7 @@ fn eval_action_states(
     false,
     top_name,
   )
-  finalize_partials(act_ctx, var_names, partials, false, top_name)
+  finalize_partials(var_names, partials, false, top_name)
 }
 
 ///|
@@ -896,32 +913,59 @@ priv struct FairnessClause {
 priv struct ExtractedSpec {
   init_expr : Expr
   next_expr : Expr
+  stutter_subscript : Expr?
   fairness : Array[FairnessClause]
 }
 
 ///|
-fn expr_has_fairness(tla_mod : TlaModule, expr : Expr, depth : Int32) -> Bool {
-  if depth > 12 {
+fn flatten_spec_conj(
+  ctx : EvalCtx,
+  expr : Expr,
+  active : Set[String],
+  out : Array[Expr],
+) -> Unit raise TlaError {
+  match expr {
+    Bin(And, a, b) => {
+      flatten_spec_conj(ctx, a, active, out)
+      flatten_spec_conj(ctx, b, active, out)
+    }
+    ConjList(items) =>
+      for item in items {
+        flatten_spec_conj(ctx, item, active, out)
+      }
+    Ident(name) if !ctx.var_index.contains(name) && !ctx.consts.contains(name) =>
+      match ctx.lookup_op(name) {
+        Some(def) if def.params.is_empty() => {
+          if active.contains(name) {
+            raise CheckError("cyclic operator '\{name}' in SPECIFICATION")
+          }
+          active.insert(name)
+          flatten_spec_conj(ctx, def.body, active, out)
+          active.remove(name)
+        }
+        _ => out.push(expr)
+      }
+    _ => out.push(expr)
+  }
+}
+
+///|
+fn has_quantified_fairness(ctx : EvalCtx, expr : Expr, depth : Int32) -> Bool {
+  if depth > 16 {
     return false
   }
   match expr {
     Fairness(_, _, _) => true
+    ForAll(_, body) => has_quantified_fairness(ctx, body, depth + 1)
     Bin(And, a, b) =>
-      expr_has_fairness(tla_mod, a, depth + 1) ||
-      expr_has_fairness(tla_mod, b, depth + 1)
-    ConjList(items) => {
-      for it in items {
-        if expr_has_fairness(tla_mod, it, depth + 1) {
-          return true
-        }
-      }
-      false
-    }
-    ForAll(_, body) => expr_has_fairness(tla_mod, body, depth + 1)
+      has_quantified_fairness(ctx, a, depth + 1) ||
+      has_quantified_fairness(ctx, b, depth + 1)
+    ConjList(xs) =>
+      xs.iter().any(x => has_quantified_fairness(ctx, x, depth + 1))
     Ident(name) =>
-      match tla_mod.find_def(name) {
-        Some(d) if d.params.is_empty() =>
-          expr_has_fairness(tla_mod, d.body, depth + 1)
+      match ctx.lookup_op(name) {
+        Some(def) if def.params.is_empty() =>
+          has_quantified_fairness(ctx, def.body, depth + 1)
         _ => false
       }
     _ => false
@@ -937,7 +981,7 @@ fn collect_fairness_clauses(
   depth : Int32,
 ) -> Unit raise TlaError {
   if depth > 16 {
-    return
+    raise CheckError("fairness conjunct nesting exceeds the supported limit")
   }
   match expr {
     Fairness(kind, vars_expr, action_expr) =>
@@ -969,9 +1013,10 @@ fn collect_fairness_clauses(
       match ctx.lookup_op(name) {
         Some(d) if d.params.is_empty() =>
           collect_fairness_clauses(ctx, d.body, bindings, out, depth + 1)
-        _ => ()
+        _ =>
+          raise CheckError("unsupported quantified fairness operator \{name}")
       }
-    _ => ()
+    _ => raise CheckError("unsupported conjunct in quantified fairness")
   }
 }
 
@@ -988,21 +1033,36 @@ fn extract_spec(
         None => raise CheckError("SPECIFICATION '\{spec_name}' not found")
       }
       let parts : Array[Expr] = []
-      flatten_conj(def.body, parts)
+      flatten_spec_conj(ctx, def.body, Set([]), parts)
       let init_parts : Array[Expr] = []
-      let mut next_opt : Expr? = None
+      let mut next_opt : (Expr, Expr)? = None
+      let mut unsupported_temporal = false
       let fairness : Array[FairnessClause] = []
       for p in parts {
         match p {
-          Unary(Always, StutterAction(act, _)) => next_opt = Some(act)
-          Unary(Always, act) => next_opt = Some(act)
+          Unary(Always, StutterAction(act, subscript)) => {
+            if next_opt is Some(_) {
+              raise CheckError(
+                "SPECIFICATION '\{spec_name}' has multiple [][Next]_vars conjuncts",
+              )
+            }
+            next_opt = Some((act, subscript))
+          }
+          Fairness(_, _, _) => collect_fairness_clauses(ctx, p, [], fairness, 0)
+          ForAll(_, _) if has_quantified_fairness(ctx, p, 0) =>
+            collect_fairness_clauses(ctx, p, [], fairness, 0)
           other =>
-            if expr_has_fairness(tla_mod, other, 0) {
-              collect_fairness_clauses(ctx, other, [], fairness, 0)
+            if expr_contains_temporal(ctx, other, 0) {
+              unsupported_temporal = true
             } else {
               init_parts.push(other)
             }
         }
+      }
+      if unsupported_temporal {
+        raise CheckError(
+          "SPECIFICATION '\{spec_name}' contains an unsupported temporal conjunct; expected one [][Next]_vars plus optional WF/SF conjuncts",
+        )
       }
       let init_expr = if init_parts.is_empty() {
         raise CheckError(
@@ -1013,14 +1073,37 @@ fn extract_spec(
       } else {
         ConjList(init_parts)
       }
-      let next_expr = match next_opt {
+      let (next_expr, subscript) = match next_opt {
         Some(n) => n
         None =>
           raise CheckError(
             "SPECIFICATION '\{spec_name}' is missing [][Next]_vars",
           )
       }
-      { init_expr, next_expr, fairness, }
+      // Without a finite domain for omitted variables, UNCHANGED subscript
+      // denotes more than the same-state stuttering supported by the graph.
+      let slots : Array[Int32] = []
+      collect_unchanged_vars(ctx, subscript, slots) catch {
+        CheckError(message) =>
+          raise CheckError(
+            "SPECIFICATION '\{spec_name}' stuttering subscript: \{message}",
+          )
+        err => raise err
+      }
+      let covered : Set[Int32] = Set(slots)
+      if !tla_mod.variables
+        .iter()
+        .all(name => {
+          match ctx.var_index.get(name) {
+            Some(slot) => covered.contains(slot)
+            None => false
+          }
+        }) {
+        raise CheckError(
+          "SPECIFICATION '\{spec_name}' stuttering subscript must cover all state variables",
+        )
+      }
+      { init_expr, next_expr, stutter_subscript: Some(subscript), fairness, }
     }
     None => {
       let init_name = match cfg.init {
@@ -1050,6 +1133,7 @@ fn extract_spec(
       {
         init_expr: Ident(init_name),
         next_expr: Ident(next_name),
+        stutter_subscript: None,
         fairness: [],
       }
     }
@@ -1416,6 +1500,47 @@ fn build_trace_from_ids(
 }
 
 ///|
+fn replay_lasso(
+  ctx : EvalCtx,
+  spec : ExtractedSpec,
+  states : Array[StoredState],
+  trace : Array[TraceStep],
+  loop_start : Int32,
+) -> Unit raise TlaError {
+  let anchor = loop_start - 1
+  if anchor < 0 ||
+    anchor >= trace.length() - 1 ||
+    trace[anchor].state_id != trace[trace.length() - 1].state_id {
+    raise CheckError("internal error: liveness trace does not close its loop")
+  }
+  for i in 1..<trace.length() {
+    let before = states[trace[i - 1].state_id].vals
+    let after = states[trace[i].state_id].vals
+    let action = trace[i].action
+    if action == "Stuttering" || action == "Stutter" {
+      if before == after {
+        match spec.stutter_subscript {
+          Some(subscript) => {
+            let old = eval_vars_val(ctx, before, subscript)
+            let new = eval_vars_val(ctx, after, subscript)
+            if old == new {
+              continue
+            }
+          }
+          None => continue
+        }
+      }
+    }
+    let successors = eval_action_states(ctx, before, spec.next_expr)
+    if !successors.iter().any(edge => edge.0 == action && edge.1 == after) {
+      raise CheckError(
+        "internal error: liveness trace step \{i + 1} is not an allowed action",
+      )
+    }
+  }
+}
+
+///|
 fn reconstruct_bfs_trace(
   var_names : Array[String],
   states : Array[StoredState],
@@ -1591,7 +1716,8 @@ pub fn check_module(
   }
 
   let spec = extract_spec(tla_mod, cfg, ctx)
-  let sym_spec = if options.use_symmetry {
+  // An orbit quotient does not preserve the concrete edges needed by fairness.
+  let sym_spec = if options.use_symmetry && cfg.properties.is_empty() {
     extract_symmetry_spec(ctx, cfg.symmetry)
   } else {
     empty_symmetry_spec()
@@ -1626,6 +1752,10 @@ pub fn check_module(
     }
     let fp = fingerprint_state(tla_mod.variables, canon_init)
     if !fp_to_id.contains(fp) {
+      if states.length() >= options.max_states {
+        status = StateLimitReached(options.max_states)
+        break
+      }
       let id = states.length()
       fp_to_id.set(fp, id)
       states.push({
@@ -1728,6 +1858,9 @@ pub fn check_module(
             spec.fairness,
           ) {
           Some((prop_name, ltrace, loop_idx, viol_state)) => {
+            if loop_idx is Some(anchor) {
+              replay_lasso(ctx, spec, states, ltrace, anchor)
+            }
             status = LivenessViolation(prop_name)
             trace = ltrace
             lasso_loop_start = loop_idx

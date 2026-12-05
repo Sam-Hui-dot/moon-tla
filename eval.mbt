@@ -475,12 +475,12 @@ fn eval_except_path(
     Tuple(items) =>
       match key {
         Int(idx) => {
-          let i = idx.to_int() - 1
-          if i < 0 || i >= items.length() {
+          if idx < 1L || idx > items.length().to_int64() {
             raise EvalError(
               "EXCEPT index \{idx} out of bounds for tuple of length \{items.length()}",
             )
           }
+          let i = idx.to_int() - 1
           let updated = eval_except_path(ctx, items[i], path, step_idx + 1, rhs)
           let copy = items.copy()
           copy[i] = updated
@@ -556,18 +556,18 @@ fn eval_builtin_call(
     }
     "SubSeq" if args.length() == 3 => {
       let items = expect_tuple(eval_expr(ctx, args[0]), "SubSeq")
-      let m = expect_int(eval_expr(ctx, args[1]), "SubSeq start").to_int()
-      let n = expect_int(eval_expr(ctx, args[2]), "SubSeq end").to_int()
+      let m = expect_int(eval_expr(ctx, args[1]), "SubSeq start")
+      let n = expect_int(eval_expr(ctx, args[2]), "SubSeq end")
       if m > n {
         return Some(Tuple([]))
       }
-      if m < 1 || n > items.length() {
+      if m < 1L || n > items.length().to_int64() {
         raise EvalError(
           "SubSeq bounds \{m}..\{n} out of range 1..\{items.length()}",
         )
       }
       let out : Array[TlaVal] = []
-      for i = m - 1; i < n; i = i + 1 {
+      for i = m.to_int() - 1; i < n.to_int(); i = i + 1 {
         out.push(items[i])
       }
       Some(Tuple(out))
@@ -1076,16 +1076,15 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       if hi < lo {
         return Set([])
       }
-      if hi - lo > 100000L {
+      let span = hi.reinterpret_as_uint64() - lo.reinterpret_as_uint64()
+      if span > 100000UL {
         raise EvalError(
           "interval \{lo}..\{hi} exceeds enumeration limit (100000)",
         )
       }
       let out : Array[TlaVal] = []
-      let mut cur = lo
-      while cur <= hi {
-        out.push(Int(cur))
-        cur += 1L
+      for offset = 0UL; offset <= span; offset = offset + 1UL {
+        out.push(Int(lo + offset.reinterpret_as_int64()))
       }
       Set(out)
     }

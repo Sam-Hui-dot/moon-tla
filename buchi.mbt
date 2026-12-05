@@ -432,7 +432,7 @@ fn gba_state_matches_kripke(
 
 ///|
 /// Check an arbitrary propositional LTL temporal property using GPVW GBA product graph
-/// + Emerson-Lei iterative fair SCC pruning, returning a shortest fair lasso counterexample if violated.
+/// + Emerson-Lei iterative fair SCC pruning, returning a fair lasso counterexample if violated.
 fn check_general_ltl_gba(
   ctx : EvalCtx,
   var_names : Array[String],
@@ -680,61 +680,107 @@ fn check_general_ltl_gba(
   }
   let entry_pid = prefix_path[prefix_path.length() - 1].0
 
-  // Build cycle inside `comp` starting and ending at `entry_pid`
+  // Build a closed walk that visits each acceptance set and satisfies
+  // fairness on the loop itself, not only somewhere in the enclosing SCC.
   let cycle_pids : Array[(Int32, String)] = []
-  if comp.length() == 1 {
-    cycle_pids.push((entry_pid, "Stuttering"))
-  } else {
-    let mut cur_p = entry_pid
-    // Visit one witness per GBA acceptance set not yet visited
-    let visited_in_cycle = Array::make(p_len, false)
-    visited_in_cycle[entry_pid] = true
-    for acc in gba.accept_sets {
-      let mut already = false
-      for p in comp {
-        if visited_in_cycle[p] && acc[pid_to_q[p]] {
-          already = true
-          break
-        }
-      }
-      if !already {
-        let target_mask = Array::make(p_len, false)
-        for p in comp {
-          if acc[pid_to_q[p]] {
-            target_mask[p] = true
-          }
-        }
-        match bfs_path_masked(p_len, prod_adj, in_comp, [cur_p], target_mask) {
-          Some(seg) =>
-            for si = 1; si < seg.length(); si = si + 1 {
-              cycle_pids.push(seg[si])
-              cur_p = seg[si].0
-              visited_in_cycle[cur_p] = true
-            }
-          None => ()
-        }
-      }
+  let mut cur = entry_pid
+  fn visit(target : Int32) -> Unit {
+    for step in bfs_shortest_in_scc(p_len, prod_adj, in_comp, cur, target) {
+      cycle_pids.push(step)
     }
-    // Close cycle back to entry_pid (forcing at least 1 step if cur_p == entry_pid)
-    let entry_mask = Array::make(p_len, false)
-    entry_mask[entry_pid] = true
-    if cur_p == entry_pid {
-      for e in prod_adj[entry_pid] {
-        if in_comp[e.0] {
-          cycle_pids.push(e)
-          cur_p = e.0
+    cur = target
+  }
+
+  for acc in gba.accept_sets {
+    if !acc[pid_to_q[entry_pid]] &&
+      !cycle_pids.iter().any(step => acc[pid_to_q[step.0]]) {
+      for node in comp {
+        if acc[pid_to_q[node]] {
+          visit(node)
           break
         }
       }
     }
-    if cur_p != entry_pid {
-      match bfs_path_masked(p_len, prod_adj, in_comp, [cur_p], entry_mask) {
-        Some(seg) =>
-          for si = 1; si < seg.length(); si = si + 1 {
-            cycle_pids.push(seg[si])
-          }
-        None => ()
+  }
+  for fc in fairness {
+    let mut required_edge : (Int32, Int32, String)? = None
+    let mut disabled : Int32? = None
+    for u in comp {
+      if !fc.enabled[pid_to_s[u]] {
+        disabled = Some(u)
       }
+      for edge in prod_adj[u] {
+        if in_comp[edge.0] &&
+          fc.taken_edges.contains((pid_to_s[u], pid_to_s[edge.0])) {
+          required_edge = Some((u, edge.0, edge.1))
+          break
+        }
+      }
+      if required_edge is Some(_) {
+        break
+      }
+    }
+    match required_edge {
+      Some((u, v, action)) => {
+        visit(u)
+        cycle_pids.push((v, action))
+        cur = v
+      }
+      None if fc.kind == Weak => if disabled is Some(node) { visit(node) }
+      None => ()
+    }
+  }
+  if cycle_pids.is_empty() {
+    for edge in prod_adj[entry_pid] {
+      if in_comp[edge.0] {
+        cycle_pids.push(edge)
+        cur = edge.0
+        break
+      }
+    }
+  }
+  visit(entry_pid)
+
+  // Replay the product walk, and check acceptance and fairness over its
+  // periodic part. A reconstruction bug must never return a bogus witness.
+  let mut previous : Int32? = None
+  for step in prefix_path {
+    if previous is Some(from) {
+      if !prod_adj[from].contains(step) {
+        raise CheckError("internal error: invalid GBA prefix edge")
+      }
+    } else if !prod_inits.contains(step.0) {
+      raise CheckError("internal error: invalid GBA initial state")
+    }
+    previous = Some(step.0)
+  }
+  let mut u = entry_pid
+  let visited : Set[Int32] = Set([entry_pid])
+  let periodic_edges : Set[(Int32, Int32)] = Set([])
+  for step in cycle_pids {
+    if !prod_adj[u].contains(step) {
+      raise CheckError("internal error: invalid GBA cycle edge")
+    }
+    periodic_edges.insert((pid_to_s[u], pid_to_s[step.0]))
+    visited.insert(step.0)
+    u = step.0
+  }
+  if cycle_pids.is_empty() || u != entry_pid {
+    raise CheckError("internal error: GBA cycle does not close")
+  }
+  for acc in gba.accept_sets {
+    if !visited.iter().any(node => acc[pid_to_q[node]]) {
+      raise CheckError("internal error: GBA cycle misses an acceptance set")
+    }
+  }
+  for fc in fairness {
+    let taken = periodic_edges.iter().any(edge => fc.taken_edges.contains(edge))
+    let requires_action = match fc.kind {
+      Weak => visited.iter().all(node => fc.enabled[pid_to_s[node]])
+      Strong => visited.iter().any(node => fc.enabled[pid_to_s[node]])
+    }
+    if requires_action && !taken {
+      raise CheckError("internal error: GBA cycle violates WF/SF fairness")
     }
   }
 
