@@ -28,8 +28,8 @@ priv enum TokKind {
   SetUnion // \cup or \union
   SetInter // \cap or \intersect
   Backslash // \
-  ForAll // \A or \AA
-  Exists // \E or \EE
+  ForAll // \A
+  Exists // \E
   IntDiv // \div
   Concat // \o or \circ
   Cross // \X or \times
@@ -241,11 +241,16 @@ fn lex_tla(src : String) -> Array[Token] raise TlaError {
           "subset" => ProperSubset
           "cup" | "union" => SetUnion
           "cap" | "intersect" => SetInter
-          "A" | "AA" => ForAll
-          "E" | "EE" => Exists
+          "A" => ForAll
+          "E" => Exists
+          "AA" | "EE" =>
+            raise LexError(
+              "temporal quantifier '\\\{word}' is unsupported at line \{tok_line}:\{tok_col}",
+            )
           "lnot" | "neg" => Not
           "land" => And
           "lor" => Or
+          "equiv" => Iff
           "div" => IntDiv
           "o" | "circ" => Concat
           "X" | "times" => Cross

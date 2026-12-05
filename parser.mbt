@@ -213,8 +213,34 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
     }
     if p.is_kw("ASSUME") || p.is_kw("ASSUMPTION") {
       let _ = p.advance()
+      if p.peek().kind is Ident(_) && p.peek_at(1).kind == DefEq {
+        let _ = p.advance()
+        let _ = p.advance()
+      }
       assumes.push(p.parse_expr(0))
       continue
+    }
+    if p.is_kw("THEOREM") || p.is_kw("LEMMA") {
+      // Parse the statement so malformed syntax still fails. Proof scripts
+      // are outside the executable model.
+      let _ = p.advance()
+      if p.peek().kind is Ident(_) && p.peek_at(1).kind == DefEq {
+        let _ = p.advance()
+        let _ = p.advance()
+      }
+      if p.is_kw("ASSUME") {
+        raise ParseError(
+          "THEOREM/LEMMA ASSUME/PROVE statements are unsupported",
+        )
+      }
+      let _ = p.parse_expr(0)
+      continue
+    }
+    if p.is_kw("PROOF") ||
+      p.is_kw("BY") ||
+      p.is_kw("OBVIOUS") ||
+      p.is_kw("OMITTED") {
+      raise ParseError("THEOREM/LEMMA proof scripts are unsupported")
     }
     if p.is_kw("RECURSIVE") {
       let _ = p.advance()
@@ -279,9 +305,11 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
       let _ = p.advance()
       if p.peek().kind != RParen {
         inst_params.push(p.expect_ident())
+        p.reject_operator_parameter()
         while p.peek().kind == Comma {
           let _ = p.advance()
           inst_params.push(p.expect_ident())
+          p.reject_operator_parameter()
         }
       }
       p.expect_kind(RParen, "')'")
@@ -319,6 +347,7 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
     defs.push(def)
   }
 
+  p.expect_kind(EqLine, "module terminator '===='")
   { name, extends, constants, variables, assumes, instances, defs, }
 }
 
@@ -429,25 +458,17 @@ fn Parser::parse_bound_groups(
 
 ///|
 fn Parser::parse_expr(self : Parser, min_col : Int32) -> Expr raise TlaError {
-  let tok = self.peek()
-  if (tok.kind == And || tok.kind == Or) && tok.col > min_col {
-    let bullet_kind = tok.kind
-    let bullet_col = tok.col
-    let items : Array[Expr] = []
-    while self.peek().kind == bullet_kind && self.peek().col == bullet_col {
-      let _ = self.advance()
-      items.push(self.parse_expr(bullet_col))
-    }
-    let lhs = if items.length() == 1 {
-      items[0]
-    } else if bullet_kind == And {
-      ConjList(items)
-    } else {
-      DisjList(items)
-    }
-    return self.parse_infix_tail(lhs, 1, min_col)
-  }
   self.parse_prec(1, min_col)
+}
+
+///|
+fn Parser::reject_operator_parameter(self : Parser) -> Unit raise TlaError {
+  if self.peek().kind == LParen {
+    let tok = self.peek()
+    raise ParseError(
+      "higher-order operator parameters are unsupported at line \{tok.line}:\{tok.col}",
+    )
+  }
 }
 
 ///|
@@ -504,6 +525,7 @@ fn Parser::parse_infix_tail(
   min_col : Int32,
 ) -> Expr raise TlaError {
   let mut lhs = initial_lhs
+  let mut seen_cross = false
   while true {
     let tok = self.peek()
     if tok.col <= min_col {
@@ -511,6 +533,14 @@ fn Parser::parse_infix_tail(
     }
     match binop_info(tok.kind) {
       Some((op, prec, right_assoc)) if prec >= min_prec => {
+        if op == Cross {
+          if seen_cross {
+            raise ParseError(
+              "unparenthesized Cartesian products with more than two factors are unsupported at line \{tok.line}:\{tok.col}",
+            )
+          }
+          seen_cross = true
+        }
         let _ = self.advance()
         let next_min = if right_assoc { prec } else { prec + 1 }
         let rhs = self.parse_prec(next_min, min_col)
@@ -526,6 +556,18 @@ fn Parser::parse_infix_tail(
 fn Parser::parse_prefix(self : Parser, min_col : Int32) -> Expr raise TlaError {
   let tok = self.peek()
   match tok.kind {
+    And | Or if tok.col > min_col => {
+      let items : Array[Expr] = []
+      while self.peek().kind == tok.kind && self.peek().col == tok.col {
+        let _ = self.advance()
+        items.push(self.parse_expr(tok.col))
+      }
+      if tok.kind == And {
+        ConjList(items)
+      } else {
+        DisjList(items)
+      }
+    }
     ForAll => {
       let _ = self.advance()
       let groups = self.parse_bound_groups()

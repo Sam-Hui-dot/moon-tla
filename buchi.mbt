@@ -19,13 +19,24 @@ fn expr_contains_temporal(ctx : EvalCtx, expr : Expr, depth : Int32) -> Bool {
     return false
   }
   match expr {
-    Unary(Always, _) | Unary(Eventually, _) | Bin(LeadsTo, _, _) => true
+    Unary(Always, _)
+    | Unary(Eventually, _)
+    | Bin(LeadsTo, _, _)
+    | StutterAction(_, _) => true
     Unary(_, e) => expr_contains_temporal(ctx, e, depth + 1)
     Bin(_, a, b) =>
       expr_contains_temporal(ctx, a, depth + 1) ||
       expr_contains_temporal(ctx, b, depth + 1)
     ConjList(xs) | DisjList(xs) =>
       xs.iter().any(x => expr_contains_temporal(ctx, x, depth + 1))
+    IfThenElse(cond, then_e, else_e) =>
+      expr_contains_temporal(ctx, cond, depth + 1) ||
+      expr_contains_temporal(ctx, then_e, depth + 1) ||
+      expr_contains_temporal(ctx, else_e, depth + 1)
+    ForAll(_, body) | Exists(_, body) =>
+      expr_contains_temporal(ctx, body, depth + 1)
+    LetIn(defs, body) =>
+      expr_contains_temporal(ctx.with_local_ops(defs), body, depth + 1)
     Ident(name) =>
       match ctx.lookup_op(name) {
         Some(d) if d.params.is_empty() =>
@@ -126,6 +137,12 @@ fn expr_to_ltl_nnf(
       let lb = expr_to_ltl_nnf(ctx, b, atoms, depth + 1)
       ltl_and(ltl_or(ltl_not(la), lb), ltl_or(ltl_not(lb), la))
     }
+    IfThenElse(cond, then_e, else_e) => {
+      let condition = expr_to_ltl_nnf(ctx, cond, atoms, depth + 1)
+      let yes = expr_to_ltl_nnf(ctx, then_e, atoms, depth + 1)
+      let no = expr_to_ltl_nnf(ctx, else_e, atoms, depth + 1)
+      ltl_or(ltl_and(condition, yes), ltl_and(ltl_not(condition), no))
+    }
     Bin(LeadsTo, a, b) => {
       let la = expr_to_ltl_nnf(ctx, a, atoms, depth + 1)
       let lb = expr_to_ltl_nnf(ctx, b, atoms, depth + 1)
@@ -145,7 +162,8 @@ fn expr_to_ltl_nnf(
       }
       acc
     }
-    _ => LAtom(intern_ltl_atom(atoms, expr))
+    _ =>
+      raise CheckError("unsupported expression form inside propositional LTL")
   }
 }
 

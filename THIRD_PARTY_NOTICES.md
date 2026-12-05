@@ -14,3 +14,4 @@
 - **Scope**: Adapted classic protocol specifications in `demo/specs/` (`TCommit.tla`, `TwoPhase.tla`, `TwoPhaseBuggy.tla`, `TwoPhaseSym.tla`, `TwoPhaseRefinement.tla`, `DieHard.tla`, `EWD840.tla`, `PaxosConsensus.tla`, `PaxosSym.tla`, `Bakery.tla`, `BakeryScale.tla`, `ChandyLamport.tla`) and the compiled browser presets in `docs/samples.js`.
 - **Upstream**: https://github.com/tlaplus/Examples
 - **License**: MIT License (see [`demo/specs/LICENSE`](demo/specs/LICENSE) and [`NOTICE`](NOTICE)).
+- **Additional upstream sources**: [`demo/specs/upstream/`](demo/specs/upstream/README.md) contains verbatim MIT-licensed modules and their original source headers. Its provenance table records the upstream revision, file paths, and configuration variants.

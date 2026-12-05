@@ -115,3 +115,82 @@ test "malformed inputs raise clean errors without panicking" {
     assert_true(failed)
   }
 }
+
+///|
+test "a prefix or infix operand can be an indentation-delimited list" {
+  let expr =
+    #|TRUE =>
+    #|  /\ ~ /\ TRUE
+    #|       /\ FALSE
+    #|  /\ (FALSE \equiv FALSE)
+  assert_eq(
+    @moon-tla.eval_expr_standalone(@moon-tla.parse_expr_str(expr)),
+    Bool(true),
+  )
+}
+
+///|
+test "proof statements parse separately from executable definitions" {
+  let src =
+    #|---- MODULE WithTheorem ----
+    #|VARIABLE x
+    #|Init == x = 0
+    #|THEOREM Init => x = 0
+    #|Next == UNCHANGED x
+    #|====
+  let m = @moon-tla.parse_module(src)
+  assert_eq(m.defs.length(), 2)
+}
+
+///|
+test "proofs and higher-order parameters produce explicit parse diagnostics" {
+  let samples = [
+    ("THEOREM TRUE\nPROOF OBVIOUS", "proof scripts are unsupported"),
+    (
+      "ChooseOne(S, P(_)) == S", "higher-order operator parameters are unsupported",
+    ),
+  ]
+  for (body, expected) in samples {
+    let src = "---- MODULE Unsupported ----\n\{body}\n===="
+    let outcome = Ok(@moon-tla.parse_module(src)) catch { e => Err(e) }
+    guard outcome is Err(@moon-tla.ParseError(message)) else {
+      fail("expected a parse diagnostic")
+    }
+    assert_true(message.contains(expected))
+  }
+}
+
+///|
+test "temporal quantifier tokens are not interpreted as bounded quantifiers" {
+  let expr =
+    #|\EE x : TRUE
+  let outcome = Ok(@moon-tla.parse_expr_str(expr)) catch { e => Err(e) }
+  guard outcome is Err(@moon-tla.LexError(message)) else {
+    fail("expected a lexical diagnostic")
+  }
+  assert_true(message.contains("temporal quantifier"))
+}
+
+///|
+test "Cartesian product chains require explicit grouping" {
+  let expr =
+    #|{1} \X {2} \X {3}
+  let outcome = Ok(@moon-tla.parse_expr_str(expr)) catch { e => Err(e) }
+  guard outcome is Err(@moon-tla.ParseError(message)) else {
+    fail("expected an unsupported product diagnostic")
+  }
+  assert_true(message.contains("more than two factors"))
+}
+
+///|
+test "single-state evaluation rejects temporal modalities" {
+  let outcome = Ok(
+    @moon-tla.eval_expr_standalone(@moon-tla.parse_expr_str("<>TRUE")),
+  ) catch {
+    e => Err(e)
+  }
+  guard outcome is Err(@moon-tla.EvalError(message)) else {
+    fail("expected a temporal evaluation diagnostic")
+  }
+  assert_true(message.contains("cannot be evaluated on a single state"))
+}

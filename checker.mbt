@@ -203,36 +203,6 @@ fn is_unassigned_err(err : Error) -> Bool {
 }
 
 ///|
-fn flatten_conj(expr : Expr, out : Array[Expr]) -> Unit {
-  match expr {
-    ConjList(items) =>
-      for item in items {
-        flatten_conj(item, out)
-      }
-    Bin(And, a, b) => {
-      flatten_conj(a, out)
-      flatten_conj(b, out)
-    }
-    other => out.push(other)
-  }
-}
-
-///|
-fn flatten_disj(expr : Expr, out : Array[Expr]) -> Unit {
-  match expr {
-    DisjList(items) =>
-      for item in items {
-        flatten_disj(item, out)
-      }
-    Bin(Or, a, b) => {
-      flatten_disj(a, out)
-      flatten_disj(b, out)
-    }
-    other => out.push(other)
-  }
-}
-
-///|
 fn collect_unchanged_vars(
   ctx : EvalCtx,
   target : Expr,
@@ -310,245 +280,129 @@ fn format_action_call(name : String, vals : Array[TlaVal]) -> String {
 }
 
 ///|
-fn solve_expr(
+priv struct StateSolver {
+  var_names : Array[String]
+  is_init : Bool
+  top_next_name : String
+}
+
+///|
+fn EvalCtx::with_partial(self : EvalCtx, ps : PartialState) -> EvalCtx {
+  { ..self, next: Some(ps.vals), depth: self.depth + 1, }
+}
+
+///|
+/// Each call owns its partial state. Only branching paths copy it. A false
+/// continuation result stops enumeration all the way back to the first branch.
+fn StateSolver::solve(
+  self : StateSolver,
   ctx : EvalCtx,
   expr : Expr,
-  partials : Array[PartialState],
-  is_init : Bool,
-  top_next_name : String,
-) -> Array[PartialState] raise TlaError {
-  if partials.is_empty() {
-    return []
+  ps : PartialState,
+  emit : (PartialState) -> Bool raise TlaError,
+) -> Bool raise TlaError {
+  if ctx.depth > 256 {
+    raise EvalError("maximum state predicate recursion depth (256) exceeded")
   }
   match expr {
-    ConjList(_) | Bin(And, _, _) => {
-      let conjuncts : Array[Expr] = []
-      flatten_conj(expr, conjuncts)
-      let mut cur = partials
-      for c in conjuncts {
-        cur = solve_expr(ctx, c, cur, is_init, top_next_name)
-        if cur.is_empty() {
-          return []
+    ConjList(items) => {
+      fn visit(i : Int32, ps : PartialState) -> Bool raise TlaError {
+        if i == items.length() {
+          emit(ps)
+        } else {
+          self.solve(ctx, items[i], ps, next => visit(i + 1, next))
         }
       }
-      cur
+      visit(0, ps)
     }
-    DisjList(_) | Bin(Or, _, _) => {
-      let disjuncts : Array[Expr] = []
-      flatten_disj(expr, disjuncts)
-      let out : Array[PartialState] = []
-      for d in disjuncts {
-        let cloned : Array[PartialState] = []
-        for ps in partials {
-          cloned.push(ps.clone())
-        }
-        let res = solve_expr(ctx, d, cloned, is_init, top_next_name)
-        for r in res {
-          out.push(r)
+    Bin(And, a, b) =>
+      self.solve(ctx, a, ps, next => self.solve(ctx, b, next, emit))
+    DisjList(items) => {
+      for i, item in items {
+        let branch = if i + 1 == items.length() { ps } else { ps.clone() }
+        if !self.solve(ctx, item, branch, emit) {
+          return false
         }
       }
-      out
+      true
     }
+    Bin(Or, a, b) =>
+      self.solve(ctx, a, ps.clone(), emit) && self.solve(ctx, b, ps, emit)
     Exists(groups, body) => {
-      let out : Array[PartialState] = []
-      for ps in partials {
-        let ectx : EvalCtx = {
-          defs: ctx.defs,
-          consts: ctx.consts,
-          var_index: ctx.var_index,
-          curr: ctx.curr,
-          next: Some(ps.vals),
-          locals: ctx.locals,
-          local_ops: ctx.local_ops,
-          at_val: ctx.at_val,
-          depth: ctx.depth + 1,
+      fn visit(gi : Int32, pi : Int32, sub : EvalCtx) -> Bool raise TlaError {
+        if gi == groups.length() {
+          return self.solve(sub, body, ps.clone(), emit)
         }
-        fn run_exists(
-          gi : Int32,
-          pi : Int32,
-          cur_ectx : EvalCtx,
-          cur_ctx : EvalCtx,
-        ) -> Unit raise TlaError {
-          if gi == groups.length() {
-            let branch = solve_expr(
-              cur_ctx,
-              body,
-              [ps.clone()],
-              is_init,
-              top_next_name,
-            )
-            for r in branch {
-              out.push(r)
-            }
-            return
-          }
-          let g = groups[gi]
-          let elems = expect_set(
-            eval_expr(cur_ectx, g.domain),
-            "quantifier domain",
-          )
-          let next_gi = if pi + 1 < g.pats.length() { gi } else { gi + 1 }
-          let next_pi = if pi + 1 < g.pats.length() { pi + 1 } else { 0 }
-          let pat = g.pats[pi]
-          for elem in elems {
-            run_exists(
-              next_gi,
-              next_pi,
-              cur_ectx.with_pat(pat, elem),
-              cur_ctx.with_pat(pat, elem),
-            )
-          }
-        }
-        run_exists(0, 0, ectx, ctx)
+        let g = groups[gi]
+        let next_gi = if pi + 1 < g.pats.length() { gi } else { gi + 1 }
+        let next_pi = if pi + 1 < g.pats.length() { pi + 1 } else { 0 }
+        self.visit_domain(sub.with_partial(ps), g.domain, "quantifier domain", elem => {
+          visit(next_gi, next_pi, sub.with_pat(g.pats[pi], elem))
+        })
       }
-      out
+      visit(0, 0, ctx)
     }
     ForAll(groups, body) => {
-      let out : Array[PartialState] = []
-      for ps in partials {
-        let ectx : EvalCtx = {
-          defs: ctx.defs,
-          consts: ctx.consts,
-          var_index: ctx.var_index,
-          curr: ctx.curr,
-          next: Some(ps.vals),
-          locals: ctx.locals,
-          local_ops: ctx.local_ops,
-          at_val: ctx.at_val,
-          depth: ctx.depth + 1,
-        }
-        let combos = expand_bound_groups(ectx, groups)
-        let mut cur : Array[PartialState] = [ps.clone()]
-        for combo in combos {
-          let sub_ctx = ctx.with_locals(combo.0)
-          cur = solve_expr(sub_ctx, body, cur, is_init, top_next_name)
-          if cur.is_empty() {
-            break
-          }
-        }
-        for r in cur {
-          out.push(r)
+      // Quantified conjunctions use the domains from the entering partial.
+      let combos = expand_bound_groups(ctx.with_partial(ps), groups)
+      fn visit(i : Int32, ps : PartialState) -> Bool raise TlaError {
+        if i == combos.length() {
+          emit(ps)
+        } else {
+          self.solve(ctx.with_locals(combos[i].0), body, ps, next => {
+            visit(i + 1, next)
+          })
         }
       }
-      out
+      visit(0, ps)
     }
-    LetIn(local_defs, body) => {
-      let sub_ctx = ctx.with_local_ops(local_defs)
-      solve_expr(sub_ctx, body, partials, is_init, top_next_name)
-    }
+    LetIn(defs, body) => self.solve(ctx.with_local_ops(defs), body, ps, emit)
     IfThenElse(cond, then_e, else_e) => {
-      let out : Array[PartialState] = []
-      for ps in partials {
-        let ectx : EvalCtx = {
-          defs: ctx.defs,
-          consts: ctx.consts,
-          var_index: ctx.var_index,
-          curr: ctx.curr,
-          next: Some(ps.vals),
-          locals: ctx.locals,
-          local_ops: ctx.local_ops,
-          at_val: ctx.at_val,
-          depth: ctx.depth + 1,
-        }
-        let cond_res : Bool? = Some(
-          expect_bool(eval_expr(ectx, cond), "action IF condition"),
-        ) catch {
-          err if is_unassigned_err(err) => None
-          err => raise err
-        }
-        match cond_res {
-          Some(true) => {
-            let res = solve_expr(ctx, then_e, [ps], is_init, top_next_name)
-            for r in res {
-              out.push(r)
-            }
-          }
-          Some(false) => {
-            let res = solve_expr(ctx, else_e, [ps], is_init, top_next_name)
-            for r in res {
-              out.push(r)
-            }
-          }
-          None => {
-            let next_ps = ps.clone()
-            next_ps.deferred.push({ expr, scope: ctx, })
-            out.push(next_ps)
-          }
+      let selected = Some(
+        expect_bool(
+          eval_expr(ctx.with_partial(ps), cond),
+          "action IF condition",
+        ),
+      ) catch {
+        err if is_unassigned_err(err) => None
+        err => raise err
+      }
+      match selected {
+        Some(true) => self.solve(ctx, then_e, ps, emit)
+        Some(false) => self.solve(ctx, else_e, ps, emit)
+        None => {
+          ps.deferred.push({ expr, scope: ctx, })
+          emit(ps)
         }
       }
-      out
     }
     CaseExpr(arms, other) => {
-      let out : Array[PartialState] = []
-      for ps in partials {
-        let ectx : EvalCtx = {
-          defs: ctx.defs,
-          consts: ctx.consts,
-          var_index: ctx.var_index,
-          curr: ctx.curr,
-          next: Some(ps.vals),
-          locals: ctx.locals,
-          local_ops: ctx.local_ops,
-          at_val: ctx.at_val,
-          depth: ctx.depth + 1,
-        }
-        let mut matched_body : Expr? = None
-        for arm in arms {
-          if expect_bool(eval_expr(ectx, arm.0), "action CASE guard") {
-            matched_body = Some(arm.1)
-            break
-          }
-        }
-        match matched_body {
-          Some(b) => {
-            let res = solve_expr(ctx, b, [ps], is_init, top_next_name)
-            for r in res {
-              out.push(r)
-            }
-          }
-          None =>
-            match other {
-              Some(o) => {
-                let res = solve_expr(ctx, o, [ps], is_init, top_next_name)
-                for r in res {
-                  out.push(r)
-                }
-              }
-              None => raise EvalError("no CASE arm matched in action")
-            }
+      let ectx = ctx.with_partial(ps)
+      for (guard_expr, body) in arms {
+        if expect_bool(eval_expr(ectx, guard_expr), "action CASE guard") {
+          return self.solve(ctx, body, ps, emit)
         }
       }
-      out
+      match other {
+        Some(body) => self.solve(ctx, body, ps, emit)
+        None => raise EvalError("no CASE arm matched in action")
+      }
     }
     Unary(Unchanged, target) => {
-      if is_init {
-        raise CheckError("UNCHANGED cannot appear in Init predicate")
-      }
-      let curr = match ctx.curr {
-        Some(c) => c
-        None => raise CheckError("UNCHANGED requires a current state")
+      guard ctx.curr is Some(curr) && !self.is_init else {
+        raise CheckError(
+          "UNCHANGED requires a current state and cannot appear in Init",
+        )
       }
       let idxs : Array[Int32] = []
       collect_unchanged_vars(ctx, target, idxs)
-      let out : Array[PartialState] = []
-      for ps in partials {
-        let next_ps = ps.clone()
-        let mut ok = true
-        for idx in idxs {
-          match next_ps.vals[idx] {
-            None => next_ps.vals[idx] = Some(curr[idx])
-            Some(existing) =>
-              if existing != curr[idx] {
-                ok = false
-                break
-              }
-          }
-        }
-        if ok {
-          out.push(next_ps)
+      for idx in idxs {
+        match ps.vals[idx] {
+          None => ps.vals[idx] = Some(curr[idx])
+          Some(existing) => if existing != curr[idx] { return true }
         }
       }
-      out
+      emit(ps)
     }
     Ident(name) =>
       match ctx.lookup_op(name) {
@@ -556,18 +410,16 @@ fn solve_expr(
           !ctx.locals.contains(name) &&
           !ctx.consts.contains(name) &&
           !ctx.var_index.contains(name) => {
-          let labeled : Array[PartialState] = []
-          for ps in partials {
-            let c = ps.clone()
-            if !is_init && c.action.is_empty() && name != top_next_name {
-              labeled.push({ vals: c.vals, deferred: c.deferred, action: name, })
-            } else {
-              labeled.push(c)
-            }
+          let labeled = if !self.is_init &&
+            ps.action.is_empty() &&
+            name != self.top_next_name {
+            { ..ps, action: name, }
+          } else {
+            ps
           }
-          solve_expr(ctx, op.body, labeled, is_init, top_next_name)
+          self.solve({ ..ctx, depth: ctx.depth + 1, }, op.body, labeled, emit)
         }
-        _ => solve_atomic_constraint(ctx, expr, partials, is_init)
+        _ => self.solve_atomic(ctx, expr, ps, emit)
       }
     Call(name, arg_exprs) =>
       match ctx.lookup_op(name) {
@@ -577,289 +429,173 @@ fn solve_expr(
               "operator '\{name}' expects \{op.params.length()} args, got \{arg_exprs.length()}",
             )
           }
-          let out : Array[PartialState] = []
-          for ps in partials {
-            let ectx : EvalCtx = {
-              defs: ctx.defs,
-              consts: ctx.consts,
-              var_index: ctx.var_index,
-              curr: ctx.curr,
-              next: Some(ps.vals),
-              locals: ctx.locals,
-              local_ops: ctx.local_ops,
-              at_val: ctx.at_val,
-              depth: ctx.depth + 1,
-            }
-            let pairs : Array[(String, TlaVal)] = []
-            let arg_vals : Array[TlaVal] = []
-            for i = 0; i < arg_exprs.length(); i = i + 1 {
-              let v = eval_expr(ectx, arg_exprs[i])
-              pairs.push((op.params[i], v))
-              arg_vals.push(v)
-            }
-            let sub_ctx = ctx.with_locals(pairs)
-            let next_act = if !is_init &&
-              ps.action.is_empty() &&
-              name != top_next_name {
-              format_action_call(name, arg_vals)
-            } else {
-              ps.action
-            }
-            let branch = solve_expr(
-              sub_ctx,
-              op.body,
-              [
-                {
-                  vals: ps.vals.copy(),
-                  deferred: ps.deferred.copy(),
-                  action: next_act,
-                },
-              ],
-              is_init,
-              top_next_name,
-            )
-            for r in branch {
-              out.push(r)
-            }
+          let ectx = ctx.with_partial(ps)
+          let arg_vals = arg_exprs.map(arg => eval_expr(ectx, arg))
+          let pairs = arg_vals.mapi((i, v) => (op.params[i], v))
+          let labeled = if !self.is_init &&
+            ps.action.is_empty() &&
+            name != self.top_next_name {
+            { ..ps, action: format_action_call(name, arg_vals), }
+          } else {
+            ps
           }
-          out
+          self.solve(ctx.with_locals(pairs), op.body, labeled, emit)
         }
-        None => solve_atomic_constraint(ctx, expr, partials, is_init)
+        None => self.solve_atomic(ctx, expr, ps, emit)
       }
-    _ => solve_atomic_constraint(ctx, expr, partials, is_init)
+    _ => self.solve_atomic(ctx, expr, ps, emit)
   }
 }
 
 ///|
-fn solve_atomic_constraint(
+fn StateSolver::visit_domain(
+  self : StateSolver,
   ctx : EvalCtx,
   expr : Expr,
-  partials : Array[PartialState],
-  is_init : Bool,
-) -> Array[PartialState] raise TlaError {
-  let out : Array[PartialState] = []
-  for ps in partials {
-    let ectx : EvalCtx = {
-      defs: ctx.defs,
-      consts: ctx.consts,
-      var_index: ctx.var_index,
-      curr: ctx.curr,
-      next: Some(ps.vals),
-      locals: ctx.locals,
-      local_ops: ctx.local_ops,
-      at_val: ctx.at_val,
-      depth: ctx.depth + 1,
-    }
-    // 1. Variable equality assignment: v = rhs (Init) or v' = rhs (Next)
-    match expr {
-      Bin(Eq, lhs, rhs) => {
-        match match_target_var(ctx, lhs, is_init) {
-          Some(idx) if ps.vals[idx] is None => {
-            let val_opt : TlaVal? = Some(eval_expr(ectx, rhs)) catch {
-              err if is_unassigned_err(err) => None
-              err => raise err
-            }
-            match val_opt {
-              Some(v) => {
-                let next_ps = ps.clone()
-                next_ps.vals[idx] = Some(v)
-                out.push(next_ps)
-              }
-              None => {
-                let next_ps = ps.clone()
-                next_ps.deferred.push({ expr, scope: ctx, })
-                out.push(next_ps)
-              }
-            }
-            continue
-          }
-          _ => ()
-        }
-        match match_target_var(ctx, rhs, is_init) {
-          Some(idx) if ps.vals[idx] is None => {
-            let val_opt : TlaVal? = Some(eval_expr(ectx, lhs)) catch {
-              err if is_unassigned_err(err) => None
-              err => raise err
-            }
-            match val_opt {
-              Some(v) => {
-                let next_ps = ps.clone()
-                next_ps.vals[idx] = Some(v)
-                out.push(next_ps)
-              }
-              None => {
-                let next_ps = ps.clone()
-                next_ps.deferred.push({ expr, scope: ctx, })
-                out.push(next_ps)
-              }
-            }
-            continue
-          }
-          _ => ()
-        }
+  label : String,
+  emit : (TlaVal) -> Bool raise TlaError,
+) -> Bool raise TlaError {
+  if self.is_init {
+    visit_init_domain(ctx, expr, label, emit)
+  } else {
+    for value in expect_set(eval_expr(ctx, expr), label) {
+      if !emit(value) {
+        return false
       }
-      // 2. Nondeterministic set membership assignment: v \in S or v' \in S
-      Bin(In, lhs, dom_e) =>
-        match match_target_var(ctx, lhs, is_init) {
-          Some(idx) if ps.vals[idx] is None => {
-            let dom_opt : TlaVal? = Some(eval_expr(ectx, dom_e)) catch {
-              err if is_unassigned_err(err) => None
-              err => raise err
-            }
-            match dom_opt {
-              Some(dom_val) => {
-                let elems = expect_set(
-                  dom_val, "nondeterministic \\in assignment",
-                )
-                for elem in elems {
-                  let next_ps = ps.clone()
-                  next_ps.vals[idx] = Some(elem)
-                  out.push(next_ps)
-                }
-              }
-              None => {
-                let next_ps = ps.clone()
-                next_ps.deferred.push({ expr, scope: ctx, })
-                out.push(next_ps)
-              }
-            }
-            continue
-          }
-          _ => ()
-        }
-      _ => ()
     }
+    true
+  }
+}
 
-    // 3. Regular boolean guard (or equality/membership check on already-assigned var)
-    let guard_opt : Bool? = Some(
-      expect_bool(eval_expr(ectx, expr), "action guard"),
-    ) catch {
+///|
+fn StateSolver::solve_atomic(
+  self : StateSolver,
+  ctx : EvalCtx,
+  expr : Expr,
+  ps : PartialState,
+  emit : (PartialState) -> Bool raise TlaError,
+) -> Bool raise TlaError {
+  let ectx = ctx.with_partial(ps)
+  fn assign(idx : Int32, rhs : Expr) -> Bool raise TlaError {
+    let value = Some(eval_expr(ectx, rhs)) catch {
       err if is_unassigned_err(err) => None
       err => raise err
     }
-    match guard_opt {
-      Some(true) => out.push(ps)
-      Some(false) => ()
-      None => {
-        let next_ps = ps.clone()
-        next_ps.deferred.push({ expr, scope: ctx, })
-        out.push(next_ps)
+    match value {
+      Some(v) => ps.vals[idx] = Some(v)
+      None => ps.deferred.push({ expr, scope: ctx, })
+    }
+    emit(ps)
+  }
+  match expr {
+    Bin(Eq, lhs, rhs) => {
+      if match_target_var(ctx, lhs, self.is_init) is Some(idx) &&
+        ps.vals[idx] is None {
+        return assign(idx, rhs)
+      }
+      if match_target_var(ctx, rhs, self.is_init) is Some(idx) &&
+        ps.vals[idx] is None {
+        return assign(idx, lhs)
       }
     }
-  }
-  out
-}
-
-///|
-fn finalize_partials(
-  var_names : Array[String],
-  partials : Array[PartialState],
-  is_init : Bool,
-  top_next_name : String,
-) -> Array[(String, Array[TlaVal])] raise TlaError {
-  let resolved : Array[PartialState] = []
-  for ps in partials {
-    let mut work : Array[PartialState] = [ps]
-    let mut round = 0
-    while round <= var_names.length() {
-      let mut any_deferred = false
-      let next_work : Array[PartialState] = []
-      for w in work {
-        if w.deferred.is_empty() {
-          next_work.push(w)
-        } else {
-          any_deferred = true
-          let todo = w.deferred.copy()
-          let seed : PartialState = {
-            vals: w.vals.copy(),
-            deferred: [],
-            action: w.action,
+    Bin(In, lhs, domain) =>
+      if match_target_var(ctx, lhs, self.is_init) is Some(idx) &&
+        ps.vals[idx] is None {
+        // A branch may fail with an unrelated unassigned variable. Only defer
+        // failures from evaluating the domain itself, before any branch ran.
+        let mut started = false
+        return self.visit_domain(
+          ectx,
+          domain,
+          "nondeterministic \\in assignment",
+          elem => {
+            started = true
+            let next = ps.clone()
+            next.vals[idx] = Some(elem)
+            emit(next)
+          },
+        ) catch {
+          err if !started && is_unassigned_err(err) => {
+            ps.deferred.push({ expr, scope: ctx, })
+            emit(ps)
           }
-          let mut cur = [seed]
-          for d in todo {
-            cur = solve_expr(d.scope, d.expr, cur, is_init, top_next_name)
-            if cur.is_empty() {
-              break
-            }
-          }
-          for c in cur {
-            next_work.push(c)
-          }
+          err => raise err
         }
       }
-      work = next_work
-      if !any_deferred {
-        break
-      }
-      round += 1
-    }
-    for w in work {
-      resolved.push(w)
-    }
+    _ => ()
   }
 
-  let complete : Array[(String, Array[TlaVal])] = []
-  let num_vars = var_names.length()
-  let phase_name = if is_init { "Init" } else { "Next" }
-  for ps in resolved {
-    if !ps.deferred.is_empty() {
-      raise CheckError(
-        "unresolved deferred constraint in \{phase_name} (ensure every variable is assigned before referencing it)",
-      )
-    }
-    let vals : Array[TlaVal] = []
-    for i = 0; i < num_vars; i = i + 1 {
-      match ps.vals[i] {
-        Some(v) => vals.push(v)
-        None =>
-          raise CheckError(
-            "variable '\{var_names[i]}' was not assigned in \{phase_name}",
-          )
-      }
-    }
-    let label = if is_init {
-      "Initial predicate"
-    } else if ps.action.is_empty() {
-      "Action"
-    } else {
-      ps.action
-    }
-    complete.push((label, vals))
+  let guard_result = Some(expect_bool(eval_expr(ectx, expr), "action guard")) catch {
+    err if is_unassigned_err(err) => None
+    err => raise err
   }
-  complete
+  match guard_result {
+    Some(true) => emit(ps)
+    Some(false) => true
+    None => {
+      ps.deferred.push({ expr, scope: ctx, })
+      emit(ps)
+    }
+  }
 }
 
 ///|
-fn eval_init_states(
+fn StateSolver::finish(
+  self : StateSolver,
+  ps : PartialState,
+  round : Int32,
+  emit : (String, Array[TlaVal]) -> Bool raise TlaError,
+) -> Bool raise TlaError {
+  let phase = if self.is_init { "Init" } else { "Next" }
+  if !ps.deferred.is_empty() {
+    if round > self.var_names.length() {
+      raise CheckError(
+        "unresolved deferred constraint in \{phase}: \{@debug.to_string(ps.deferred[0].expr)}",
+      )
+    }
+    fn retry(i : Int32, seed : PartialState) -> Bool raise TlaError {
+      if i == ps.deferred.length() {
+        self.finish(seed, round + 1, emit)
+      } else {
+        let d = ps.deferred[i]
+        self.solve(d.scope, d.expr, seed, next => retry(i + 1, next))
+      }
+    }
+    return retry(0, { ..ps, deferred: [], })
+  }
+  let vals : Array[TlaVal] = Array(capacity=self.var_names.length())
+  for i, slot in ps.vals {
+    match slot {
+      Some(v) => vals.push(v)
+      None =>
+        raise CheckError(
+          "variable '\{self.var_names[i]}' was not assigned in \{phase}",
+        )
+    }
+  }
+  let label = if self.is_init {
+    "Initial predicate"
+  } else if ps.action.is_empty() {
+    "Action"
+  } else {
+    ps.action
+  }
+  emit(label, vals)
+}
+
+///|
+fn StateSolver::run(
+  self : StateSolver,
   ctx : EvalCtx,
-  var_names : Array[String],
-  init_expr : Expr,
-) -> Array[Array[TlaVal]] raise TlaError {
-  let empty_vals : Array[TlaVal?] = Array::make(var_names.length(), None)
-  let init_ctx : EvalCtx = {
-    defs: ctx.defs,
-    consts: ctx.consts,
-    var_index: ctx.var_index,
-    curr: None,
-    next: None,
-    locals: ctx.locals,
-    local_ops: ctx.local_ops,
-    at_val: None,
-    depth: 0,
+  expr : Expr,
+  emit : (String, Array[TlaVal]) -> Bool raise TlaError,
+) -> Unit raise TlaError {
+  let empty = {
+    vals: Array::make(self.var_names.length(), None),
+    deferred: [],
+    action: "",
   }
-  let partials = solve_expr(
-    init_ctx,
-    init_expr,
-    [{ vals: empty_vals, deferred: [], action: "", }],
-    true,
-    "",
-  )
-  let pairs = finalize_partials(var_names, partials, true, "")
-  let out : Array[Array[TlaVal]] = []
-  for p in pairs {
-    out.push(p.1)
-  }
-  out
+  ignore(self.solve(ctx, expr, empty, ps => self.finish(ps, 0, emit)))
 }
 
 ///|
@@ -867,38 +603,35 @@ fn eval_action_states(
   ctx : EvalCtx,
   curr : Array[TlaVal],
   action_expr : Expr,
+  var_names? : Array[String],
 ) -> Array[(String, Array[TlaVal])] raise TlaError {
-  let num_vars = curr.length()
-  let var_names : Array[String] = Array::make(num_vars, "")
-  ctx.var_index.each(fn(k, idx) {
-    if idx >= 0 && idx < num_vars {
-      var_names[idx] = k
+  let names = match var_names {
+    Some(names) => names
+    None => {
+      let names = Array::make(curr.length(), "")
+      ctx.var_index.each(fn(k, idx) { names[idx] = k })
+      names
     }
-  })
-  let empty_vals : Array[TlaVal?] = Array::make(num_vars, None)
-  let act_ctx : EvalCtx = {
-    defs: ctx.defs,
-    consts: ctx.consts,
-    var_index: ctx.var_index,
-    curr: Some(curr),
-    next: None,
-    locals: ctx.locals,
-    local_ops: ctx.local_ops,
-    at_val: None,
-    depth: 0,
   }
   let top_name = match action_expr {
     Ident(n) => n
     _ => ""
   }
-  let partials = solve_expr(
-    act_ctx,
+  let solver : StateSolver = {
+    var_names: names,
+    is_init: false,
+    top_next_name: top_name,
+  }
+  let states : Array[(String, Array[TlaVal])] = []
+  solver.run(
+    { ..ctx, curr: Some(curr), next: None, at_val: None, depth: 0, },
     action_expr,
-    [{ vals: empty_vals, deferred: [], action: "", }],
-    false,
-    top_name,
+    (label, vals) => {
+      states.push((label, vals))
+      true
+    },
   )
-  finalize_partials(var_names, partials, false, top_name)
+  states
 }
 
 ///|
@@ -1369,6 +1102,11 @@ fn build_eval_ctx(
     defs.set(d.name, { ..d, body: resolved_body, })
   }
   for ov in cfg.overrides {
+    if !tla_mod.constants.contains(ov.0) && !defs.contains(ov.0) {
+      raise CfgError(
+        "override of undeclared or built-in operator '\{ov.0}' is unsupported",
+      )
+    }
     match defs.get(ov.1) {
       Some(target_def) => defs.set(ov.0, target_def)
       None => raise CfgError("override target '\{ov.1}' not found in module")
@@ -1682,18 +1420,33 @@ fn status_summary_text(status : CheckStatus) -> String {
     InvariantViolation(inv) => "Invariant \{inv} is violated"
     Deadlock => "Deadlock reached (no enabled Next transition)"
     LivenessViolation(prop) => "Temporal property \{prop} is violated"
-    StateLimitReached(lim) => "State limit reached (\{lim} distinct states)"
+    StateLimitReached(lim) => "State limit reached (\{lim})"
   }
 }
 
 ///|
-/// Run explicit-state BFS safety, deadlock, and Tarjan SCC liveness checking
+fn check_extends(tla_mod : TlaModule) -> Unit raise TlaError {
+  for name in tla_mod.extends {
+    match name {
+      "Naturals" | "Integers" | "Sequences" | "FiniteSets" | "TLC" | "Bags" =>
+        ()
+      _ =>
+        raise CheckError(
+          "unsupported EXTENDS module '\{name}' in '\{tla_mod.name}'",
+        )
+    }
+  }
+}
+
+///|
+/// Run explicit-state BFS safety, deadlock, and SCC liveness checking
 /// on a parsed `TlaModule` and `TlaConfig`.
 pub fn check_module(
   tla_mod : TlaModule,
   cfg : TlaConfig,
   options~ : CheckOptions = check_options(),
 ) -> CheckResult raise TlaError {
+  check_extends(tla_mod)
   if tla_mod.variables.is_empty() {
     raise CheckError("module '\{tla_mod.name}' declares no VARIABLES")
   }
@@ -1728,11 +1481,6 @@ pub fn check_module(
     None => cfg.check_deadlock
   }
 
-  let raw_inits = eval_init_states(ctx, tla_mod.variables, spec.init_expr)
-  if raw_inits.is_empty() {
-    raise CheckError("Init predicate produced 0 initial states")
-  }
-
   let states : Array[StoredState] = []
   let adj : Array[Array[(Int32, String)]] = []
   let fp_to_id : Map[(UInt64, UInt64), Int32] = Map([])
@@ -1742,8 +1490,18 @@ pub fn check_module(
   let mut status : CheckStatus = Ok
   let mut violation_id : Int32? = None
 
-  // Seed initial states (depth 0)
-  for init_vals in raw_inits {
+  // Seed the graph as Init yields candidates, before allocating any further
+  // branches. Raw candidates consume the budget even if symmetry merges them.
+  let init_solver : StateSolver = {
+    var_names: tla_mod.variables,
+    is_init: true,
+    top_next_name: "",
+  }
+  init_solver.run(ctx, spec.init_expr, fn(_, init_vals) raise TlaError {
+    if states_generated >= options.max_states {
+      status = StateLimitReached(options.max_states)
+      return false
+    }
     states_generated += 1
     let canon_init = if symmetry_applied {
       canonicalize_state(sym_spec, init_vals)
@@ -1752,10 +1510,6 @@ pub fn check_module(
     }
     let fp = fingerprint_state(tla_mod.variables, canon_init)
     if !fp_to_id.contains(fp) {
-      if states.length() >= options.max_states {
-        status = StateLimitReached(options.max_states)
-        break
-      }
       let id = states.length()
       fp_to_id.set(fp, id)
       states.push({
@@ -1770,11 +1524,15 @@ pub fn check_module(
         Some(inv) => {
           status = InvariantViolation(inv)
           violation_id = Some(id)
-          break
+          return false
         }
         None => ()
       }
     }
+    true
+  })
+  if states.is_empty() && status == Ok {
+    raise CheckError("Init predicate produced 0 initial states")
   }
 
   // Breadth-first state-space exploration
@@ -1786,7 +1544,12 @@ pub fn check_module(
     if cur_state.depth > max_depth {
       max_depth = cur_state.depth
     }
-    let succs = eval_action_states(ctx, cur_state.vals, spec.next_expr)
+    let succs = eval_action_states(
+      ctx,
+      cur_state.vals,
+      spec.next_expr,
+      var_names=tla_mod.variables,
+    )
     if succs.is_empty() && check_deadlock {
       status = Deadlock
       violation_id = Some(cur_id)

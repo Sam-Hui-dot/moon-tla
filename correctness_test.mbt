@@ -289,3 +289,203 @@ test "liveness uses concrete states even when the config requests symmetry" {
   assert_false(result.symmetry_applied)
   assert_eq(result.distinct_states, 8)
 }
+
+///|
+test "Init resolves variable slots from its partial state" {
+  let src =
+    #|---- MODULE InitDependencies ----
+    #|VARIABLES x, y
+    #|Init == y = x + 1 /\ x \in 1..3
+    #|Next == UNCHANGED <<x, y>>
+    #|Safe == y = x + 1
+    #|====
+  let result = @moon-tla.check_spec_sources(
+    src, "INIT Init\nNEXT Next\nINVARIANT Safe",
+  )
+  assert_eq(result.status, Ok)
+  assert_eq(result.distinct_states, 3)
+}
+
+///|
+test "Init stops while enumerating independent membership constraints" {
+  let src =
+    #|---- MODULE InitWide ----
+    #|VARIABLES x, y, z
+    #|Init == /\ x \in 1..100000
+    #|        /\ y \in 1..100000
+    #|        /\ z = x + y
+    #|Next == UNCHANGED <<x, y, z>>
+    #|====
+  let result = @moon-tla.check_spec_sources(
+    src,
+    "INIT Init\nNEXT Next",
+    options=@moon-tla.check_options(max_states=7),
+  )
+  assert_eq(result.status, StateLimitReached(7))
+  assert_eq(result.distinct_states, 7)
+  assert_eq(result.states_generated, 7)
+  assert_eq(result.transitions, 0)
+}
+
+///|
+test "Init streams explicit Cartesian and function set domains" {
+  let src =
+    #|---- MODULE InitProducts ----
+    #|VARIABLE x
+    #|Pairs == (1..100000) \X (1..100000)
+    #|InitPairs == x \in Pairs
+    #|InitFunctions == x \in [1..30 -> BOOLEAN]
+    #|InitRecords == x \in [a: 1..100000, b: 1..100000]
+    #|Next == UNCHANGED x
+    #|====
+  for init in ["InitPairs", "InitFunctions", "InitRecords"] {
+    let result = @moon-tla.check_spec_sources(
+      src,
+      "INIT \{init}\nNEXT Next",
+      options=@moon-tla.check_options(max_states=3),
+    )
+    assert_eq(result.status, StateLimitReached(3))
+    assert_eq(result.states_generated, 3)
+  }
+}
+
+///|
+test "Init counts completed candidates before deduplication and filters first" {
+  let src =
+    #|---- MODULE InitCandidateCount ----
+    #|VARIABLE x
+    #|Filtered == x \in 1..30 /\ x = 30
+    #|Duplicated == Filtered \/ Filtered
+    #|Next == UNCHANGED x
+    #|====
+  let options = @moon-tla.check_options(max_states=1)
+  let result = @moon-tla.check_spec_sources(
+    src,
+    "INIT Filtered\nNEXT Next",
+    options~,
+  )
+  assert_eq(result.status, Ok)
+  assert_eq(result.states_generated, 2)
+  let limited = @moon-tla.check_spec_sources(
+    src,
+    "INIT Duplicated\nNEXT Next",
+    options~,
+  )
+  assert_eq(limited.status, StateLimitReached(1))
+  assert_eq(limited.distinct_states, 1)
+  assert_eq(limited.states_generated, 1)
+}
+
+///|
+test "named assumptions are evaluated with the configured constants" {
+  let src =
+    #|---- MODULE NamedAssume ----
+    #|CONSTANT N
+    #|ASSUME Positive == N > 0
+    #|VARIABLE x
+    #|Init == x = N
+    #|Next == UNCHANGED x
+    #|====
+  let cfg = "INIT Init\nNEXT Next\nCONSTANT N = "
+  expect_check_error(src, cfg + "0", "ASSUME predicate evaluated to FALSE")
+  assert_eq(@moon-tla.check_spec_sources(src, cfg + "1").status, Ok)
+}
+
+///|
+test "cfg constant operator substitution uses the left-arrow token" {
+  let src =
+    #|---- MODULE CfgOverride ----
+    #|CONSTANT DomainToUse
+    #|VariableDomain == {1, 2}
+    #|VARIABLE x
+    #|Init == x \in DomainToUse
+    #|Next == UNCHANGED x
+    #|====
+  let cfg = "INIT Init\nNEXT Next\nCONSTANT DomainToUse <- VariableDomain"
+  assert_eq(@moon-tla.check_spec_sources(src, cfg).distinct_states, 2)
+}
+
+///|
+test "unsupported cfg directives cannot become invariant or constant names" {
+  for
+    directive in [
+      "CONSTRAINT", "ACTION_CONSTRAINT", "VIEW", "ALIAS", "POSTCONDITION",
+    ] {
+    let cfg = "INVARIANT Safe\n\{directive} Other"
+    let result = Ok(@moon-tla.parse_cfg(cfg)) catch { e => Err(e) }
+    guard result is Err(@moon-tla.CfgError(message)) else {
+      fail("expected unsupported cfg directive diagnostic")
+    }
+    assert_true(message.contains("unsupported .cfg directive '\{directive}'"))
+  }
+}
+
+///|
+test "external EXTENDS must be implemented before checking" {
+  let src =
+    #|---- MODULE UnknownExtension ----
+    #|EXTENDS External
+    #|VARIABLE x
+    #|Init == x = 0
+    #|Next == UNCHANGED x
+    #|====
+  expect_check_error(
+    src, "INIT Init\nNEXT Next", "unsupported EXTENDS module 'External'",
+  )
+}
+
+///|
+test "INSTANCE enumerates unchanged tuples with mixed mapped expressions" {
+  let src =
+    #|---- MODULE TupleInstance ----
+    #|VARIABLES x, y, z
+    #|Impl == INSTANCE Interface WITH a <- x, b <- y, c <- z + 1
+    #|Init == x = 0 /\ y = 0 /\ z = 0
+    #|Next == Impl!Keep /\ z' = z
+    #|====
+    #|---- MODULE Interface ----
+    #|VARIABLES a, b, c
+    #|Keep == UNCHANGED <<a, <<b, c>>>>
+    #|====
+  let result = @moon-tla.check_spec_sources(src, "INIT Init\nNEXT Next")
+  assert_eq(result.status, Ok)
+  assert_eq(result.transitions, 1)
+}
+
+///|
+test "step properties can prime a named state expression" {
+  let src =
+    #|---- MODULE PrimedName ----
+    #|VARIABLE x
+    #|Count == x + 1
+    #|Init == x = 1
+    #|Next == x' = 0
+    #|Spec == Init /\ [][Next]_x
+    #|Decrease == [][Count' < Count]_x
+    #|====
+  let result = @moon-tla.check_spec_sources(
+    src, "SPECIFICATION Spec\nPROPERTY Decrease",
+  )
+  assert_eq(result.status, Ok)
+}
+
+///|
+test "temporal IF observes future states in the selected branch" {
+  let src =
+    #|---- MODULE TemporalIf ----
+    #|VARIABLE x
+    #|Init == x \in {0, 1}
+    #|Next == x' = 1 - x
+    #|Fair == Init /\ [][Next]_x /\ WF_x(Next)
+    #|Unfair == Init /\ [][Next]_x
+    #|EventuallyOther == IF x = 0 THEN <>(x = 1) ELSE <>(x = 0)
+    #|====
+  let cfg = "\nPROPERTY EventuallyOther"
+  assert_eq(
+    @moon-tla.check_spec_sources(src, "SPECIFICATION Fair" + cfg).status,
+    Ok,
+  )
+  let result = @moon-tla.check_spec_sources(src, "SPECIFICATION Unfair" + cfg)
+  assert_eq(result.status, LivenessViolation("EventuallyOther"))
+  assert_true(result.lasso_loop_start is Some(_))
+}

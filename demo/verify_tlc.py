@@ -1,6 +1,6 @@
 import argparse
+import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -16,6 +16,7 @@ CACHE_DIR = ROOT / "demo" / ".tlc-cache"
 OUT_DIR = ROOT / "demo" / "out"
 
 TLC_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar"
+TLC_SHA1 = "bee4a54f3ee3d4afc347c3240ec2d9e93b075104"
 
 SPEC_ORDER = [
     "DieHard",
@@ -50,37 +51,67 @@ SPEC_ORDER = [
     "RaftLogScale",
 ]
 
+UPSTREAM_MODELS = [
+    "MCChangRoberts",
+    "DijkstraMutex",
+    "TokenRing",
+    "MissionariesAndCannibals",
+    "Barrier",
+    "GermanControl",
+    "SpanTree",
+    "ReadersWriters",
+    "CoffeeCan",
+    "HourClock",
+    "SimpleAllocator",
+]
+UPSTREAM_DIR = SPECS_DIR / "upstream"
+
+
+def oracle_cases():
+    for name in SPEC_ORDER:
+        tla = SPECS_DIR / f"{name}.tla"
+        yield name, tla, tla.with_suffix(".cfg"), False
+    for name in UPSTREAM_MODELS:
+        tla = UPSTREAM_DIR / name / f"{name}.tla"
+        yield f"upstream/{name}", tla, tla.with_suffix(".cfg"), True
+    tla = UPSTREAM_DIR / "MCChangRoberts" / "MCChangRoberts.tla"
+    yield "upstream/MCChangRoberts.Termination", tla, tla.with_name("Termination.cfg"), True
+
+
+def is_official_jar(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha1").hexdigest() == TLC_SHA1
+
 
 def ensure_tlc_jar(custom_path: str | None) -> Path:
     if custom_path:
-        p = Path(custom_path)
-        if not p.exists():
-            raise FileNotFoundError(f"TLC jar not found: {p}")
+        p = Path(custom_path).resolve()
+        if not is_official_jar(p):
+            raise ValueError(f"TLC jar does not match the official v1.7.4 checksum: {p}")
         return p
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     jar = CACHE_DIR / "tla2tools.jar"
-    if jar.exists() and jar.stat().st_size > 1_000_000:
+    if is_official_jar(jar):
         return jar
     print(f"Downloading official TLC v1.7.4 from {TLC_URL} ...")
     for attempt in range(1, 4):
         try:
             urllib.request.urlretrieve(TLC_URL, jar)
-            if jar.stat().st_size > 1_000_000:
-                print(f"Downloaded {jar} ({jar.stat().st_size:,} bytes)")
-                return jar
+            if not is_official_jar(jar):
+                raise ValueError("TLC v1.7.4 checksum mismatch")
+            print(f"Downloaded {jar} ({jar.stat().st_size:,} bytes)")
+            return jar
         except Exception as exc:
             print(f"Attempt {attempt} failed: {exc}", file=sys.stderr)
             if attempt == 3:
                 raise
             time.sleep(2)
-    return jar
 
 
 def find_moon_tla_bin() -> Path:
     build_dir = ROOT / "_build" / "native" / "release" / "build" / "cmd" / "main"
-    for cand in (build_dir / "main.exe", build_dir / "main"):
-        if cand.exists():
-            return cand
     print("Building native release binary for moon-tla ...")
     subprocess.run(
         ["moon", "build", "--target", "native", "--release", "--deny-warn", "cmd/main"],
@@ -93,9 +124,11 @@ def find_moon_tla_bin() -> Path:
     raise FileNotFoundError(f"moon-tla native binary not found in {build_dir}")
 
 
-def run_moon_tla(bin_path: Path, tla: Path, cfg: Path) -> tuple[dict, float]:
+def run_moon_tla(
+    bin_path: Path, tla: Path, cfg: Path, *, runner=subprocess.run, graph_nodes=80
+) -> tuple[dict, float]:
     t0 = time.perf_counter()
-    proc = subprocess.run(
+    proc = runner(
         [
             str(bin_path),
             "check",
@@ -105,14 +138,17 @@ def run_moon_tla(bin_path: Path, tla: Path, cfg: Path) -> tuple[dict, float]:
             "--format",
             "json",
             "--exit-zero",
+            "--max-graph-nodes",
+            str(graph_nodes),
         ],
         cwd=ROOT,
         capture_output=True,
         text=True,
         encoding="utf-8",
-        check=True,
     )
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    if proc.returncode:
+        raise RuntimeError(f"moon-tla failed for {tla.name} ({proc.returncode}):\n{proc.stderr}")
     return json.loads(proc.stdout), elapsed_ms
 
 
@@ -131,11 +167,15 @@ def normalize_moon_verdict(res: dict) -> str:
     return txt
 
 
-def run_java_tlc(jar: Path, tla: Path, cfg: Path) -> tuple[dict, float]:
+def run_java_tlc(
+    jar: Path, tla: Path, cfg: Path, *, runner=subprocess.run
+) -> tuple[dict, float]:
     with tempfile.TemporaryDirectory(prefix="tlc_meta_") as meta_dir:
         cmd = [
             "java",
             "-XX:+UseParallelGC",
+            "-Duser.language=en",
+            "-Duser.country=US",
             "-cp",
             str(jar),
             "tlc2.TLC",
@@ -150,9 +190,9 @@ def run_java_tlc(jar: Path, tla: Path, cfg: Path) -> tuple[dict, float]:
             str(tla),
         ]
         t0 = time.perf_counter()
-        proc = subprocess.run(
+        proc = runner(
             cmd,
-            cwd=SPECS_DIR,
+            cwd=tla.parent,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -174,17 +214,24 @@ def run_java_tlc(jar: Path, tla: Path, cfg: Path) -> tuple[dict, float]:
         else:
             raise RuntimeError(f"Unexpected Java TLC output for {tla.name}:\n{out}")
 
-    m_distinct = re.search(r"(\d+)\s+distinct states found", out)
-    m_gen = re.search(r"(\d+)\s+states generated", out)
+    # Progress reports contain localised counts and can precede the final
+    # result by many states. Read only the final totals.
+    m_counts = re.search(
+        r"^([\d,]+) states generated, ([\d,]+) distinct states found", out, re.MULTILINE
+    )
     m_depth = re.search(r"The depth of the complete state graph search is (\d+)\.", out)
-    state_headers = re.findall(r"^State\s+(\d+):", out, flags=re.MULTILINE)
+    if m_depth is None and verdict == "LIVENESS":
+        m_depth = re.search(r"^Progress\((\d+)\).* 0 states left on queue\.", out, re.MULTILINE)
+    state_headers = re.findall(r"^State\s+(\d+): <", out, flags=re.MULTILINE)
+    has_loop = bool(re.search(r"^(?:State \d+: Stuttering|Back to state \d+)", out, re.MULTILINE))
 
     return {
         "verdict": verdict,
-        "distinct_states": int(m_distinct.group(1)) if m_distinct else -1,
-        "states_generated": int(m_gen.group(1)) if m_gen else -1,
+        "distinct_states": int(m_counts.group(2).replace(",", "")) if m_counts else -1,
+        "states_generated": int(m_counts.group(1).replace(",", "")) if m_counts else -1,
         "diameter": int(m_depth.group(1)) if m_depth else -1,
         "trace_len": len(state_headers),
+        "has_loop": has_loop,
         "raw": out,
     }, elapsed_ms
 
@@ -205,15 +252,14 @@ def main() -> None:
     total_moon_ms = 0.0
     total_tlc_ms = 0.0
 
-    for name in SPEC_ORDER:
-        tla = SPECS_DIR / f"{name}.tla"
-        cfg = SPECS_DIR / f"{name}.cfg"
-
+    for name, tla, cfg, upstream in oracle_cases():
         m_res, m_ms = run_moon_tla(bin_path, tla, cfg)
         t_res, t_ms = run_java_tlc(jar, tla, cfg)
 
         m_verdict = normalize_moon_verdict(m_res)
         t_verdict = t_res["verdict"]
+        if name == "upstream/MCChangRoberts.Termination" and m_verdict != "LIVENESS:Termination":
+            raise AssertionError(f"[{name}] expected a Termination counterexample, got {m_verdict}")
 
         verdict_match = (m_verdict == t_verdict) or (
             m_verdict.startswith("LIVENESS") and t_verdict == "LIVENESS"
@@ -226,30 +272,36 @@ def main() -> None:
         m_distinct = m_res["distinct_states"]
         m_diam = m_res["diameter"]
         m_trace = len(m_res["trace"])
+        m_witness = m_trace
         t_distinct = t_res["distinct_states"]
         t_diam = t_res["diameter"]
         t_trace = t_res["trace_len"]
 
-        if m_verdict == "OK":
+        if m_verdict == "OK" or m_verdict.startswith("LIVENESS") or upstream:
             if m_distinct != t_distinct:
                 raise AssertionError(
                     f"[{name}] distinct_states mismatch: moon-tla={m_distinct} vs TLC={t_distinct}"
                 )
-            if t_diam >= 0 and m_diam != t_diam:
+            if m_diam != t_diam:
                 raise AssertionError(
                     f"[{name}] diameter mismatch: moon-tla={m_diam} vs TLC={t_diam}"
                 )
+        if upstream and m_res["states_generated"] != t_res["states_generated"]:
+            raise AssertionError(
+                f"[{name}] states generated mismatch: moon-tla={m_res['states_generated']} "
+                f"vs TLC={t_res['states_generated']}"
+            )
+        if m_verdict == "OK":
             sym_tag = ", SYM" if m_res.get("symmetry_applied") else ""
             parity_note = f"exact states={m_distinct}, diam={m_diam}{sym_tag}"
         elif m_verdict.startswith("LIVENESS"):
-            if m_distinct != t_distinct:
-                raise AssertionError(
-                    f"[{name}] liveness distinct_states mismatch: moon-tla={m_distinct} vs TLC={t_distinct}"
-                )
             loop_start = m_res.get("lasso_loop_start")
-            if loop_start is None:
-                raise AssertionError(f"[{name}] liveness counterexample missing lasso_loop_start")
-            parity_note = f"exact states={m_distinct}, lasso={m_trace} (loop@{loop_start})"
+            if loop_start is None or not 1 <= loop_start < m_trace or not (t_trace and t_res["has_loop"]):
+                raise AssertionError(f"[{name}] a checker did not report a liveness loop")
+            # moon-tla repeats the loop anchor as the closing step, while TLC
+            # prints a stuttering/back-to-state marker without state values.
+            m_witness -= 1
+            parity_note = f"exact states={m_distinct}, diam={m_diam}, lasso={m_witness}/{t_trace}"
         else:
             if m_trace != t_trace:
                 raise AssertionError(
@@ -266,9 +318,13 @@ def main() -> None:
                 "verdict": m_verdict,
                 "moon_distinct": m_distinct,
                 "tlc_distinct": t_distinct,
+                "moon_generated": m_res["states_generated"],
+                "tlc_generated": t_res["states_generated"],
                 "moon_diam": m_diam,
                 "tlc_diam": t_diam,
                 "trace_len": m_trace,
+                "moon_witness_states": m_witness,
+                "tlc_trace_len": t_trace,
                 "moon_ms": m_ms,
                 "tlc_ms": t_ms,
                 "speedup": speedup,
@@ -303,19 +359,21 @@ def main() -> None:
     md_lines = [
         "## Official Java TLC v1.7.4 Differential Oracle Summary",
         "",
-        f"Verified **{len(rows)}/{len(rows)}** unmodified `.tla` + `.cfg` distributed protocol specifications against official `tlaplus/tlaplus v1.7.4` (`tla2tools.jar`, single-worker deterministic BFS).",
+        f"Verified **{len(rows)}/{len(rows)}** model configurations against official `tlaplus/tlaplus v1.7.4` (single worker). Liveness witness lengths may differ. Safety failures stop exploration at the first violation.",
         "",
-        "| Protocol | Verdict (Both) | Distinct States (moon / TLC) | Diameter (moon / TLC) | Shortest Trace | Native `moon-tla` | JVM `TLC v1.7.4` | Speedup |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Model | Verdict (Both) | Distinct (moon / TLC) | Generated (moon / TLC) | Diameter (moon / TLC) | Witness states (moon / TLC) | Native `moon-tla` | JVM `TLC v1.7.4` | Ratio |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for r in rows:
-        diam_str = f"{r['moon_diam']} / {r['tlc_diam']}" if r["verdict"] == "OK" else "—"
-        trace_str = "—" if r["verdict"] == "OK" else f"{r['trace_len']} states"
+        diam_str = f"{r['moon_diam']} / {r['tlc_diam']}" if r["tlc_diam"] >= 0 else "—"
+        trace_str = "—" if r["verdict"] == "OK" else f"{r['moon_witness_states']} / {r['tlc_trace_len']}"
         md_lines.append(
-            f"| `{r['name']}` | `{r['verdict']}` | {r['moon_distinct']} / {r['tlc_distinct']} | {diam_str} | {trace_str} | {r['moon_ms']:.1f} ms | {r['tlc_ms']:.1f} ms | **{r['speedup']:.1f}x** |"
+            f"| `{r['name']}` | `{r['verdict']}` | {r['moon_distinct']} / {r['tlc_distinct']} | "
+            f"{r['moon_generated']} / {r['tlc_generated']} | {diam_str} | {trace_str} | "
+            f"{r['moon_ms']:.1f} ms | {r['tlc_ms']:.1f} ms | **{r['speedup']:.1f}x** |"
         )
     md_lines.append(
-        f"| **Total ({len(rows)} specs)** | **{len(rows)}/{len(rows)} EXACT** | — | — | — | **{total_moon_ms:.1f} ms** | **{total_tlc_ms:.1f} ms** | **{agg_speedup:.1f}x** |"
+        f"| **Total ({len(rows)} models)** | **{len(rows)}/{len(rows)} PASS** | — | — | — | — | **{total_moon_ms:.1f} ms** | **{total_tlc_ms:.1f} ms** | **{agg_speedup:.1f}x** |"
     )
     md_lines.append("")
 
@@ -324,8 +382,8 @@ def main() -> None:
     (OUT_DIR / "tlc-oracle-results.json").write_text(
         json.dumps(rows, indent=2), encoding="utf-8"
     )
-    print(f"\nALL {len(rows)}/{len(rows)} SPECS MATCHED OFFICIAL JAVA TLC v1.7.4 EXACTLY!")
-    print(f"Aggregate: Native moon-tla {total_moon_ms:.1f} ms vs JVM TLC {total_tlc_ms:.1f} ms ({agg_speedup:.1f}x faster)")
+    print(f"\nALL {len(rows)}/{len(rows)} MODELS PASSED THE OFFICIAL JAVA TLC v1.7.4 ORACLE")
+    print(f"Aggregate: Native moon-tla {total_moon_ms:.1f} ms vs JVM TLC {total_tlc_ms:.1f} ms (TLC/native {agg_speedup:.1f}x)")
     print(f"Summary written to {summary_path}")
 
 

@@ -351,11 +351,16 @@ fn subst_instance_expr(
       let ni = subst_instance_expr(
         inner, subst_map, op_rename, inst_param_exprs, bound, fresh,
       )
-      // If substituted target is a complex expression (not Ident/TupleLit of Idents), rewrite as `ni' = ni`
-      match ni {
-        Ident(_) => Unary(Unchanged, ni)
-        _ => Bin(Eq, prime_expr(ni, Set([])), ni)
+      // A tuple is unchanged exactly when each component is unchanged.
+      // Preserve individual assignments for variables in the tuple.
+      fn unchanged(e : Expr) -> Expr {
+        match e {
+          Ident(_) => Unary(Unchanged, e)
+          TupleLit(items) => ConjList(items.map(unchanged))
+          _ => Bin(Eq, prime_expr(e, Set([])), e)
+        }
       }
+      unchanged(ni)
     }
     Unary(op, e) =>
       Unary(
@@ -664,6 +669,7 @@ fn expand_instances_path(
   path : Array[String],
   fresh : InstanceNames,
 ) -> TlaModule raise TlaError {
+  check_extends(main_mod)
   if main_mod.instances.is_empty() {
     return main_mod
   }
@@ -686,11 +692,7 @@ fn expand_instances_path(
           "INSTANCE module '\{inst.module_name}' not found (provide it in the same file or alongside the main .tla file)",
         )
     }
-    let target = if target_raw.instances.is_empty() {
-      target_raw
-    } else {
-      expand_instances_path(target_raw, library_mods, path, fresh)
-    }
+    let target = expand_instances_path(target_raw, library_mods, path, fresh)
 
     let subst_map : Map[String, Expr] = Map([])
     for pair in inst.subst {

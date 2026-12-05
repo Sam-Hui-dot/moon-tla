@@ -4,7 +4,7 @@ Pure-MoonBit TLA+ distributed protocol model checker, official TLC-compatible en
 
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
-- **Verified against official Java TLC `v1.7.4`** (`tlaplus/tlaplus` `tla2tools.jar`): **30/30** unmodified distributed protocol `.tla` + `.cfg` specs — including `TwoPhaseRefinement` (`INSTANCE TCommit WITH rmState <- rmState` refinement mapping), general nested LTL (`ComplexLtlNested` & `ComplexLtlBuggy` via GPVW Generalized Büchi Automaton), `RaftLogScale` (**29,923 distinct states / 143,953 generated states**), Single-Decree Synod Paxos (`PaxosConsensus` 3,921 states & `PaxosSym` `3,921 -> 857`), `RaftElectionSym` (`282 -> 56`), `LeaderLease`, `BakeryScale`, `EWD840` (`<>[]`), `ChandyLamport`, `BagsDemo`, and `SlidingWindow` — match exact verdict, exact distinct state counts, exact BFS diameters, and exact shortest counterexample/lasso traces.
+- **Verified against official Java TLC `v1.7.4`** across **42 model configurations**, including 12 configurations from 11 upstream TLA+ Examples models. The oracle checks verdicts, reachable-state counts, search depth, shortest safety trace lengths, and the presence of liveness loops where applicable.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and one-line protocol defects (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 ## Counterexample Visualization Preview
@@ -13,27 +13,46 @@ Running `moon-tla` on `demo/specs/RaftSplitBrainBuggy.tla` (3-node Raft election
 
 ![Raft Split-Brain Counterexample Trace](docs/assets/raft-splitbrain-trace.svg)
 
-## Official Java TLC `v1.7.4` Differential Oracle (`30/30` Exact Match)
+## Official Java TLC `v1.7.4` Differential Oracle
 
-All 30 specifications in `demo/specs/` are executed unmodified by both Native `moon-tla` (`--release`) and official Java `tlc2.TLC` (`tla2tools.jar v1.7.4`, `-workers 1` deterministic BFS) in `demo/verify_tlc.py` and in GitHub Actions CI:
+Run `python demo/verify_tlc.py` to build the native release and check 42 configurations against the official single-worker Java TLC. This includes 30 existing configurations and the 12 rows below. See the [upstream provenance and configuration notes](demo/specs/upstream/README.md).
 
-| Protocol (Highlights from 30/30 Suite) | Verdict (Both) | Distinct States (`moon-tla` / TLC) | Diameter (`moon-tla` / TLC) | Trace / Lasso | Native `moon-tla` | JVM `TLC v1.7.4` | Ratio |
+| Upstream model | Verdict | Distinct states | Generated states | Search depth | Counterexample states |
+| --- | --- | ---: | ---: | ---: | --- |
+| Chang–Roberts election | Pass | 137 | 227 | 10 | — |
+| Dijkstra mutual exclusion | Pass | 660 | 1,322 | 29 | — |
+| Dijkstra stabilizing token ring (EWD426) | Pass | 27 | 72 | 1 | — |
+| Missionaries and Cannibals | `Solution` invariant violated | 61 | 225 | 12 | 12-state shortest solution |
+| Barrier synchronization | Pass | 64 | 194 | 7 | — |
+| German cache coherence | Pass | 1,461 | 3,865 | 19 | — |
+| Distributed spanning tree | Pass | 1,236 | 10,278 | 5 | — |
+| Readers–writers | Pass | 21,527 | 59,674 | 13 | — |
+| Coffee Can (100 beans) | Pass | 5,150 | 20,002 | 1 | — |
+| Hour Clock | Pass | 12 | 24 | 1 | — |
+| Resource allocator | Pass | 400 | 1,633 | 6 | — |
+| Chang–Roberts termination check | `Termination` liveness violated | 137 | 227 | 10 | Both report a 4-state lasso with a separate loop closure |
+
+The Missionaries and Cannibals counters describe the prefix explored up to the first violation. Search depth counts the initial layer as 1. For liveness failures the oracle checks the explored graph and a loop witness from each checker. Valid witnesses can have different lengths. The full per-engine results are written to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`.
+
+## Performance and Peak Memory
+
+`python demo/benchmark.py --repeats 5` runs a two-axis wraparound grid at 10,000 and 50,000 reachable states and `RaftLogScale` at 29,923. The script requires matching verdicts, distinct and generated states, and search depth on every repetition. Pass `--baseline-bin` to include a previous native release.
+
+Measured on Windows 11 (build 26200), Intel Core Ultra 9 275HX, MoonBit `0.1.20261126` native release and Temurin JDK `17.0.10`. Each row uses the median of five separate CLI runs, including startup. Throughput is generated states divided by median elapsed time. Peak RSS is the median of each run's peak working set. The prior native binary was built from `eb0316d`.
+
+| Workload | Engine | Distinct | Generated | Diameter | Wall time | Generated/s | Peak RSS |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `RaftLogScale` (Large-Scale Consensus) | `OK` | **29,923 / 29,923** | 22 / 22 | — | 1,814.9 ms | 1,302.3 ms | 0.7x |
-| `PaxosConsensus` (Synod Paxos) | `OK` | **3,921 / 3,921** | 17 / 17 | — | **527.3 ms** | 996.9 ms | **1.9x** |
-| `PaxosSym` (`SYMMETRY`) | `OK` | **857 / 857** | 17 / 17 | — | **322.1 ms** | 837.7 ms | **2.6x** |
-| `TwoPhaseRefinement` (`INSTANCE WITH`) | `OK` | **288 / 288** | 11 / 11 | — | **30.7 ms** | 741.3 ms | **24.2x** |
-| `TwoPhaseSym` (`SYMMETRY`) | `OK` | **80 / 80** | 11 / 11 | — | **20.5 ms** | 728.3 ms | **35.6x** |
-| `RaftElection` / `RaftElectionSym` | `OK` | 282 / 56 | 8 / 8 | — | **28.5 / 22.4 ms** | 756.8 / 725.0 ms | **26.5x / 32.3x** |
-| `RaftSplitBrainBuggy` | `INVARIANT:ElectionSafety` | 597 / 597 | — | 7 states | **32.1 ms** | 731.1 ms | **22.8x** |
-| `BakeryScale` (3-Process Bakery) | `OK` | 200 / 200 | 18 / 18 | — | **21.6 ms** | 743.5 ms | **34.4x** |
-| `ComplexLtlNested` (GPVW GBA LTL) | `OK` | 5 / 5 | 5 / 5 | — | **13.9 ms** | 711.3 ms | **51.2x** |
-| `ComplexLtlBuggy` (GPVW GBA Lasso) | `LIVENESS:NeverStaysHigh` | 2 / 2 | — | 4 states (loop@1) | **13.8 ms** | 716.9 ms | **51.9x** |
-| `StarvationBuggy` (Per-Action `WF`) | `LIVENESS:StarvationFree` | 8 / 8 | — | 5 states (loop@2) | **15.1 ms** | 715.8 ms | **47.4x** |
-| `StabilityBuggy` (`<>[]` Stability) | `LIVENESS:EventuallyAlwaysWarm` | 2 / 2 | — | 4 states (loop@2) | **14.9 ms** | 681.3 ms | **45.6x** |
-| **Total (All 30/30 Specs)** | **30/30 EXACT** | **30/30 EXACT** | **EXACT** | **EXACT** | **3,212.0 ms** | **22,649.0 ms** | **7.1x faster** |
+| Grid 100x100 | prior moon-tla | 10,000 | 20,001 | 199 | 68.8 ms | 290,692 | 13.1 MiB |
+| Grid 100x100 | moon-tla | 10,000 | 20,001 | 199 | 50.2 ms | 398,520 | 12.6 MiB |
+| Grid 100x100 | Java TLC | 10,000 | 20,001 | 199 | 763.1 ms | 26,212 | 124.2 MiB |
+| Grid 200x250 | prior moon-tla | 50,000 | 100,001 | 449 | 301.3 ms | 331,912 | 32.1 MiB |
+| Grid 200x250 | moon-tla | 50,000 | 100,001 | 449 | 219.5 ms | 455,495 | 29.8 MiB |
+| Grid 200x250 | Java TLC | 50,000 | 100,001 | 449 | 921.5 ms | 108,514 | 164.4 MiB |
+| RaftLogScale | prior moon-tla | 29,923 | 143,953 | 22 | 1,925.1 ms | 74,778 | 38.3 MiB |
+| RaftLogScale | moon-tla | 29,923 | 143,953 | 22 | 1,527.5 ms | 94,240 | 37.3 MiB |
+| RaftLogScale | Java TLC | 29,923 | 143,953 | 22 | 1,428.0 ms | 100,811 | 297.7 MiB |
 
-*Measurement note: Wall-clock timings were recorded on Windows (JDK 17 vs MoonBit native release) and reflect end-to-end single-invocation CLI execution; on small-to-medium state spaces (including 3,921-state `PaxosConsensus`) native `moon-tla` is 1.9x–57x faster than JVM TLC, while on 29,923-state / 143,953-generated-state `RaftLogScale` JIT-compiled Java TLC runs at `1.30s` vs native `moon-tla`'s `1.81s`.*
+The solver updates an owned partial state in place for deterministic constraints and copies it where branches need independent state. The main BFS reuses the module's variable table for each successor enumeration. Against the prior native build, median elapsed time dropped by about 21–27% and median peak working set dropped by 0.5–2.3 MiB on these cases. Java TLC took less time on `RaftLogScale`.
 
 ## Supported TLA+ & TLC Feature Set (`0.4.1`)
 
@@ -136,21 +155,15 @@ done
 # Build and V8 smoke-test the zero-upload browser studio
 python3 demo/build_web.py
 
-# Run official Java TLC v1.7.4 differential oracle across all 11 specs
+# Compare all 42 model configurations with official Java TLC v1.7.4
 python3 demo/verify_tlc.py
 ```
 
-## Current Scope & Roadmap
+## Current Scope
 
-Current `0.1.0` scope boundaries:
-- Explicit-state BFS in memory (`max_states` configurable, default `200,000`); symmetry reduction (`SYMMETRY Permutations(S)`) is parsed in `.cfg` but not yet applied during state canonicalization.
-- Temporal properties cover `[]P`, `<>P`, `P ~> Q`, and `[](P => <>Q)` with weak fairness on `Next`; arbitrary nested Buchi LTL formulas and per-action `SF_v(A)` fairness constraints are planned for `0.2.0`.
-- `INSTANCE ... WITH ...` multi-module imports, `RECURSIVE` operators, and PlusCal translation are planned for `0.2.0`–`0.3.0`.
-
-Planned milestones:
-- `0.2.0`: Symmetry reduction (`Permutations(S)`), per-action weak/strong fairness liveness parity with Java TLC, and `RECURSIVE` operators.
-- `0.3.0`: PlusCal-to-TLA+ compiler frontend and `moon prove` verification of core canonical-set and fingerprinting invariants.
-- `0.4.1`: Official `tlaplus/Examples` 25+ protocol regression suite, bit-packed state storage, and reusable GitHub Action (`action.yml`).
+- `--max-states` (default 200,000) limits complete `Init` candidates before deduplication and distinct states during BFS. `Init` streams branches and selected finite product domains. Predicates that reject candidates can still require scanning the domain, and expressions outside those streaming paths can still materialize finite sets.
+- The checker uses in-memory single-worker BFS. TLC's disk-backed exploration and multi-worker scheduling are outside the benchmark.
+- Custom `EXTENDS` modules, high-order operator parameters, temporal quantification, proof scripts, and TLC state/action constraints and trace aliases produce diagnostics. PlusCal sources need an existing TLA+ translation.
 
 ## License
 

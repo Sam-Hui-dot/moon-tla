@@ -16,7 +16,9 @@ fn is_cfg_section_kw(word : String) -> Bool {
     | "CONSTRAINTS"
     | "ACTION_CONSTRAINT"
     | "ACTION_CONSTRAINTS"
-    | "VIEW" => true
+    | "VIEW"
+    | "ALIAS"
+    | "POSTCONDITION" => true
     _ => false
   }
 }
@@ -163,8 +165,7 @@ pub fn parse_cfg(src : String) -> TlaConfig raise TlaError {
                 let _ = p.advance()
                 let v = parse_cfg_value(p)
                 constants.push((w, v))
-              } else if p.peek().kind == Lt && p.peek_at(1).kind == Minus {
-                let _ = p.advance()
+              } else if p.peek().kind == LArrow {
                 let _ = p.advance()
                 let target = p.expect_ident()
                 overrides.push((w, target))
@@ -176,6 +177,8 @@ pub fn parse_cfg(src : String) -> TlaConfig raise TlaError {
           }
         }
       }
+      Ident(w) if is_cfg_section_kw(w) =>
+        raise CfgError("unsupported .cfg directive '\{w}' at line \{tok.line}")
       _ =>
         raise CfgError(
           "unexpected token \{@debug.to_string(tok.kind)} in .cfg at line \{tok.line}:\{tok.col}",

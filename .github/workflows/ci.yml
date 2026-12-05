@@ -88,7 +88,7 @@ jobs:
       - name: Build and smoke-test zero-upload browser studio
         run: |
           python3 demo/build_web.py
-      - name: Differential oracle against official Java TLC v1.7.4 (30 distributed specs)
+      - name: Differential oracle against official Java TLC v1.7.4
         run: |
           python3 demo/verify_tlc.py
           cat demo/out/tlc-oracle-summary.md >> "$GITHUB_STEP_SUMMARY"

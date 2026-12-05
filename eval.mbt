@@ -772,6 +772,101 @@ fn eval_builtin_call(
 }
 
 ///|
+fn visit_init_domain(
+  ctx : EvalCtx,
+  expr : Expr,
+  label : String,
+  emit : (TlaVal) -> Bool raise TlaError,
+) -> Bool raise TlaError {
+  if ctx.depth > 256 {
+    raise EvalError("maximum domain recursion depth (256) exceeded")
+  }
+  match expr {
+    Ident(name) if !ctx.locals.contains(name) &&
+      !ctx.consts.contains(name) &&
+      !ctx.var_index.contains(name) =>
+      if ctx.lookup_op(name) is Some(op) && op.params.is_empty() {
+        return visit_init_domain(
+          { ..ctx, depth: ctx.depth + 1, },
+          op.body,
+          label,
+          emit,
+        )
+      }
+    Bin(Range, lo, hi) => {
+      let mut n = expect_int(eval_expr(ctx, lo), "interval lower bound")
+      let end = expect_int(eval_expr(ctx, hi), "interval upper bound")
+      while n <= end {
+        if !emit(Int(n)) {
+          return false
+        }
+        if n == end {
+          break
+        }
+        n += 1L
+      }
+      return true
+    }
+    Bin(Cross, a, b) =>
+      return visit_init_domain(ctx, a, label, x => {
+        visit_init_domain(ctx, b, label, y => emit(Tuple([x, y])))
+      })
+    FuncSet(domain, codomain) => {
+      let keys = expect_set(eval_expr(ctx, domain), "function set domain")
+      let values = expect_set(eval_expr(ctx, codomain), "function set codomain")
+      return visit_function_product(keys.map(key => (key, values)), emit)
+    }
+    RecordSet(fields) => {
+      let axes = fields.map(field => {
+        (
+          TlaVal::Str(field.0),
+          expect_set(eval_expr(ctx, field.1), "record set"),
+        )
+      })
+      axes.sort_by((a, b) => compare_val(a.0, b.0))
+      return visit_function_product(axes, emit)
+    }
+    _ => ()
+  }
+  for value in expect_set(eval_expr(ctx, expr), label) {
+    if !emit(value) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn visit_function_product(
+  axes : Array[(TlaVal, Array[TlaVal])],
+  emit : (TlaVal) -> Bool raise TlaError,
+) -> Bool raise TlaError {
+  if axes.iter().any(axis => axis.1.is_empty()) {
+    return true
+  }
+  let indices = Array::make(axes.length(), 0)
+  while true {
+    let entries = axes.mapi((i, axis) => (axis.0, axis.1[indices[i]]))
+    if !emit(make_func(entries)) {
+      return false
+    }
+    let mut i = axes.length() - 1
+    while i >= 0 {
+      indices[i] += 1
+      if indices[i] < axes[i].1.length() {
+        break
+      }
+      indices[i] = 0
+      i -= 1
+    }
+    if i < 0 {
+      return true
+    }
+  }
+  true
+}
+
+///|
 fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
   if ctx.depth > 256 {
     raise EvalError("maximum evaluation recursion depth (256) exceeded")
@@ -796,7 +891,15 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     VarSlot(idx) =>
       match ctx.curr {
         Some(st) => st[idx]
-        None => raise EvalError("UNASSIGNED_VAR:slot_\{idx}")
+        None =>
+          match ctx.next {
+            Some(ns) =>
+              match ns[idx] {
+                Some(v) => v
+                None => raise EvalError("UNASSIGNED_VAR:slot_\{idx}")
+              }
+            None => raise EvalError("UNASSIGNED_VAR:slot_\{idx}")
+          }
       }
     NextVarSlot(idx) =>
       match ctx.next {
@@ -865,52 +968,31 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
             None => raise EvalError("undefined operator '\{name}'")
           }
       }
-    Unary(Prime, inner) =>
-      match inner {
-        Ident(name) =>
-          match ctx.var_index.get(name) {
-            Some(idx) =>
-              match ctx.next {
-                Some(ns) =>
-                  match ns[idx] {
-                    Some(v) => v
-                    None => raise EvalError("UNASSIGNED_PRIMED:\{name}")
-                  }
-                None =>
-                  raise EvalError(
-                    "primed variable '\{name}'' evaluated outside action context",
-                  )
-              }
-            None =>
-              raise EvalError("cannot prime non-variable identifier '\{name}'")
-          }
-        _ =>
-          // Prime distributes over state expressions by shifting curr -> next
-          match ctx.next {
-            Some(ns) => {
-              let primed_curr : Array[TlaVal] = []
-              for i = 0; i < ns.length(); i = i + 1 {
-                match ns[i] {
-                  Some(v) => primed_curr.push(v)
-                  None => raise EvalError("UNASSIGNED_PRIMED:__expr__")
-                }
-              }
-              let shifted : EvalCtx = {
-                defs: ctx.defs,
-                consts: ctx.consts,
-                var_index: ctx.var_index,
-                curr: Some(primed_curr),
-                next: None,
-                locals: ctx.locals,
-                local_ops: ctx.local_ops,
-                at_val: ctx.at_val,
-                depth: ctx.depth + 1,
-              }
-              eval_expr(shifted, inner)
-            }
-            None => raise EvalError("prime operator evaluated outside action")
-          }
+    Unary(Prime, inner) => {
+      guard ctx.next is Some(ns) else {
+        raise EvalError("prime operator evaluated outside action")
       }
+      if inner is Ident(name) &&
+        !ctx.locals.contains(name) &&
+        ctx.var_index.get(name) is Some(idx) {
+        match ns[idx] {
+          Some(v) => return v
+          None => raise EvalError("UNASSIGNED_PRIMED:\{name}")
+        }
+      }
+      // Named state expressions, such as BeanCount', read the next state
+      // just like compound expressions under prime.
+      let primed_curr = ns.map(value => {
+        match value {
+          Some(v) => v
+          None => raise EvalError("UNASSIGNED_PRIMED:__expr__")
+        }
+      })
+      eval_expr(
+        { ..ctx, curr: Some(primed_curr), next: None, depth: ctx.depth + 1, },
+        inner,
+      )
+    }
     Unary(Not, e) => Bool(!expect_bool(eval_expr(ctx, e), "~"))
     Unary(Neg, e) => Int(-expect_int(eval_expr(ctx, e), "unary -"))
     Unary(Domain, e) => func_domain(eval_expr(ctx, e))
@@ -958,7 +1040,10 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         }
         None => raise EvalError("ENABLED requires a current state")
       }
-    Unary(Always, e) | Unary(Eventually, e) => eval_expr(ctx, e)
+    Unary(Always, _) | Unary(Eventually, _) =>
+      raise EvalError(
+        "temporal [] and <> cannot be evaluated on a single state",
+      )
     ConjList(items) => {
       for item in items {
         if !expect_bool(eval_expr(ctx, item), "/\\") {
@@ -1134,6 +1219,9 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     Bin(Cross, a, b) => {
       let sa = expect_set(eval_expr(ctx, a), "\\X")
       let sb = expect_set(eval_expr(ctx, b), "\\X")
+      if sa.length().to_int64() * sb.length().to_int64() > 50000L {
+        raise EvalError("Cartesian product enumeration exceeds limit (50000)")
+      }
       let out : Array[TlaVal] = []
       for x in sa {
         for y in sb {
@@ -1311,6 +1399,16 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       for f in fields {
         eval_fields.push((f.0, expect_set(eval_expr(ctx, f.1), "record set")))
       }
+      if eval_fields.iter().any(field => field.1.is_empty()) {
+        return Set([])
+      }
+      let mut total = 1L
+      for field in eval_fields {
+        total *= field.1.length().to_int64()
+        if total > 50000L {
+          raise EvalError("record set enumeration exceeds limit (50000)")
+        }
+      }
       let out : Array[TlaVal] = []
       fn build(idx : Int32, acc : Array[(TlaVal, TlaVal)]) -> Unit {
         if idx == eval_fields.length() {
@@ -1344,10 +1442,10 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     FuncSet(dom_e, cod_e) => {
       let dom = expect_set(eval_expr(ctx, dom_e), "function set domain")
       let cod = expect_set(eval_expr(ctx, cod_e), "function set codomain")
-      let mut total = 1
+      let mut total = 1L
       for _ in dom {
-        total = total * cod.length()
-        if total > 50000 {
+        total *= cod.length().to_int64()
+        if total > 50000L {
           raise EvalError("function set enumeration exceeds limit (50000)")
         }
       }
