@@ -343,6 +343,10 @@
         <input id="chk-symmetry" type="checkbox" checked />
         Symmetry
       </label>
+      <label class="chk">
+        <input id="chk-pluscal" type="checkbox" />
+        PlusCal
+      </label>
       <button id="run-btn" class="primary">Run Checker (Ctrl+Enter)</button>
     </div>
   </header>
@@ -394,6 +398,7 @@
           <button class="tab-btn" data-tab="graph">State-Space Graph (SVG)</button>
           <button class="tab-btn" data-tab="diff">Step Diff Table</button>
           <button class="tab-btn" data-tab="report">Report (Text / MD / JSON)</button>
+          <button class="tab-btn" data-tab="translation">Generated TLA+</button>
         </div>
         <div class="tab-actions">
           <button id="dl-svg-btn">Download SVG</button>
@@ -436,6 +441,7 @@
       const maxStatesInput = document.getElementById("max-states");
       const chkDeadlock = document.getElementById("chk-deadlock");
       const chkSymmetry = document.getElementById("chk-symmetry");
+      const chkPlusCal = document.getElementById("chk-pluscal");
       const runBtn = document.getElementById("run-btn");
       const outputBody = document.getElementById("output-body");
       const dlSvgBtn = document.getElementById("dl-svg-btn");
@@ -450,6 +456,12 @@
       let reportFmt = "text";
       let lastResponse = null;
       let currentSpecId = null;
+
+      function updateRunLabel() {
+        runBtn.textContent = chkPlusCal.checked
+          ? "Translate and Check (Ctrl+Enter)"
+          : "Run Checker (Ctrl+Enter)";
+      }
 
       for (const s of SAMPLES) {
         const opt = document.createElement("option");
@@ -478,6 +490,8 @@
         tlaEditor.value = spec.tla;
         cfgEditor.value = spec.cfg;
         chkDeadlock.checked = spec.check_deadlock !== false;
+        chkPlusCal.checked = Boolean(spec.pluscal);
+        updateRunLabel();
 
         if (spec.pair && byId.has(spec.pair)) {
           const target = byId.get(spec.pair);
@@ -509,6 +523,11 @@
 
       function renderActiveTab() {
         if (!lastResponse) return;
+        if (activeTab === "translation" && lastResponse.translated_tla) {
+          outputBody.innerHTML = '<pre class="report-pre"></pre>';
+          outputBody.firstElementChild.textContent = lastResponse.translated_tla;
+          return;
+        }
         if (!lastResponse.ok) {
           outputBody.innerHTML = `<div class="err-box">${escHtml(lastResponse.error)}</div>`;
           return;
@@ -541,6 +560,8 @@
           }
           html += `</tbody></table>`;
           outputBody.innerHTML = html;
+        } else if (activeTab === "translation") {
+          outputBody.textContent = "Enable PlusCal and run Translate and Check to see the generated module.";
         } else {
           const content = reportFmt === "markdown"
             ? lastResponse.markdown
@@ -567,7 +588,9 @@
       function runCheck() {
         const maxStates = Math.max(100, parseInt(maxStatesInput.value || "50000", 10));
         const t0 = performance.now();
-        lastResponse = globalThis.MoonTla.checkSpec(tlaEditor.value, cfgEditor.value, {
+        const api = globalThis.MoonTla;
+        const check = chkPlusCal.checked ? api.checkPlusCal : api.checkSpec;
+        lastResponse = check(tlaEditor.value, cfgEditor.value, {
           maxStates,
           maxGraphNodes: 80,
           checkDeadlock: chkDeadlock.checked,
@@ -608,6 +631,7 @@
       });
 
       runBtn.addEventListener("click", runCheck);
+      chkPlusCal.addEventListener("change", updateRunLabel);
       document.addEventListener("keydown", (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
           e.preventDefault();

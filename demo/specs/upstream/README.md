@@ -1,6 +1,6 @@
 # Upstream TLA+ Examples
 
-The 41 `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+The 48 `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
 
 | Local model | Path under upstream `specifications/` | Configuration |
 | --- | --- | --- |
@@ -35,3 +35,18 @@ The 41 `.tla` files in this directory are byte-for-byte copies from [tlaplus/Exa
 | `ACP_SB_TLC` | `acp/{ACP_SB_TLC,ACP_SB}.tla` | Original blocking atomic commit model and smaller participant sets. |
 
 The verifier runs both checkers on 99 configurations across 29 upstream models. The model directories separate identically named demo modules and keep each source dependency alongside its caller. The `.tla` files retain their upstream bytes. Local `.cfg` variants select operators and bound inputs.
+
+## Fresh PlusCal translations
+
+`demo/verify_tlc.py` removes the vendored translation from the algorithm module before compiling with Java `pcal.trans` and MoonBit. It compares both translations with the vendored Java baseline and runs the MoonBit translation through the native checker. The PlusCal suite adds 16 configurations across eight source algorithms.
+
+| PlusCal source | Path under upstream `specifications/` | Configurations |
+| --- | --- | --- |
+| `ChangRoberts` | `chang_roberts/{ChangRoberts,MCChangRoberts}.tla` | The existing three-node configuration and the expected `Termination` violation. |
+| `DijkstraMutex` | `dijkstra-mutex/DijkstraMutex.tla` | The existing two-process mutual exclusion case. |
+| `DiningPhilosophersPCal` | `DiningPhilosophers/DiningPhilosophersPCal.tla` | The original five-philosopher configuration and the existing 2, 3, 4, 6 and 7 variants. |
+| `QueensPluscal` | `N-Queens/QueensPluscal.tla` | Local 4-queens safety and termination checks using upstream `LiveSpec`, plus `NoSolutions` and unfair-termination counterexamples. |
+| `Echo` | `echo/{Echo,MCEcho,Relation}.tla` | Local configuration uses the original three-node complete graph and invariants, entering through `Spec`. |
+| `EWD687aPlusCal` | `ewd687a/EWD687aPlusCal.tla` | Local two-node termination detection with the original state constraint, invariants and liveness property. |
+| `2PCwithBTM` | `transaction_commit/2PCwithBTM.{tla,cfg}` | Original three-resource-manager failure model with type and consistency invariants. |
+| `Slush` | `SlushProtocol/Slush.tla` | Local two-node model with one iteration, sample size and flip threshold of one, and the upstream type invariant. |

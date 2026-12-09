@@ -10,6 +10,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from verify_pcal import PLUSCAL_MODELS, pluscal_report, verify_pluscal
+
 ROOT = Path(__file__).resolve().parent.parent
 SPECS_DIR = ROOT / "demo" / "specs"
 CACHE_DIR = ROOT / "demo" / ".tlc-cache"
@@ -146,7 +148,8 @@ def find_moon_tla_bin() -> Path:
 
 
 def run_moon_tla(
-    bin_path: Path, tla: Path, cfg: Path, *, runner=subprocess.run, graph_nodes=80
+    bin_path: Path, tla: Path, cfg: Path, *, runner=subprocess.run, graph_nodes=80,
+    pluscal=False,
 ) -> tuple[dict, float]:
     t0 = time.perf_counter()
     proc = runner(
@@ -161,6 +164,7 @@ def run_moon_tla(
             "--exit-zero",
             "--max-graph-nodes",
             str(graph_nodes),
+            *(["--pluscal"] if pluscal else []),
         ],
         cwd=ROOT,
         capture_output=True,
@@ -189,7 +193,7 @@ def normalize_moon_verdict(res: dict) -> str:
 
 
 def run_java_tlc(
-    jar: Path, tla: Path, cfg: Path, *, runner=subprocess.run
+    jar: Path, tla: Path, cfg: Path, *, runner=subprocess.run, graph_path: Path | None = None
 ) -> tuple[dict, float]:
     with tempfile.TemporaryDirectory(prefix="tlc_meta_") as meta_dir:
         cmd = [
@@ -206,6 +210,7 @@ def run_java_tlc(
             "-nowarning",
             "-metadir",
             meta_dir,
+            *(["-dump", "dot", str(graph_path)] if graph_path else []),
             "-config",
             str(cfg),
             str(tla),
@@ -263,6 +268,7 @@ def run_java_tlc(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Differential oracle against official Java TLC v1.7.4")
     parser.add_argument("--tlc-jar", default=None, help="Path to pre-downloaded tla2tools.jar")
+    parser.add_argument("--pluscal-only", action="store_true", help="Run only the PlusCal translation oracle")
     args = parser.parse_args()
 
     if shutil.which("java") is None:
@@ -271,6 +277,16 @@ def main() -> None:
     jar = ensure_tlc_jar(args.tlc_jar)
     bin_path = find_moon_tla_bin()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    pcal_rows = verify_pluscal(
+        bin_path, jar, UPSTREAM_DIR,
+        run_java=run_java_tlc, run_moon=run_moon_tla, normalize_moon=normalize_moon_verdict,
+    )
+    (OUT_DIR / "pcal-oracle-results.json").write_text(json.dumps(pcal_rows, indent=2), encoding="utf-8")
+    (OUT_DIR / "pcal-oracle-summary.md").write_text(pluscal_report(pcal_rows), encoding="utf-8")
+    print(f"PlusCal: {len(PLUSCAL_MODELS)} algorithms, {len(pcal_rows)}/{len(pcal_rows)} configurations")
+    if args.pluscal_only:
+        return
 
     rows = []
     total_moon_ms = 0.0
@@ -410,7 +426,9 @@ def main() -> None:
     (OUT_DIR / "tlc-oracle-results.json").write_text(
         json.dumps(rows, indent=2), encoding="utf-8"
     )
-    print(f"\nALL {len(rows)}/{len(rows)} CONFIGURATIONS PASSED THE JAVA TLC v1.7.4 ORACLE")
+    total = len(rows) + len(pcal_rows)
+    print(f"\nALL {total}/{total} CONFIGURATIONS PASSED THE JAVA TLC v1.7.4 ORACLE")
+    print(f"Existing TLA+: {len(rows)}/{len(rows)} configurations")
     print(f"Upstream: {len(UPSTREAM_MODELS)} models, {upstream_configs}/{upstream_configs} configurations")
     print(f"Aggregate: Native moon-tla {total_moon_ms:.1f} ms vs JVM TLC {total_tlc_ms:.1f} ms (TLC/native {agg_speedup:.1f}x)")
     print(f"Summary written to {summary_path}")

@@ -1,6 +1,7 @@
 ///|
 let usage : String =
-  #|moon-tla check <SPEC.tla> [--cfg <FILE.cfg>] [--init INIT] [--next NEXT] [--inv INV]... [--prop PROP]... [--no-deadlock] [--max-states N] [--max-graph-nodes N] [--format text|json|md|trace-svg|graph-svg] [--out FILE] [--exit-zero]
+  #|moon-tla check <SPEC.tla> [--pluscal] [--cfg <FILE.cfg>] [--init INIT] [--next NEXT] [--inv INV]... [--prop PROP]... [--no-deadlock] [--max-states N] [--max-graph-nodes N] [--format text|json|md|trace-svg|graph-svg] [--out FILE] [--exit-zero]
+  #|moon-tla translate <SPEC.tla> [--out FILE]
   #|moon-tla parse <SPEC.tla> [--format text|json]
   #|moon-tla eval <EXPR>
 
@@ -47,8 +48,16 @@ fn parent_dir_prefix(path : String) -> String {
 }
 
 ///|
-async fn load_tla_with_modules(tla_path : String) -> @moon-tla.TlaModule {
+async fn load_tla_with_modules(
+  tla_path : String,
+  pluscal~ : Bool = false,
+) -> @moon-tla.TlaModule {
   let tla_src = @fs.read_file(tla_path).text()
+  let tla_src = if pluscal {
+    @moon-tla.translate_pluscal(tla_src)
+  } else {
+    tla_src
+  }
   let mods = @moon-tla.parse_modules(tla_src)
   let main_raw = mods[0]
   let lib_mods : Map[String, @moon-tla.TlaModule] = Map([])
@@ -121,10 +130,15 @@ async fn cmd_check(args : Array[String]) -> Int32 {
   let mut format = "text"
   let mut out_path : String? = None
   let mut exit_zero = false
+  let mut pluscal = false
 
   let mut i = 2
   while i < args.length() {
     match args[i] {
+      "--pluscal" => {
+        pluscal = true
+        i += 1
+      }
       "--cfg" => {
         cfg_path = Some(next_flag_value(args, i, "--cfg"))
         i += 2
@@ -180,7 +194,7 @@ async fn cmd_check(args : Array[String]) -> Int32 {
     }
   }
 
-  let tla_mod = load_tla_with_modules(tla_path)
+  let tla_mod = load_tla_with_modules(tla_path, pluscal~)
 
   let base_cfg = match cfg_path {
     Some(cp) => @moon-tla.parse_cfg(@fs.read_file(cp).text())
@@ -196,6 +210,16 @@ async fn cmd_check(args : Array[String]) -> Int32 {
   }
   let cfg : @moon-tla.TlaConfig = {
     ..base_cfg,
+    specification: if pluscal &&
+      base_cfg.specification is None &&
+      base_cfg.init is None &&
+      base_cfg.next is None &&
+      init_ov is None &&
+      next_ov is None {
+      Some("Spec")
+    } else {
+      base_cfg.specification
+    },
     init: match init_ov {
       Some(v) => Some(v)
       None => base_cfg.init
@@ -296,6 +320,17 @@ fn cmd_eval(args : Array[String]) -> Int32 raise @moon-tla.TlaError {
 async fn run(args : Array[String]) -> Int32 {
   match args.get(0) {
     Some("check") => cmd_check(args)
+    Some("translate") => {
+      guard args.length() == 2 ||
+        (args.length() == 4 && (args[2] == "--out" || args[2] == "-o")) else {
+        raise @moon-tla.TlaError::InvalidInput(usage)
+      }
+      let translated = @moon-tla.translate_pluscal(
+        @fs.read_file(args[1]).text(),
+      )
+      emit_text(translated, args.get(3))
+      0
+    }
     Some("parse") => cmd_parse(args)
     Some("eval") => cmd_eval(args)
     _ => raise @moon-tla.TlaError::InvalidInput(usage)

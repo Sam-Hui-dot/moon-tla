@@ -13,6 +13,8 @@ pub fn check_module(TlaModule, TlaConfig, options? : CheckOptions) -> CheckResul
 
 pub fn check_options(max_states? : Int32, max_graph_nodes? : Int32, check_deadlock? : Bool?, use_symmetry? : Bool) -> CheckOptions
 
+pub fn check_pluscal_spec(String, String, options? : CheckOptions) -> CheckResult raise TlaError
+
 pub fn check_spec_sources(String, String, options? : CheckOptions) -> CheckResult raise TlaError
 
 pub fn check_spec_sources_with_modules(String, String, Array[String], options? : CheckOptions) -> CheckResult raise TlaError
@@ -62,6 +64,8 @@ pub fn render_trace_svg(CheckResult) -> String
 pub fn set_contains(Array[TlaVal], TlaVal) -> Bool
 
 pub fn set_union_sorted(Array[TlaVal], Array[TlaVal]) -> TlaVal
+
+pub fn translate_pluscal(String) -> String raise TlaError
 
 // Errors
 #derive(Eq, @debug.Debug)

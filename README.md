@@ -1,10 +1,10 @@
 # moon-tla
 
-Pure-MoonBit TLA+ distributed protocol model checker, official TLC-compatible engine, native SVG counterexample trace visualizer, and zero-upload browser studio.
+Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples and a zero-upload browser studio.
 
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
-- **Verified against official Java TLC `v1.7.4`** across **130 configurations**, including **99 from 29 upstream TLA+ Examples models**. All upstream cases matched on verdict, distinct and generated states, search depth, and applicable counterexample length or lasso shape.
+- **Verified against official Java TLC `v1.7.4`** across **146 configurations**. The existing 130 TLA+ cases are joined by 16 fresh-translation cases across eight upstream PlusCal algorithms.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and one-line protocol defects (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 ## Counterexample Visualization Preview
@@ -15,7 +15,7 @@ Running `moon-tla` on `demo/specs/RaftSplitBrainBuggy.tla` (3-node Raft election
 
 ## Official Java TLC `v1.7.4` Differential Oracle
 
-Run `python -u demo/verify_tlc.py` to build the native release and replay all **130/130** configurations against Java TLC v1.7.4 with one worker. The table gives the primary configuration for each of the 29 upstream models and the number of matching configurations for that model. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
+Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the primary configuration for each of the 29 upstream models in the 130-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
 
 | Upstream model | Matched configurations | Primary verdict | Distinct states | Generated states | Depth | Witness states |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
@@ -52,7 +52,9 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay all **
 
 Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` case matches on verdict, four witness states and the loop anchor. The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
 
-The verifier writes all cases and both engines' metrics to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All configurations match on verdict and search counters. Two legacy local liveness cases, `StabilityBuggy` and `ComplexLtlBuggy`, produce valid lassos of different lengths.
+The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. Those 130 configurations match on verdict and search counters. Two legacy local liveness cases, `StabilityBuggy` and `ComplexLtlBuggy`, produce valid lassos of different lengths.
+
+The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 16-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
 
 ## Performance and Peak Memory
 
@@ -146,6 +148,20 @@ Build the native CLI:
 moon build --target native --release cmd/main
 ```
 
+### PlusCal
+
+`translate` emits a complete TLA+ module to stdout or `--out`. It inserts or replaces the `BEGIN TRANSLATION` / `END TRANSLATION` region. Pass the input path as `--out` to rewrite it in place. `check --pluscal` translates in memory and uses `Spec` by default unless the configuration selects another specification or supplies `INIT` / `NEXT`.
+
+```bash
+moon-tla translate demo/specs/upstream/QueensPluscal/QueensPluscal.tla --out QueensPluscal.tla
+moon-tla check demo/specs/upstream/QueensPluscal/QueensPluscal.tla --pluscal \
+  --cfg demo/specs/upstream/QueensPluscal/QueensPluscal.cfg
+```
+
+In MoonBit, call `translate_pluscal(source)` or `check_pluscal_spec(source, cfg)`. In the browser studio, choose a PlusCal preset or enable **PlusCal**, then select **Translate and Check**. **Generated TLA+** shows the complete translated module, and the timeline and state graph tabs display the check results.
+
+The compiler supports C- and P-syntax, scalar and set processes, process-local state, weak and strong fairness, nondeterministic initialization, branch and loop statements, parallel updates, macros, and procedure stacks. Translation errors report the source line and column. [Supported constructs and boundaries](docs/conformance.md#2-当前边界)
+
 Run model checking and export reports or SVGs:
 
 ```bash
@@ -180,7 +196,7 @@ done
 # Build and V8 smoke-test the zero-upload browser studio
 python3 demo/build_web.py
 
-# Compare all 42 model configurations with official Java TLC v1.7.4
+# Compare the 130 TLA+ and 16 freshly translated PlusCal configurations
 python3 demo/verify_tlc.py
 ```
 
@@ -188,7 +204,7 @@ python3 demo/verify_tlc.py
 
 - `--max-states` (default 200,000) limits complete `Init` candidates before deduplication and distinct states during BFS. `Init` streams branches and selected finite product domains. Predicates that reject candidates can still require scanning the domain, and expressions outside those streaming paths can still materialize finite sets.
 - The checker uses in-memory single-worker BFS. TLC's disk-backed exploration and multi-worker scheduling are outside the benchmark.
-- Custom `EXTENDS` modules, high-order operator parameters, temporal quantification, proof scripts, and TLC state/action constraints and trace aliases produce diagnostics. PlusCal sources need an existing TLA+ translation.
+- Proof scripts, temporal quantification, and TLC trace aliases remain outside the checker. TLA+ expressions in a generated module are subject to the checker's existing evaluation limits. [Conformance matrix](docs/conformance.md)
 
 ## License
 

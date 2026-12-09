@@ -1776,6 +1776,24 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       normalize_set(out)
     }
     FuncApply(target, args) => {
+      // A mathematical function over an infinite domain can still be
+      // evaluated at a point, including recursive local functions.
+      if target is Ident(name) &&
+        args.length() == 1 &&
+        !ctx.locals.contains(name) &&
+        !ctx.consts.contains(name) &&
+        !ctx.var_index.contains(name) &&
+        ctx.lookup_op(name)
+        is Some({ params: [], body: FuncDef([group], body), .. }) &&
+        group.pats is [pat] &&
+        group.domain is BuiltinSet("Nat" | "Int" | "STRING" as builtin) &&
+        !ctx.defs.contains(builtin) {
+        let key = eval_expr(ctx, args[0])
+        guard eval_membership(ctx, key, group.domain) else {
+          raise EvalError("key \{format_val(key)} not in domain of \{name}")
+        }
+        return eval_expr(ctx.with_pat(pat, key), body)
+      }
       let f = eval_expr(ctx, target)
       let key = if args.length() == 1 {
         eval_expr(ctx, args[0])

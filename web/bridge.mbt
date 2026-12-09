@@ -7,6 +7,20 @@ fn json_err(err : Error) -> String {
 }
 
 ///|
+/// Translate a PlusCal module in the browser and return the complete TLA+ source.
+pub fn translate_pluscal_json(tla_src : String) -> String {
+  try {
+    let translated = @moon-tla.translate_pluscal(tla_src)
+    @json.Json::object({
+      "ok": @json.ToJson::to_json(true),
+      "translated_tla": @json.ToJson::to_json(translated),
+    }).stringify()
+  } catch {
+    err => json_err(err)
+  }
+}
+
+///|
 /// Parse and model-check a `.tla` + `.cfg` pair in the browser, returning JSON
 /// with full verdict, metrics, counterexample trace, native SVGs, and reports.
 pub fn check_spec_json(
@@ -16,6 +30,7 @@ pub fn check_spec_json(
   max_graph_nodes : Int32,
   deadlock_mode : Int32,
   symmetry_mode : Int32,
+  pluscal_mode : Int32,
 ) -> String {
   try {
     let dl_ov : Bool? = if deadlock_mode < 0 {
@@ -29,6 +44,16 @@ pub fn check_spec_json(
       check_deadlock=dl_ov,
       use_symmetry=symmetry_mode != 0,
     )
+    let cfg_src = if pluscal_mode != 0 {
+      let cfg = @moon-tla.parse_cfg(cfg_src)
+      if cfg.specification is None && cfg.init is None && cfg.next is None {
+        cfg_src + "\nSPECIFICATION Spec"
+      } else {
+        cfg_src
+      }
+    } else {
+      cfg_src
+    }
     let result = @moon-tla.check_spec_sources(tla_src, cfg_src, options=opts)
     let trace_svg = @moon-tla.render_trace_svg(result)
     let graph_svg = @moon-tla.render_state_graph_svg(result)
@@ -86,16 +111,26 @@ pub fn eval_expr_json(expr_src : String) -> String {
 
 ///|
 extern "js" fn register_browser_api(
-  check_fn : (String, String, Int32, Int32, Int32, Int32) -> String,
+  check_fn : (String, String, Int32, Int32, Int32, Int32, Int32) -> String,
   parse_fn : (String) -> String,
   eval_fn : (String) -> String,
+  translate_fn : (String) -> String,
 ) -> Unit =
-  #|(checkFn, parseFn, evalFn) => {
+  #|(checkFn, parseFn, evalFn, translateFn) => {
+  #|  const check = (tla, cfg, opts = {}, pluscal = 0) => {
+  #|    const dl = typeof opts.checkDeadlock === "boolean" ? (opts.checkDeadlock ? 1 : 0) : -1;
+  #|    const sym = opts.useSymmetry === false ? 0 : 1;
+  #|    return JSON.parse(checkFn(tla, cfg, opts.maxStates || 100000, opts.maxGraphNodes || 80, dl, sym, pluscal));
+  #|  };
+  #|  const translatePlusCal = (tla) => JSON.parse(translateFn(tla));
   #|  globalThis.MoonTla = {
-  #|    checkSpec: (tla, cfg, opts = {}) => {
-  #|      const dl = typeof opts.checkDeadlock === "boolean" ? (opts.checkDeadlock ? 1 : 0) : -1;
-  #|      const sym = opts.useSymmetry === false ? 0 : 1;
-  #|      return JSON.parse(checkFn(tla, cfg, opts.maxStates || 100000, opts.maxGraphNodes || 80, dl, sym));
+  #|    checkSpec: (tla, cfg, opts) => check(tla, cfg, opts),
+  #|    translatePlusCal,
+  #|    checkPlusCal: (tla, cfg, opts) => {
+  #|      const translation = translatePlusCal(tla);
+  #|      if (!translation.ok) return translation;
+  #|      const translated_tla = translation.translated_tla;
+  #|      return { ...check(translated_tla, cfg, opts, 1), translated_tla };
   #|    },
   #|    parseModule: (tla) => JSON.parse(parseFn(tla)),
   #|    evalExpr: (expr) => JSON.parse(evalFn(expr)),
@@ -104,5 +139,7 @@ extern "js" fn register_browser_api(
 
 ///|
 fn main {
-  register_browser_api(check_spec_json, parse_module_json, eval_expr_json)
+  register_browser_api(
+    check_spec_json, parse_module_json, eval_expr_json, translate_pluscal_json,
+  )
 }

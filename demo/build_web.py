@@ -3,11 +3,31 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from verify_pcal import strip_pluscal_translation
+
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 SPECS_DIR = ROOT / "demo" / "specs"
 
 PRESET_META = [
+    {
+        "id": "QueensPluscal",
+        "title": "N-Queens (Fair PlusCal Search)",
+        "tag": "PlusCal",
+        "pluscal": True,
+        "folder": "upstream/QueensPluscal",
+        "description": "Translate the upstream P-syntax 4-queens solver and verify its invariants and termination.",
+    },
+    {
+        "id": "QueensPluscalCounterexample",
+        "title": "N-Queens (PlusCal Counterexample)",
+        "tag": "PlusCal Violation",
+        "pluscal": True,
+        "folder": "upstream/QueensPluscal",
+        "source": "QueensPluscal",
+        "config": "NoSolutions",
+        "description": "Translate the same algorithm, then find a placement that violates NoSolutions.",
+    },
     {
         "id": "RaftSplitBrainBuggy",
         "title": "Raft Leader Election (Split-Brain Bug)",
@@ -195,10 +215,13 @@ def main() -> None:
 
     samples = []
     for meta in PRESET_META:
-        tla_path = SPECS_DIR / f"{meta['id']}.tla"
-        cfg_path = SPECS_DIR / f"{meta['id']}.cfg"
+        folder = SPECS_DIR / meta.get("folder", "")
+        tla_path = folder / f"{meta.get('source', meta['id'])}.tla"
+        cfg_path = folder / f"{meta.get('config', meta['id'])}.cfg"
         entry = dict(meta)
         tla_text = tla_path.read_text(encoding="utf-8")
+        if meta.get("pluscal"):
+            tla_text = strip_pluscal_translation(tla_text)
         for extra_mod in meta.get("extra_modules", []):
             tla_text += "\n\n" + (SPECS_DIR / f"{extra_mod}.tla").read_text(encoding="utf-8")
         entry["tla"] = tla_text
@@ -216,9 +239,16 @@ def main() -> None:
         "require('./docs/moon-tla.js');\n"
         "require('./docs/samples.js');\n"
         "const M = globalThis.MoonTla;\n"
+        "const fair = '---- MODULE FairDefault ----\\n(* --fair algorithm FairDefault { { Start: skip; } } *)\\n====';\n"
+        "const defaultSpec = M.checkPlusCal(fair, 'PROPERTY Termination');\n"
+        "if (!defaultSpec.ok || !defaultSpec.result.status_text.startsWith('No errors')) throw new Error('PlusCal should use Spec by default');\n"
         "for (const s of globalThis.MOON_TLA_SAMPLES) {\n"
-        "  const res = M.checkSpec(s.tla, s.cfg, { maxStates: 100000, maxGraphNodes: 80 });\n"
+        "  const check = s.pluscal ? M.checkPlusCal : M.checkSpec;\n"
+        "  const res = check(s.tla, s.cfg, { maxStates: 100000, maxGraphNodes: 80 });\n"
         "  if (!res.ok) throw new Error('web checkSpec failed for ' + s.id + ': ' + res.error);\n"
+        "  if (s.pluscal && !res.translated_tla.includes('BEGIN TRANSLATION')) throw new Error('missing translated source');\n"
+        "  if (s.id === 'QueensPluscal' && !res.result.status_text.startsWith('No errors')) throw new Error('Queens proof failed');\n"
+        "  if (s.id === 'QueensPluscalCounterexample' && (!res.result.status_text.includes('Invariant NoSolutions is violated') || !res.result.trace.length)) throw new Error('missing PlusCal counterexample');\n"
         "  if (!res.trace_svg.includes('moon-tla-trace')) throw new Error('missing trace svg for ' + s.id);\n"
         "  if (!res.graph_svg.includes('moon-tla-graph')) throw new Error('missing graph svg for ' + s.id);\n"
         "  console.log('WEB_SMOKE_OK', s.id, 'status=' + res.result.status_text, 'distinct=' + res.result.distinct_states, 'diam=' + res.result.diameter, 'trace=' + res.result.trace.length);\n"

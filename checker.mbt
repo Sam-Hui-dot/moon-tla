@@ -2036,15 +2036,7 @@ pub fn check_spec_sources(
   cfg_src : String,
   options~ : CheckOptions = check_options(),
 ) -> CheckResult raise TlaError {
-  let mods = parse_modules(tla_src)
-  let main_raw = mods[0]
-  let lib_mods : Map[String, TlaModule] = Map([])
-  for m in mods {
-    lib_mods[m.name] = m
-  }
-  let tla_mod = expand_instances(main_raw, lib_mods)
-  let cfg = parse_cfg(cfg_src)
-  check_module(tla_mod, cfg, options~)
+  check_source_config(tla_src, parse_cfg(cfg_src), [], options)
 }
 
 ///|
@@ -2054,6 +2046,21 @@ pub fn check_spec_sources_with_modules(
   cfg_src : String,
   extra_module_sources : Array[String],
   options~ : CheckOptions = check_options(),
+) -> CheckResult raise TlaError {
+  check_source_config(
+    tla_src,
+    parse_cfg(cfg_src),
+    extra_module_sources,
+    options,
+  )
+}
+
+///|
+fn check_source_config(
+  tla_src : String,
+  cfg : TlaConfig,
+  extra_module_sources : Array[String],
+  options : CheckOptions,
 ) -> CheckResult raise TlaError {
   let mods = parse_modules(tla_src)
   let main_raw = mods[0]
@@ -2067,6 +2074,5 @@ pub fn check_spec_sources_with_modules(
     }
   }
   let tla_mod = expand_instances(main_raw, lib_mods)
-  let cfg = parse_cfg(cfg_src)
   check_module(tla_mod, cfg, options~)
 }

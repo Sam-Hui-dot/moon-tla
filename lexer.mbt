@@ -210,30 +210,27 @@ fn lex_tla(src : String) -> Array[Token] raise TlaError {
       continue
     }
 
-    // Integer literal
-    if is_digit(c) {
+    // An alphanumeric TLA+ identifier may begin with digits.
+    if is_ident_cont(c) {
       let sb = StringBuilder()
-      while i < n && is_digit(chars[i]) {
+      let mut number = true
+      while i < n && is_ident_cont(chars[i]) {
+        number = number && is_digit(chars[i])
         sb.write_char(advance())
       }
       let raw = sb.to_string()
-      let val = @string.parse_int64(raw) catch {
-        _ =>
-          raise LexError(
-            "invalid integer literal '\{raw}' at line \{tok_line}:\{tok_col}",
-          )
+      let kind : TokKind = if number {
+        let value = @string.parse_int64(raw) catch {
+          _ =>
+            raise LexError(
+              "invalid integer literal '\{raw}' at line \{tok_line}:\{tok_col}",
+            )
+        }
+        Int(value)
+      } else {
+        Ident(raw)
       }
-      tokens.push({ kind: Int(val), line: tok_line, col: tok_col, })
-      continue
-    }
-
-    // Identifier or keyword
-    if is_ident_start(c) {
-      let sb = StringBuilder()
-      while i < n && is_ident_cont(chars[i]) {
-        sb.write_char(advance())
-      }
-      tokens.push({ kind: Ident(sb.to_string()), line: tok_line, col: tok_col, })
+      tokens.push({ kind, line: tok_line, col: tok_col, })
       continue
     }
 
