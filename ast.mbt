@@ -308,6 +308,8 @@ pub(all) struct TlaConfig {
   constraints : Array[String]
   action_constraints : Array[String]
   view : String?
+  trace_alias : String?
+  postcondition : String?
   check_deadlock : Bool
 }
 

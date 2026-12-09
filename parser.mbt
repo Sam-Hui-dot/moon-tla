@@ -221,27 +221,66 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
     }
     if p.is_kw("ASSUME") || p.is_kw("ASSUMPTION") {
       let _ = p.advance()
-      if p.peek().kind is Ident(_) && p.peek_at(1).kind == DefEq {
+      if p.peek().kind is Ident(assumption_name) && p.peek_at(1).kind == DefEq {
         let _ = p.advance()
         let _ = p.advance()
+        let body = p.parse_expr(0)
+        defs.push({
+          name: assumption_name,
+          params: [],
+          operator_params: [],
+          body,
+          is_local: false,
+        })
+        assumes.push(Ident(assumption_name))
+      } else {
+        assumes.push(p.parse_expr(0))
       }
-      assumes.push(p.parse_expr(0))
       continue
     }
     if p.is_kw("THEOREM") || p.is_kw("LEMMA") {
-      // Parse the statement so malformed syntax still fails. Proof scripts
-      // are outside the executable model.
-      let _ = p.advance()
+      // Theorems are not model predicates. Keep their surrounding module
+      // units while consuming proof steps as annotations.
+      let heading = p.advance()
       if p.peek().kind is Ident(_) && p.peek_at(1).kind == DefEq {
         let _ = p.advance()
         let _ = p.advance()
       }
-      if p.is_kw("ASSUME") {
-        raise ParseError(
-          "THEOREM/LEMMA ASSUME/PROVE statements are unsupported",
-        )
+      if !p.is_kw("ASSUME") {
+        let _ = p.parse_expr(0)
       }
-      let _ = p.parse_expr(0)
+      if p.peek().kind is ProofStep ||
+        p.is_kw("PROOF") ||
+        p.is_kw("BY") ||
+        p.is_kw("OBVIOUS") ||
+        p.is_kw("OMITTED") ||
+        (p.is_kw("ASSUME") && p.peek().line == heading.line) {
+        let _ = p.advance()
+        while !(p.peek().kind is (Eof | EqLine | DashLine)) {
+          let tok = p.peek()
+          if tok.col <= heading.col &&
+            (
+              p.looks_like_op_def() ||
+              tok.kind
+              is Ident(
+                "THEOREM"
+                | "LEMMA"
+                | "LOCAL"
+                | "INSTANCE"
+                | "ASSUME"
+                | "ASSUMPTION"
+                | "RECURSIVE"
+                | "CONSTANT"
+                | "CONSTANTS"
+                | "VARIABLE"
+                | "VARIABLES",
+              )
+            ) {
+            break
+          }
+          let _ = p.advance()
+        }
+      }
       continue
     }
     if p.is_kw("PROOF") ||
@@ -308,7 +347,7 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
     // Check for named instance `Alias[(params)] == INSTANCE ModName [WITH ...]`
     let saved_pos = p.pos
     let alias_cand = p.expect_ident()
-    if p.peek().kind == LBracket {
+    if p.peek().kind is (LBracket | Infix(_)) {
       p.pos = saved_pos
       defs.push(p.parse_op_def(is_local))
       continue
@@ -396,6 +435,18 @@ pub fn parse_expr_str(src : String) -> Expr raise TlaError {
 ///|
 fn Parser::parse_op_def(self : Parser, is_local : Bool) -> OpDef raise TlaError {
   let name = self.expect_ident()
+  if self.peek().kind is Infix(op) {
+    let _ = self.advance()
+    let right = self.expect_ident()
+    self.expect_kind(DefEq, "'=='")
+    return {
+      name: op,
+      params: [name, right],
+      operator_params: [],
+      body: self.parse_expr(0),
+      is_local,
+    }
+  }
   let params : Array[String] = []
   let operator_params : Array[(String, Int32)] = []
   if self.peek().kind == LBracket {
@@ -436,7 +487,12 @@ fn Parser::looks_like_op_def(self : Parser) -> Bool {
       if is_reserved_terminator(name) {
         return false
       }
-      if self.peek_at(1).kind == DefEq {
+      if self.peek_at(1).kind == DefEq ||
+        (
+          self.peek_at(1).kind is Infix(_) &&
+          self.peek_at(2).kind is Ident(_) &&
+          self.peek_at(3).kind == DefEq
+        ) {
         return true
       }
       let open = self.peek_at(1).kind
@@ -591,6 +647,14 @@ fn Parser::parse_infix_tail(
     if tok.col <= min_col {
       break
     }
+    if tok.kind is Infix(name) {
+      if min_prec > 5 || self.peek_at(2).kind == DefEq {
+        break
+      }
+      let _ = self.advance()
+      lhs = Call(name, [lhs, self.parse_prec(6, min_col)])
+      continue
+    }
     match binop_info(tok.kind) {
       Some((op, prec, right_assoc)) if prec >= min_prec => {
         if op == Cross {
@@ -616,6 +680,11 @@ fn Parser::parse_infix_tail(
 fn Parser::parse_prefix(self : Parser, min_col : Int32) -> Expr raise TlaError {
   let tok = self.peek()
   match tok.kind {
+    Ident(_) if self.peek_at(1).kind == LabelMarker => {
+      let _ = self.advance()
+      let _ = self.advance()
+      self.parse_expr(min_col)
+    }
     And | Or if tok.col > min_col => {
       let items : Array[Expr] = []
       while self.peek().kind == tok.kind && self.peek().col == tok.col {
@@ -809,6 +878,10 @@ fn Parser::parse_atom(self : Parser) -> Expr raise TlaError {
     At => {
       let _ = self.advance()
       At
+    }
+    Plus => {
+      let _ = self.advance()
+      Ident("$InfixAdd")
     }
     LParen => {
       let _ = self.advance()
@@ -1088,7 +1161,14 @@ fn Parser::parse_bracket(self : Parser) -> Expr raise TlaError {
         let vars_expr = self.parse_atom()
         StutterAction(first, vars_expr)
       } else {
-        StutterAction(first, Ident(s[1:].to_owned()))
+        let subscript = StringBuilder()
+        subscript.write_string(s[1:].to_owned())
+        while self.peek().kind == Bang {
+          let _ = self.advance()
+          subscript.write_char('!')
+          subscript.write_string(self.expect_ident())
+        }
+        StutterAction(first, Ident(subscript.to_string()))
       }
     }
     _ => {

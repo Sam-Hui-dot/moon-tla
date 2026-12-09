@@ -1,8 +1,10 @@
 // Playwright CLI run-code entry. The browser must be open on docs/index.html.
 async (page) => {
   const errors = [];
+  const warnings = [];
   page.on("console", message => {
     if (message.type() === "error") errors.push(message.text());
+    if (message.type() === "warning") warnings.push(message.text());
   });
   page.on("pageerror", error => errors.push(error.message));
   await page.reload({ waitUntil: "load" });
@@ -40,7 +42,8 @@ async (page) => {
   await page.uncheck("#chk-pluscal");
   await page.fill("#tla-editor", [
     "---- MODULE Steps ----", "EXTENDS Naturals", "VARIABLE x", "Init == x \\in {0, 1}",
-    "Advance == x < 2 /\\ x' = x + 1", "Next == Advance", "Safe == x < 2", "====",
+    "Advance == x < 2 /\\ x' = x + 1", "Next == Advance", "Safe == x < 2",
+    "Display == [counter |-> x + 10]", "====",
   ].join("\n"));
   await page.fill("#cfg-editor", "INVARIANT Safe");
   await page.click("#run-btn");
@@ -60,6 +63,12 @@ async (page) => {
   }
   await page.click("#debug-back");
   await assertText("#debug-state", "Safe · Holds");
-  if (errors.length) throw new Error(errors.join("\n"));
-  return "STUDIO_BROWSER_OK: checker, counterexample, PlusCal, step/back/jump, invariant, SVG download; 0 errors";
+  await page.fill("#cfg-editor", "INVARIANT Safe\nALIAS Display");
+  await page.click("#run-btn");
+  await page.selectOption("#debug-initial", "1");
+  await assertText("#debug-state", "counter = 11");
+  await page.getByRole("button", { name: /Advance/ }).click();
+  await assertText("#debug-state mark", "counter = 12");
+  if (errors.length || warnings.length) throw new Error([...errors, ...warnings].join("\n"));
+  return "STUDIO_BROWSER_OK: checker, counterexample, PlusCal, step/back/jump, invariant, ALIAS display, SVG download; 0 console errors, 0 console warnings, 0 page errors";
 }

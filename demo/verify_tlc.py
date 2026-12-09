@@ -10,6 +10,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+from verify_graph import verify_graph
 from verify_pcal import PLUSCAL_MODELS, pluscal_report, verify_pluscal
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -89,7 +90,16 @@ UPSTREAM_MODELS = [
     "MCInnerSequential",
     "HourClock2",
 ]
+T4_MODELS = (
+    "Paxos", "Voting", "Consensus", "MCBakery", "MCBoulanger", "EWD840",
+    "SyncTerminationDetection", "AsyncTerminationDetection", "EWD998", "EWD998PCal",
+    "KeyValueStore", "Prisoner", "Prisoners", "FastPaxos", "PaxosCommit",
+)
+UPSTREAM_MODELS.extend(T4_MODELS)
 UPSTREAM_DIR = SPECS_DIR / "upstream"
+TLC_LIBRARY = UPSTREAM_DIR / "_libraries"
+# ALIAS is a trace-only directive that TLC 1.7.4 predates.
+TRACE_ALIAS = re.compile(r"(?m)^[ \t]*ALIAS\s+\w+[ \t]*(?:\\\*[^\n]*)?(?:\n|$)")
 
 
 def oracle_cases():
@@ -201,9 +211,29 @@ def run_java_tlc(
     jar: Path, tla: Path, cfg: Path, *, runner=subprocess.run, graph_path: Path | None = None
 ) -> tuple[dict, float]:
     with tempfile.TemporaryDirectory(prefix="tlc_meta_") as meta_dir:
+        java_tla, java_cfg = tla, cfg
+        config = None
+        if tla.name == "TokenRing.tla" and tla.parent == UPSTREAM_DIR / "TokenRing":
+            original = cfg.read_text(encoding="utf-8")
+            projected = TRACE_ALIAS.sub("", original)
+            if projected != original:
+                config = projected
+        if config is not None or cfg.parent != tla.parent:
+            # TLC resolves configuration names relative to the model directory.
+            model_dir = Path(meta_dir) / "model"
+            model_dir.mkdir()
+            for module in tla.parent.glob("*.tla"):
+                shutil.copyfile(module, model_dir / module.name)
+            java_tla, java_cfg = model_dir / tla.name, model_dir / cfg.name
+            if config is None:
+                shutil.copyfile(cfg, java_cfg)
+            else:
+                java_cfg.write_text(config, encoding="utf-8")
         cmd = [
             "java",
             "-XX:+UseParallelGC",
+            f"-DTLA-Library={TLC_LIBRARY}",
+            f"-Djava.io.tmpdir={meta_dir}",
             "-Duser.language=en",
             "-Duser.country=US",
             "-cp",
@@ -214,16 +244,16 @@ def run_java_tlc(
             "-cleanup",
             "-nowarning",
             "-metadir",
-            meta_dir,
+            str(Path(meta_dir) / "states"),
             *(["-dump", "dot", str(graph_path)] if graph_path else []),
             "-config",
-            str(cfg),
-            str(tla),
+            java_cfg.name,
+            java_tla.name,
         ]
         t0 = time.perf_counter()
         proc = runner(
             cmd,
-            cwd=tla.parent,
+            cwd=java_tla.parent,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -298,8 +328,30 @@ def main() -> None:
     total_tlc_ms = 0.0
 
     for name, tla, cfg, strict_witness in oracle_cases():
-        m_res, m_ms = run_moon_tla(bin_path, tla, cfg)
-        t_res, t_ms = run_java_tlc(jar, tla, cfg)
+        if tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS:
+            # Run ordinary search for timing, then export both complete graphs.
+            m_res, m_ms = run_moon_tla(bin_path, tla, cfg, graph_nodes=0)
+            with tempfile.TemporaryDirectory(prefix="tlc_graph_") as tmp:
+                dot = Path(tmp) / "states.dot"
+                t_res, t_ms = run_java_tlc(jar, tla, cfg, graph_path=dot)
+                checked, _ = run_moon_tla(
+                    bin_path, tla, cfg, graph_nodes=m_res["distinct_states"],
+                )
+                graph = verify_graph(checked, dot, name)
+                print(f"GRAPH_OK {name} {graph}")
+        else:
+            m_res, m_ms = run_moon_tla(bin_path, tla, cfg)
+            t_res, t_ms = run_java_tlc(jar, tla, cfg)
+            graph = None
+        if name == "upstream/TokenRing":
+            step = subprocess.run(
+                [str(bin_path), "step", str(tla), "--cfg", str(cfg), "--format", "json"],
+                cwd=ROOT, capture_output=True, text=True, encoding="utf-8", check=True,
+            )
+            bindings = json.loads(step.stdout)["trace"][0]["bindings"]
+            if {binding["name"] for binding in bindings} != {"counter", "unique"}:
+                raise AssertionError(f"TokenRing ALIAS rendering differs: {bindings}")
+            print("ALIAS_OK upstream/TokenRing debugger field projection")
 
         m_verdict = normalize_moon_verdict(m_res)
         t_verdict = t_res["verdict"]
@@ -377,6 +429,7 @@ def main() -> None:
                 "tlc_ms": t_ms,
                 "speedup": speedup,
                 "parity_note": parity_note,
+                "graph": graph,
             }
         )
         print(
@@ -410,6 +463,8 @@ def main() -> None:
         "",
         f"Verified **{len(rows)}/{len(rows)}** model configurations against official `tlaplus/tlaplus v1.7.4` (single worker). All configurations matched on verdict and search counters. Upstream liveness counterexamples also matched on witness length and loop anchor. Safety failures stop exploration at the first violation.",
         "",
+        f"Complete graph comparison passed for {sum(row['graph'] is not None for row in rows)} T4 configurations.",
+        "",
         "| Model | Verdict (Both) | Distinct (moon / TLC) | Generated (moon / TLC) | Diameter (moon / TLC) | Witness states (moon / TLC) | Native `moon-tla` | JVM `TLC v1.7.4` | Ratio |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
@@ -433,7 +488,7 @@ def main() -> None:
     )
     total = len(rows) + len(pcal_rows)
     print(f"\nALL {total}/{total} CONFIGURATIONS PASSED THE JAVA TLC v1.7.4 ORACLE")
-    print(f"Existing TLA+: {len(rows)}/{len(rows)} configurations")
+    print(f"TLA+: {len(rows)}/{len(rows)} configurations")
     print(f"Upstream: {len(UPSTREAM_MODELS)} models, {upstream_configs}/{upstream_configs} configurations")
     print(f"Aggregate: Native moon-tla {total_moon_ms:.1f} ms vs JVM TLC {total_tlc_ms:.1f} ms (TLC/native {agg_speedup:.1f}x)")
     print(f"Summary written to {summary_path}")

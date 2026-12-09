@@ -406,14 +406,20 @@ test "cfg constant operator substitution uses the left-arrow token" {
 }
 
 ///|
-test "unsupported cfg directives cannot become invariant or constant names" {
+test "ALIAS and POSTCONDITION delimit surrounding configuration sections" {
+  let cfg = @moon-tla.parse_cfg(
+    "INVARIANT Safe\nALIAS View\nPOSTCONDITION Done\nCONSTANT A",
+  )
+  assert_eq(cfg.invariants, ["Safe"])
+  assert_eq(cfg.trace_alias, Some("View"))
+  assert_eq(cfg.postcondition, Some("Done"))
   for directive in ["ALIAS", "POSTCONDITION"] {
-    let cfg = "INVARIANT Safe\n\{directive} Other"
-    let result = Ok(@moon-tla.parse_cfg(cfg)) catch { e => Err(e) }
+    let duplicate = "\{directive} One\n\{directive} Two"
+    let result = Ok(@moon-tla.parse_cfg(duplicate)) catch { e => Err(e) }
     guard result is Err(@moon-tla.CfgError(message)) else {
-      fail("expected unsupported cfg directive diagnostic")
+      fail("expected duplicate directive diagnostic")
     }
-    assert_true(message.contains("unsupported .cfg directive '\{directive}'"))
+    assert_true(message.contains("\{directive} can appear only once"))
   }
 }
 

@@ -2,6 +2,8 @@
 #derive(Debug, Eq)
 priv enum TokKind {
   Ident(String)
+  Infix(String)
+  ProofStep
   Int(Int64)
   Str(String)
   DashLine
@@ -45,6 +47,7 @@ priv enum TokKind {
   Dot // .
   Comma // ,
   Colon // :
+  LabelMarker // ::
   Bang // !
   At // @
   Prime // '
@@ -252,6 +255,9 @@ fn lex_tla(src : String) -> Array[Token] raise TlaError {
           "in" => In
           "notin" => NotIn
           "subseteq" => SubsetEq
+          "prec" | "succ" | "preceq" | "succeq" => Infix("\\\{word}")
+          "oplus" => BagAdd
+          "ominus" => BagSubtract
           "sqsubseteq" => BagSubset
           "subset" => ProperSubset
           "cup" | "union" => SetUnion
@@ -355,6 +361,19 @@ fn lex_tla(src : String) -> Array[Token] raise TlaError {
 
     // < : <=>, <<, <>, <=, <
     if c == '<' {
+      let mut proof_end = 1
+      while peek(proof_end) is Some(ch) && is_digit(ch) {
+        proof_end += 1
+      }
+      if (proof_end > 1 || peek(1) is Some('*' | '+')) &&
+        peek(if proof_end == 1 { 2 } else { proof_end }) == Some('>') {
+        let end = if proof_end == 1 { 2 } else { proof_end }
+        for _ in 0..<(end + 1) {
+          let _ = advance()
+        }
+        tokens.push({ kind: ProofStep, line: tok_line, col: tok_col, })
+        continue
+      }
       if peek(1) == Some('=') && peek(2) == Some('>') {
         let _ = advance()
         let _ = advance()
@@ -447,6 +466,12 @@ fn lex_tla(src : String) -> Array[Token] raise TlaError {
 
     // :> or :
     if c == ':' {
+      if peek(1) == Some(':') {
+        let _ = advance()
+        let _ = advance()
+        tokens.push({ kind: LabelMarker, line: tok_line, col: tok_col, })
+        continue
+      }
       if peek(1) == Some('>') {
         let _ = advance()
         let _ = advance()

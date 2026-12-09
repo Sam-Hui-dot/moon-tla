@@ -27,6 +27,7 @@ fn LocalEnv::contains(self : LocalEnv, name : String) -> Bool {
 priv enum LocalOps {
   EmptyOps
   BindOp(String, OpDef, LocalOps)
+  FunctionScope(String, LocalEnv, Array[TlaVal], LocalOps)
   BindOperatorArg(String, OperatorArg, LocalOps)
 }
 
@@ -45,6 +46,7 @@ fn LocalOps::get(self : LocalOps, name : String) -> OpDef? {
   while true {
     match cur {
       EmptyOps => return None
+      FunctionScope(_, _, _, rest) => cur = rest
       BindOp(k, v, rest) => if k == name { return Some(v) } else { cur = rest }
       BindOperatorArg(k, _, rest) =>
         if k == name {
@@ -63,6 +65,7 @@ fn LocalOps::get_arg(self : LocalOps, name : String) -> OperatorArg? {
   while true {
     match cur {
       EmptyOps => return None
+      FunctionScope(_, _, _, rest) => cur = rest
       BindOp(k, _, rest) => if k == name { return None } else { cur = rest }
       BindOperatorArg(k, v, rest) =>
         if k == name {
@@ -86,6 +89,7 @@ priv struct EvalCtx {
   locals : LocalEnv
   local_ops : LocalOps
   at_val : TlaVal?
+  final_stats : TlaVal?
   depth : Int32
 }
 
@@ -100,6 +104,7 @@ fn EvalCtx::with_local(self : EvalCtx, name : String, val : TlaVal) -> EvalCtx {
     locals: Bind(name, val, self.locals),
     local_ops: self.local_ops,
     at_val: self.at_val,
+    final_stats: self.final_stats,
     depth: self.depth + 1,
   }
 }
@@ -132,6 +137,7 @@ fn EvalCtx::with_pat(
         locals: env,
         local_ops: self.local_ops,
         at_val: self.at_val,
+        final_stats: self.final_stats,
         depth: self.depth + 1,
       }
     }
@@ -156,6 +162,7 @@ fn EvalCtx::with_locals(
     locals: next_locals,
     local_ops: self.local_ops,
     at_val: self.at_val,
+    final_stats: self.final_stats,
     depth: self.depth + 1,
   }
 }
@@ -175,6 +182,7 @@ fn EvalCtx::with_local_ops(self : EvalCtx, ops : Array[OpDef]) -> EvalCtx {
     locals: self.locals,
     local_ops: next_ops,
     at_val: self.at_val,
+    final_stats: self.final_stats,
     depth: self.depth + 1,
   }
 }
@@ -190,6 +198,7 @@ fn EvalCtx::with_at(self : EvalCtx, val : TlaVal) -> EvalCtx {
     locals: self.locals,
     local_ops: self.local_ops,
     at_val: Some(val),
+    final_stats: self.final_stats,
     depth: self.depth,
   }
 }
@@ -208,6 +217,77 @@ fn EvalCtx::lookup_op(self : EvalCtx, name : String) -> OpDef? {
 }
 
 ///|
+// Recursive applications evaluate their bounds and body in the function's
+// defining scope. In particular, the previous call's arguments cannot leak
+// into evaluations of the next call's bounds.
+fn EvalCtx::function_scope(self : EvalCtx, name : String) -> EvalCtx {
+  let mut scope = self.local_ops
+  while true {
+    match scope {
+      EmptyOps =>
+        return {
+          ..self,
+          locals: Empty,
+          local_ops: FunctionScope(name, Empty, [], EmptyOps),
+        }
+      FunctionScope(bound, locals, _, parent) =>
+        if name == bound {
+          return { ..self, locals, local_ops: scope, }
+        } else {
+          scope = parent
+        }
+      BindOp(bound, _, parent) | BindOperatorArg(bound, _, parent) =>
+        if name == bound {
+          break
+        } else {
+          scope = parent
+        }
+    }
+  }
+  { ..self, local_ops: FunctionScope(name, self.locals, [], self.local_ops), }
+}
+
+///|
+fn apply_func_definition(
+  ctx : EvalCtx,
+  name : String,
+  groups : Array[BoundGroup],
+  body : Expr,
+  key : TlaVal,
+) -> TlaVal raise TlaError {
+  let single = groups is [{ pats: [_], .. }]
+  let values = if single { [key] } else { expect_tuple(key, "function key") }
+  let mut scope = ctx.function_scope(name)
+  let mut offset = 0
+  for group in groups {
+    // All patterns in one group share the same, unextended domain scope.
+    let domain_scope = scope
+    for pat in group.pats {
+      guard offset < values.length() &&
+        eval_membership(domain_scope, values[offset], group.domain) else {
+        raise EvalError("key \{format_val(key)} not in domain of \{name}")
+      }
+      scope = scope.with_pat(pat, values[offset])
+      offset += 1
+    }
+  }
+  guard offset == values.length() else {
+    raise EvalError("key \{format_val(key)} not in domain of \{name}")
+  }
+  guard scope.local_ops is FunctionScope(_, _, active, _) else {
+    abort("missing recursive function scope")
+  }
+  if active.iter().any(previous => previous == key) {
+    raise EvalError(
+      "recursive function '\{name}' revisits key \{format_val(key)}",
+    )
+  }
+  active.push(key)
+  defer ignore(active.pop())
+  eval_expr(scope, body)
+}
+
+///|
 fn builtin_arity(name : String) -> Int32? {
   match name {
     "Len"
@@ -221,6 +301,7 @@ fn builtin_arity(name : String) -> Int32? {
     | "BagCardinality"
     | "BagUnion"
     | "PrintT"
+    | "TLCGet"
     | "ToString"
     | "Permutations"
     | "SubBag"
@@ -232,7 +313,8 @@ fn builtin_arity(name : String) -> Int32? {
     | "Print"
     | "Assert"
     | "BagOfAll"
-    | "SortSeq" => Some(2)
+    | "SortSeq"
+    | "$InfixAdd" => Some(2)
     "SubSeq" => Some(3)
     _ => None
   }
@@ -424,6 +506,19 @@ fn tla_floor_div_mod(a : Int64, b : Int64) -> (Int64, Int64) raise TlaError {
 }
 
 ///|
+fn tla_modulo(a : Int64, b : Int64) -> Int64 raise TlaError {
+  if b <= 0L {
+    raise EvalError("modulo divisor must be positive, got \{b}")
+  }
+  let remainder = a % b
+  if remainder < 0L {
+    remainder + b
+  } else {
+    remainder
+  }
+}
+
+///|
 fn tla_pow(base : Int64, exp : Int64) -> Int64 raise TlaError {
   if exp < 0L {
     raise EvalError("negative exponent \{exp} in integer power")
@@ -542,8 +637,16 @@ fn eval_membership(
   val : TlaVal,
   set_expr : Expr,
 ) -> Bool raise TlaError {
+  guard ctx.depth <= 256 else {
+    raise EvalError("maximum membership recursion depth (256) exceeded")
+  }
   match set_expr {
-    BuiltinSet(name) if ctx.defs.contains(name) =>
+    Ident(name) if !ctx.locals.contains(name) &&
+      !ctx.consts.contains(name) &&
+      !ctx.var_index.contains(name) &&
+      ctx.lookup_op(name) is Some({ params: [], body, .. }) =>
+      eval_membership({ ..ctx, depth: ctx.depth + 1, }, val, body)
+    BuiltinSet(name) if ctx.defs.contains(name) || ctx.consts.contains(name) =>
       set_contains(expect_set(eval_expr(ctx, Ident(name)), name), val)
     BuiltinSet("BOOLEAN") =>
       match val {
@@ -711,6 +814,17 @@ fn eval_except_path(
         Tuple(vals)
       }
   }
+  replace_function_value(cur, key, old => {
+    eval_except_path(ctx, old, path, step_idx + 1, rhs)
+  })
+}
+
+///|
+fn replace_function_value(
+  cur : TlaVal,
+  key : TlaVal,
+  replace : (TlaVal) -> TlaVal raise TlaError,
+) -> TlaVal raise TlaError {
   match cur {
     Tuple(items) =>
       match key {
@@ -721,7 +835,7 @@ fn eval_except_path(
             )
           }
           let i = idx.to_int() - 1
-          let updated = eval_except_path(ctx, items[i], path, step_idx + 1, rhs)
+          let updated = replace(items[i])
           if updated == items[i] {
             return cur
           }
@@ -738,7 +852,7 @@ fn eval_except_path(
         raise EvalError("EXCEPT key \{format_val(key)} not in function domain")
       }
       let (k, old) = entries[i]
-      let updated = eval_except_path(ctx, old, path, step_idx + 1, rhs)
+      let updated = replace(old)
       if updated == old {
         return cur
       }
@@ -1022,6 +1136,21 @@ fn eval_builtin_call(
       }
       Some(make_func(out))
     }
+    "$InfixAdd" if args is [a, b] => Some(eval_expr(ctx, Bin(Add, a, b)))
+    "TLCGet" if args.length() == 1 => {
+      guard ctx.final_stats is Some(stats) else {
+        raise EvalError("TLCGet statistics require a completed model check")
+      }
+      match eval_expr(ctx, args[0]) {
+        Str("stats") => Some(stats)
+        Str(key) =>
+          match func_lookup(stats, Str(key)) {
+            Some(value) => Some(value)
+            None => raise EvalError("unsupported TLCGet statistic '\{key}'")
+          }
+        _ => raise EvalError("TLCGet expects a statistics name")
+      }
+    }
     "PrintT" if args.length() == 1 => {
       let _ = eval_expr(ctx, args[0])
       Some(Bool(true))
@@ -1258,7 +1387,10 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         None => ()
       }
       match ctx.lookup_op(name) {
-        Some(op) if op.params.is_empty() => eval_expr(ctx, op.body)
+        Some({ params: [], body: FuncDef(_, _) as body, .. }) =>
+          eval_expr(ctx.function_scope(name), body)
+        Some(op) if op.params.is_empty() =>
+          eval_expr({ ..ctx, depth: ctx.depth + 1, }, op.body)
         Some(_) => raise EvalError("operator '\{name}' requires arguments")
         None => raise EvalError("undefined identifier '\{name}'")
       }
@@ -1290,14 +1422,18 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       }
       // Named state expressions, such as BeanCount', read the next state
       // just like compound expressions under prime.
-      let primed_curr = ns.map(value => {
-        match value {
-          Some(v) => v
-          None => raise EvalError("UNASSIGNED_PRIMED:__expr__")
+      let primed = Array(capacity=ns.length())
+      for value in ns {
+        guard value is Some(v) else {
+          // Next may still be under construction. A value predicate can
+          // read the assigned slots without waiting for unrelated variables.
+          return eval_expr({ ..ctx, curr: None, depth: ctx.depth + 1, }, inner)
         }
-      })
+        primed.push(v)
+      }
+      // ENABLED needs the complete state from which to enumerate actions.
       eval_expr(
-        { ..ctx, curr: Some(primed_curr), next: None, depth: ctx.depth + 1, },
+        { ..ctx, curr: Some(primed), next: None, depth: ctx.depth + 1, },
         inner,
       )
     }
@@ -1346,6 +1482,9 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
           let succs = eval_action_states(ctx, st, act)
           Bool(!succs.is_empty())
         }
+        None if ctx.next is Some(slots) &&
+          slots.iter().any(value => value is None) =>
+          raise EvalError("UNASSIGNED_PRIMED:__enabled__")
         None => raise EvalError("ENABLED requires a current state")
       }
     Unary(Always, _) | Unary(Eventually, _) =>
@@ -1415,10 +1554,20 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     Bin(NotIn, a, b) => Bool(!eval_membership(ctx, eval_expr(ctx, a), b))
     Bin(SubsetEq, a, b) => {
       let sa = expect_set(eval_expr(ctx, a), "\\subseteq")
-      let sb = expect_set(eval_expr(ctx, b), "\\subseteq")
-      for x in sa {
-        if !set_contains(sb, x) {
-          return Bool(false)
+      if b is BuiltinSet(name) &&
+        !ctx.defs.contains(name) &&
+        !ctx.consts.contains(name) {
+        for x in sa {
+          if !eval_membership(ctx, x, b) {
+            return Bool(false)
+          }
+        }
+      } else {
+        let sb = expect_set(eval_expr(ctx, b), "\\subseteq")
+        for x in sa {
+          if !set_contains(sb, x) {
+            return Bool(false)
+          }
         }
       }
       Bool(true)
@@ -1511,11 +1660,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     Bin(Mod, a, b) => {
       let va = expect_int(eval_expr(ctx, a), "%")
       let vb = expect_int(eval_expr(ctx, b), "%")
-      if vb <= 0L {
-        raise EvalError("modulo divisor must be positive, got \{vb}")
-      }
-      let remainder = va % vb
-      Int(if remainder < 0L { remainder + vb } else { remainder })
+      Int(tla_modulo(va, vb))
     }
     Bin(Pow, a, b) =>
       Int(
@@ -1587,7 +1732,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       let mut sub = ctx.with_local_ops(local_defs)
       // Eagerly memoize 0-arg pure LET definitions (falling back to lazy LocalOps on error)
       for op in local_defs {
-        if op.params.is_empty() {
+        if op.params.is_empty() && !(op.body is FuncDef(_, _)) {
           let cached : TlaVal? = Some(eval_expr(sub, op.body)) catch {
             _ => None
           }
@@ -1776,25 +1921,6 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       normalize_set(out)
     }
     FuncApply(target, args) => {
-      // A mathematical function over an infinite domain can still be
-      // evaluated at a point, including recursive local functions.
-      if target is Ident(name) &&
-        args.length() == 1 &&
-        !ctx.locals.contains(name) &&
-        !ctx.consts.contains(name) &&
-        !ctx.var_index.contains(name) &&
-        ctx.lookup_op(name)
-        is Some({ params: [], body: FuncDef([group], body), .. }) &&
-        group.pats is [pat] &&
-        group.domain is BuiltinSet("Nat" | "Int" | "STRING" as builtin) &&
-        !ctx.defs.contains(builtin) {
-        let key = eval_expr(ctx, args[0])
-        guard eval_membership(ctx, key, group.domain) else {
-          raise EvalError("key \{format_val(key)} not in domain of \{name}")
-        }
-        return eval_expr(ctx.with_pat(pat, key), body)
-      }
-      let f = eval_expr(ctx, target)
       let key = if args.length() == 1 {
         eval_expr(ctx, args[0])
       } else {
@@ -1804,6 +1930,15 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         }
         Tuple(vals)
       }
+      if target is Ident(name) &&
+        !ctx.locals.contains(name) &&
+        !ctx.consts.contains(name) &&
+        !ctx.var_index.contains(name) &&
+        ctx.lookup_op(name)
+        is Some({ params: [], body: FuncDef(groups, body), .. }) {
+        return apply_func_definition(ctx, name, groups, body, key)
+      }
+      let f = eval_expr(ctx, target)
       match func_lookup(f, key) {
         Some(v) => v
         None =>
@@ -1938,6 +2073,7 @@ pub fn eval_expr_standalone(
     locals: Empty,
     local_ops: EmptyOps,
     at_val: None,
+    final_stats: None,
     depth: 0,
   }
   eval_expr(ctx, expr)

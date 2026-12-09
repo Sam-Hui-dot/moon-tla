@@ -79,6 +79,7 @@ fn eval_vars_val(
     locals: ctx.locals,
     local_ops: ctx.local_ops,
     at_val: None,
+    final_stats: None,
     depth: 0,
   }
   eval_expr(sctx, vars_expr)
@@ -632,6 +633,7 @@ fn eval_state_pred_ctx(
     locals: ctx.locals,
     local_ops: ctx.local_ops,
     at_val: None,
+    final_stats: None,
     depth: 0,
   }
   expect_bool(eval_expr(sctx, expr), label)
@@ -883,6 +885,7 @@ fn check_temporal_expr(
             locals: ctx.locals,
             local_ops: ctx.local_ops,
             at_val: None,
+            final_stats: None,
             depth: 0,
           }
           let ok = expect_bool(eval_expr(act_ctx, act), prop_name)

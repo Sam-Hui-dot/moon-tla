@@ -1,12 +1,13 @@
 ///|
 priv enum SearchOperation {
-  Write(Int32, Expr)
-  Guard(Expr)
+  Write(Int32, SearchValue)
+  Guard(SearchPredicate)
+  Witnesses(Array[SearchPredicate])
 }
 
 ///|
 priv enum SearchAction {
-  Direct(String, LocalEnv, Array[SearchOperation])
+  Direct(String, Array[SearchOperation])
   Solve(ActionLabel, LocalEnv, Expr)
 }
 
@@ -89,7 +90,11 @@ fn search_operations(
         return false
       }
       writes[slot] = true
-      operations.push(Write(slot, rhs))
+      let value : SearchValue = match compile_search_value(ctx, rhs) {
+        Some(value) => value
+        None => state => eval_expr({ ..ctx, curr: Some(state), }, rhs)
+      }
+      operations.push(Write(slot, value))
       true
     }
     Unary(Unchanged, target) => {
@@ -105,9 +110,42 @@ fn search_operations(
       }
       true
     }
-    // Preserve multiplicities for disjunctions and existential choices.
+    Exists(groups, body) if search_single_guard(body) => {
+      // A solution of an action-level existential emits once per witness.
+      // Keep both the original witness order and early termination by emit.
+      guard static_search_bindings(ctx, groups) is Some(bindings) else {
+        return false
+      }
+      let predicates = []
+      let budget : Ref[Int32] = { val: 512, }
+      for binding in bindings {
+        guard compile_search_predicate(
+            ctx.with_locals(binding),
+            body,
+            "action guard",
+            budget,
+          )
+          is Some(predicate) else {
+          return false
+        }
+        predicates.push(predicate)
+      }
+      operations.push(Witnesses(predicates))
+      true
+    }
     _ if search_single_guard(expr) && search_reads_current(ctx, expr) => {
-      operations.push(Guard(expr))
+      let predicate : SearchPredicate = match
+        compile_search_predicate(ctx, expr, "action guard", { val: 512, }) {
+        Some(predicate) => predicate
+        None =>
+          state => {
+            expect_bool(
+              eval_expr({ ..ctx, curr: Some(state), }, expr),
+              "action guard",
+            )
+          }
+      }
+      operations.push(Guard(predicate))
       true
     }
     _ => false
@@ -194,7 +232,7 @@ fn prepare_search_actions(
           Named(name) => name
           Parameterized(name, values) => format_action_call(name, values)
         }
-        actions.push(Direct(label, scope.locals, operations))
+        actions.push(Direct(label, operations))
         direct = true
         true
       }
@@ -238,38 +276,55 @@ fn visit_search_actions(
           return
         }
       }
-      Direct(label, locals, operations) => {
-        let eval_ctx = if locals is Empty {
-          scope
-        } else {
-          { ..scope, locals, }
-        }
-        let mut next = None
-        let mut enabled = true
-        for operation in operations {
-          match operation {
-            Write(slot, rhs) => {
-              let values = match next {
-                Some(values) => values
-                None => {
-                  let values = curr.copy()
-                  next = Some(values)
-                  values
-                }
-              }
-              values[slot] = eval_expr(eval_ctx, rhs)
-            }
-            Guard(condition) =>
-              if !expect_bool(eval_expr(eval_ctx, condition), "action guard") {
-                enabled = false
-                break
-              }
-          }
-        }
-        if enabled && !emit(label, next.unwrap_or(curr)) {
+      Direct(label, operations) =>
+        if !run_search_operations(curr, operations, 0, None, label, emit) {
           return
         }
+    }
+  }
+}
+
+///|
+fn run_search_operations(
+  curr : Array[TlaVal],
+  operations : Array[SearchOperation],
+  offset : Int32,
+  previous : Array[TlaVal]?,
+  label : String,
+  emit : (String, Array[TlaVal]) -> Bool raise TlaError,
+) -> Bool raise TlaError {
+  let mut next = previous
+  for i in offset..<operations.length() {
+    match operations[i] {
+      Write(slot, rhs) => {
+        let values = match next {
+          Some(values) => values
+          None => {
+            let values = curr.copy()
+            next = Some(values)
+            values
+          }
+        }
+        values[slot] = rhs(curr)
+      }
+      Guard(predicate) => if !predicate(curr) { return true }
+      Witnesses(tests) => {
+        for predicate in tests {
+          if predicate(curr) &&
+            !run_search_operations(
+              curr,
+              operations,
+              i + 1,
+              next.map(values => values.copy()),
+              label,
+              emit,
+            ) {
+            return false
+          }
+        }
+        return true
       }
     }
   }
+  emit(label, next.unwrap_or(curr))
 }

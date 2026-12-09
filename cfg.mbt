@@ -112,6 +112,8 @@ pub fn parse_cfg(src : String) -> TlaConfig raise TlaError {
   let constraints : Array[String] = []
   let action_constraints : Array[String] = []
   let mut view : String? = None
+  let mut trace_alias : String? = None
+  let mut postcondition : String? = None
   let mut check_deadlock = true
 
   while p.peek().kind != Eof {
@@ -165,16 +167,25 @@ pub fn parse_cfg(src : String) -> TlaConfig raise TlaError {
         let _ = p.advance()
         parse_cfg_names(p, "ACTION_CONSTRAINT", action_constraints)
       }
-      Ident("VIEW") => {
+      Ident("VIEW" | "ALIAS" | "POSTCONDITION" as directive) => {
         let _ = p.advance()
-        if view is Some(_) {
-          raise CfgError("VIEW can appear only once")
+        let previous = match directive {
+          "VIEW" => view
+          "ALIAS" => trace_alias
+          _ => postcondition
+        }
+        if previous is Some(_) {
+          raise CfgError("\{directive} can appear only once")
         }
         guard p.peek().kind is Ident(name) && !is_cfg_section_kw(name) else {
-          raise CfgError("VIEW expects an operator name")
+          raise CfgError("\{directive} expects an operator name")
         }
         let _ = p.advance()
-        view = Some(name)
+        match directive {
+          "VIEW" => view = Some(name)
+          "ALIAS" => trace_alias = Some(name)
+          _ => postcondition = Some(name)
+        }
       }
       Ident("CHECK_DEADLOCK") => {
         let _ = p.advance()
@@ -215,8 +226,6 @@ pub fn parse_cfg(src : String) -> TlaConfig raise TlaError {
           }
         }
       }
-      Ident(w) if is_cfg_section_kw(w) =>
-        raise CfgError("unsupported .cfg directive '\{w}' at line \{tok.line}")
       _ =>
         raise CfgError(
           "unexpected token \{@debug.to_string(tok.kind)} in .cfg at line \{tok.line}:\{tok.col}",
@@ -236,6 +245,8 @@ pub fn parse_cfg(src : String) -> TlaConfig raise TlaError {
     constraints,
     action_constraints,
     view,
+    trace_alias,
+    postcondition,
     check_deadlock,
   }
 }
@@ -251,6 +262,8 @@ pub fn default_config(
   constraints~ : Array[String] = [],
   action_constraints~ : Array[String] = [],
   view~ : String? = None,
+  trace_alias~ : String? = None,
+  postcondition~ : String? = None,
   check_deadlock~ : Bool = true,
 ) -> TlaConfig {
   {
@@ -265,6 +278,8 @@ pub fn default_config(
     constraints,
     action_constraints,
     view,
+    trace_alias,
+    postcondition,
     check_deadlock,
   }
 }

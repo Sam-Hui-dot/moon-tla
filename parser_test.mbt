@@ -136,6 +136,7 @@ test "proof statements parse separately from executable definitions" {
     #|VARIABLE x
     #|Init == x = 0
     #|THEOREM Init => x = 0
+    #|<1>. QED BY DEF Init
     #|Next == UNCHANGED x
     #|====
   let m = @moon-tla.parse_module(src)
@@ -143,9 +144,9 @@ test "proof statements parse separately from executable definitions" {
 }
 
 ///|
-test "proofs and malformed operator parameters produce explicit parse diagnostics" {
+test "malformed operator parameters and standalone proof tokens have diagnostics" {
   let samples = [
-    ("THEOREM TRUE\nPROOF OBVIOUS", "proof scripts are unsupported"),
+    ("PROOF OBVIOUS", "proof scripts are unsupported"),
     ("ChooseOne(S, P(x)) == S", "expected keyword '_'"),
   ]
   for (body, expected) in samples {

@@ -47,16 +47,16 @@ def state_key(text: str) -> tuple[str, ...]:
     return tuple(sorted(line.removeprefix("/\\ ") for line in text.splitlines()))
 
 
-def tlc_graph(path: Path):
+def tlc_graph(path: Path, *, key=state_key):
     dot = path.read_text(encoding="utf-8")
     states, initial, edges = {}, set(), set()
     escapes = {"n": "\n", "\\": "\\", '"': '"'}
     for match in re.finditer(r'^(-?\d+) \[label="((?:\\.|[^"\\])*)"([^\n]*)', dot, re.MULTILINE):
         num, encoded, options = match.groups()
-        key = state_key(re.sub(r'\\([n\\"])', lambda m: escapes[m[1]], encoded))
-        states[num] = key
+        decoded = key(re.sub(r'\\([n\\"])', lambda m: escapes[m[1]], encoded))
+        states[num] = decoded
         if "style = filled" in options:
-            initial.add(key)
+            initial.add(decoded)
     for match in re.finditer(r"^(-?\d+) -> (-?\d+) ([^\n]*)", dot, re.MULTILINE):
         origin, destination, attributes = match.groups()
         if 'style="dashed"' not in attributes:  # artificial stuttering loop

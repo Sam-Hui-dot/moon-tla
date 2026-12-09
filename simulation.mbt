@@ -20,6 +20,7 @@ pub struct Simulation {
   names : Array[String]
   priv ctx : EvalCtx
   priv spec : ExtractedSpec
+  priv trace_alias : Expr?
   config : TlaConfig
   constraints : Array[Expr]
   action_constraints : Array[Expr]
@@ -55,6 +56,9 @@ pub fn new_simulation(
     names: module_.variables.copy(),
     ctx,
     spec: extract_spec(module_, config, ctx),
+    trace_alias: config.trace_alias.map(name => {
+      config_operator(ctx, "ALIAS", name)
+    }),
     config,
     constraints: config.constraints.map(name => {
       config_operator(ctx, "CONSTRAINT", name)
@@ -157,6 +161,9 @@ pub fn Simulation::bindings(
   values : Array[TlaVal],
 ) -> Array[VarBinding] raise TlaError {
   self.validate_state(values)
+  if self.trace_alias is Some(trace_alias) {
+    return alias_bindings(self.ctx, trace_alias, values, values)
+  }
   self.names.mapi((i, name) => { name, value: format_val(values[i]), })
 }
 
@@ -188,6 +195,13 @@ pub fn Simulation::next_steps(
             after: format_val(after[i]),
           })
         }
+      }
+      let diffs = if self.trace_alias is Some(trace_alias) {
+        let before = alias_bindings(self.ctx, trace_alias, values, after)
+        let after = alias_bindings(self.ctx, trace_alias, after, after)
+        diff_bindings(before, after)
+      } else {
+        diffs
       }
       choices.push({ action, values: after, diffs, })
     }
@@ -316,12 +330,14 @@ pub fn Simulation::simulate(
 }
 
 ///|
-pub fn Simulation::trace(self : Simulation) -> Array[TraceStep] {
+pub fn Simulation::trace(self : Simulation) -> Array[TraceStep] raise TlaError {
   self.trace_through(self.cursor)
 }
 
 ///|
-pub fn Simulation::history_steps(self : Simulation) -> Array[TraceStep] {
+pub fn Simulation::history_steps(
+  self : Simulation,
+) -> Array[TraceStep] raise TlaError {
   self.trace_through(self.history.length() - 1)
 }
 
@@ -329,12 +345,23 @@ pub fn Simulation::history_steps(self : Simulation) -> Array[TraceStep] {
 fn Simulation::trace_through(
   self : Simulation,
   end : Int32,
-) -> Array[TraceStep] {
+) -> Array[TraceStep] raise TlaError {
   let ids = []
   for i in 0..<(end + 1) {
     ids.push((i, self.history[i].0))
   }
-  build_trace(self.names, i => self.history[i].1, ids)
+  let trace = build_trace(self.names, i => self.history[i].1, ids)
+  match self.trace_alias {
+    Some(trace_alias) =>
+      render_alias_trace(
+        self.ctx,
+        trace_alias,
+        trace,
+        i => self.history[i].1,
+        None,
+      )
+    None => trace
+  }
 }
 
 ///|

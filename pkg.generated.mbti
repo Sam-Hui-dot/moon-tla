@@ -21,7 +21,7 @@ pub fn check_spec_sources_with_modules(String, String, Array[String], options? :
 
 pub fn compare_val(TlaVal, TlaVal) -> Int32
 
-pub fn default_config(init? : String, next? : String, invariants? : Array[String], properties? : Array[String], constants? : Array[(String, CfgValue)], constraints? : Array[String], action_constraints? : Array[String], view? : String?, check_deadlock? : Bool) -> TlaConfig
+pub fn default_config(init? : String, next? : String, invariants? : Array[String], properties? : Array[String], constants? : Array[(String, CfgValue)], constraints? : Array[String], action_constraints? : Array[String], view? : String?, trace_alias? : String?, postcondition? : String?, check_deadlock? : Bool) -> TlaConfig
 
 pub fn error_message(Error) -> String
 
@@ -195,6 +195,7 @@ pub(all) enum CheckStatus {
   InvariantViolation(String)
   Deadlock
   LivenessViolation(String)
+  PostconditionViolation(String)
   StateLimitReached(Int32)
 }
 pub fn CheckStatus::equal(Self, Self) -> Bool
@@ -344,14 +345,14 @@ pub fn Simulation::bindings(Self, Array[TlaVal]) -> Array[VarBinding] raise TlaE
 pub fn Simulation::check_invariants_in_state(Self, Array[TlaVal]) -> Array[InvariantResult] raise TlaError
 pub fn Simulation::current_state(Self) -> Array[TlaVal] raise TlaError
 pub fn Simulation::eval_in_state(Self, Array[TlaVal], String) -> TlaVal raise TlaError
-pub fn Simulation::history_steps(Self) -> Array[TraceStep]
+pub fn Simulation::history_steps(Self) -> Array[TraceStep] raise TlaError
 pub fn Simulation::init_states(Self) -> Array[Array[TlaVal]] raise TlaError
 pub fn Simulation::jump(Self, Int32) -> Unit raise TlaError
 pub fn Simulation::next_steps(Self, Array[TlaVal]) -> Array[SimulationStep] raise TlaError
 pub fn Simulation::position(Self) -> Int32
 pub fn Simulation::select_initial(Self, Int32) -> Unit raise TlaError
 pub fn Simulation::simulate(Self, Int32, Int32) -> Unit raise TlaError
-pub fn Simulation::trace(Self) -> Array[TraceStep]
+pub fn Simulation::trace(Self) -> Array[TraceStep] raise TlaError
 pub fn Simulation::trace_svg(Self) -> String raise TlaError
 
 pub struct SimulationStep {
@@ -373,6 +374,8 @@ pub(all) struct TlaConfig {
   constraints : Array[String]
   action_constraints : Array[String]
   view : String?
+  trace_alias : String?
+  postcondition : String?
   check_deadlock : Bool
 }
 pub fn TlaConfig::equal(Self, Self) -> Bool

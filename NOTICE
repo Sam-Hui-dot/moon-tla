@@ -184,8 +184,8 @@ The adapted TLA+ example specifications and verbatim upstream modules in
 License. The sources in `demo/specs/upstream/` are pinned to revision
 efba04f0a2b0bafea3959d7564c0a3d4019b1cea. This includes the PlusCal source
 modules used by the differential oracle and the QueensPluscal source included
-in `docs/samples.js`, as well as the FIFO, bridge, memory and clock models added
-in T3. The inventory and configuration provenance are in
+in `docs/samples.js`, as well as the original Paxos, voting, bakery, termination
+detection and transaction protocols. The inventory and configuration provenance are in
 `demo/specs/upstream/README.md`:
 
 Copyright (c) 2016: The TLA+ project and other contributors:
@@ -209,3 +209,17 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+================================================================================
+TLA+ conformance library sources
+================================================================================
+
+Functions.tla, Folds.tla and BagsExt.tla are from tlaplus/CommunityModules at
+debd73dfc00836b85ce6691ca6a1273c4308f68c. Copyright (c) 2019 TLA+.
+The MIT license is reproduced in demo/specs/upstream/_libraries/LICENSE-CommunityModules.
+
+The TLAPS, FiniteSetTheorems, WellFoundedInduction and NaturalsInduction
+modules are from tlaplus/tlapm at a24a3881daff16863f73c81caffcbaf097446ea4.
+Copyright (c) 2008 INRIA and Microsoft Corporation.
+Copyright (c) 2023 Linux Foundation.
+The license is reproduced in demo/specs/upstream/_libraries/LICENSE-tlapm.

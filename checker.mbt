@@ -6,6 +6,7 @@ pub(all) enum CheckStatus {
   InvariantViolation(String)
   Deadlock
   LivenessViolation(String)
+  PostconditionViolation(String)
   StateLimitReached(Int32)
 }
 
@@ -1304,6 +1305,7 @@ fn build_eval_ctx(
     locals: Empty,
     local_ops: EmptyOps,
     at_val: None,
+    final_stats: None,
     depth: 0,
   }
   // Pre-evaluate constant 0-arg value definitions (e.g. Quorum, Ballot, Procs) once at startup
@@ -1346,6 +1348,7 @@ fn eval_state_pred(
     locals: Empty,
     local_ops: EmptyOps,
     at_val: None,
+    final_stats: None,
     depth: 0,
   }
   expect_bool(eval_expr(sctx, expr), label)
@@ -1354,6 +1357,7 @@ fn eval_state_pred(
 ///|
 priv enum InvariantCheck {
   InvariantExpr(String, Expr)
+  InvariantPredicate(String, SearchPredicate)
   InvariantRanges(String, Array[(Int32, Int64, Int64)])
 }
 
@@ -1381,6 +1385,9 @@ fn prepare_invariant(ctx : EvalCtx, name : String) -> InvariantCheck {
   }
   if collect(expr) && !ranges.is_empty() {
     InvariantRanges(name, ranges)
+  } else if compile_search_predicate(ctx, expr, "INVARIANT", { val: 512, })
+    is Some(predicate) {
+    InvariantPredicate(name, predicate)
   } else {
     InvariantExpr(name, expr)
   }
@@ -1399,6 +1406,10 @@ fn check_invariants_on_state(
           if !(state[slot] is Int(value) && low <= value && value <= high) {
             return Some(name)
           }
+        }
+      InvariantPredicate(name, predicate) =>
+        if !predicate(state) {
+          return Some(name)
         }
       InvariantExpr(name, expr) =>
         match eval_expr({ ..ctx, curr: Some(state), }, expr) {
@@ -1493,6 +1504,87 @@ fn build_trace(
     steps.push({ step: idx + 1, action: act, state_id: sid, bindings, diffs, })
   }
   steps
+}
+
+///|
+fn alias_bindings(
+  ctx : EvalCtx,
+  trace_alias : Expr,
+  state : Array[TlaVal],
+  successor : Array[TlaVal],
+) -> Array[VarBinding] raise TlaError {
+  let applied = eval_expr(
+    {
+      ..ctx,
+      curr: Some(state),
+      next: Some(successor.map(value => Some(value))),
+    },
+    trace_alias,
+  )
+  guard applied is Func(fields) else {
+    raise EvalError("ALIAS must evaluate to a record")
+  }
+  fields.map(field => {
+    guard field.0 is Str(name) else {
+      raise EvalError("ALIAS must evaluate to a record with string field names")
+    }
+    { name, value: format_val(field.1), }
+  })
+}
+
+///|
+fn diff_bindings(
+  before : Array[VarBinding],
+  after : Array[VarBinding],
+) -> Array[VarDiff] {
+  let old : Map[String, String] = Map([])
+  for binding in before {
+    old[binding.name] = binding.value
+  }
+  let diffs = []
+  for binding in after {
+    let value = old.get(binding.name).unwrap_or("<absent>")
+    if value != binding.value {
+      diffs.push({ name: binding.name, before: value, after: binding.value, })
+    }
+    old.remove(binding.name)
+  }
+  for binding in before {
+    if old.contains(binding.name) {
+      diffs.push({
+        name: binding.name,
+        before: binding.value,
+        after: "<absent>",
+      })
+    }
+  }
+  diffs
+}
+
+///|
+fn render_alias_trace(
+  ctx : EvalCtx,
+  trace_alias : Expr,
+  trace : Array[TraceStep],
+  state_at : (Int32) -> Array[TlaVal],
+  loop_start : Int32?,
+) -> Array[TraceStep] raise TlaError {
+  let mut previous = []
+  let rendered : Array[TraceStep] = []
+  for i, step in trace {
+    let values = state_at(step.state_id)
+    let bindings = if i + 1 < trace.length() {
+      alias_bindings(ctx, trace_alias, values, state_at(trace[i + 1].state_id))
+    } else if loop_start is Some(anchor) {
+      rendered[anchor - 1].bindings
+    } else {
+      alias_bindings(ctx, trace_alias, values, values)
+    }
+    let diffs = if i == 0 { [] } else { diff_bindings(previous, bindings) }
+    rendered.push({ ..step, bindings, diffs, })
+    previous = bindings
+  }
+  rendered
 }
 
 ///|
@@ -1677,6 +1769,7 @@ fn status_summary_text(status : CheckStatus) -> String {
     InvariantViolation(inv) => "Invariant \{inv} is violated"
     Deadlock => "Deadlock reached (no enabled Next transition)"
     LivenessViolation(prop) => "Temporal property \{prop} is violated"
+    PostconditionViolation(name) => "Postcondition \{name} is violated"
     StateLimitReached(lim) => "State limit reached (\{lim})"
   }
 }
@@ -1797,6 +1890,12 @@ pub fn check_module(
     Some(name) => Some(config_operator(ctx, "VIEW", name))
     None => None
   }
+  let trace_alias = cfg.trace_alias.map(name => {
+    config_operator(ctx, "ALIAS", name)
+  })
+  let postcondition = cfg.postcondition.map(name => {
+    (name, config_operator(ctx, "POSTCONDITION", name))
+  })
   let init_properties : Array[(String, Expr)] = []
   let state_properties : Array[(String, Expr)] = []
   let step_properties : Array[(String, Expr, Expr)] = []
@@ -2088,6 +2187,30 @@ pub fn check_module(
       }
   }
 
+  let diameter = if distinct_states == 0 { 0 } else { max_depth + 1 }
+  if status == Ok && postcondition is Some((name, body)) {
+    let final_stats = make_func([
+      (Str("distinct"), Int(distinct_states.to_int64())),
+      (Str("generated"), Int(states_generated.to_int64())),
+      (Str("diameter"), Int(diameter.to_int64())),
+      (Str("queue"), Int(0L)),
+    ])
+    if !expect_bool(
+        eval_expr({ ..ctx, final_stats: Some(final_stats), }, body),
+        "POSTCONDITION",
+      ) {
+      status = PostconditionViolation(name)
+    }
+  }
+  if trace_alias is Some(body) && !trace.is_empty() {
+    trace = render_alias_trace(
+      ctx,
+      body,
+      trace,
+      id => storage.graph_state(id).vals,
+      lasso_loop_start,
+    )
+  }
   let (graph_nodes, graph_edges) = build_graph_snapshot(
     tla_mod.variables,
     storage.size(),
@@ -2136,11 +2259,7 @@ pub fn check_module(
     status_text: status_summary_text(status),
     states_generated,
     distinct_states,
-    diameter: if distinct_states == 0 {
-      0
-    } else {
-      max_depth + 1
-    },
+    diameter,
     transitions,
     symmetry_applied,
     variables: tla_mod.variables,

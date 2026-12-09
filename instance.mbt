@@ -671,8 +671,14 @@ fn subst_instance_expr(
 ///|
 pub fn is_standard_module(name : String) -> Bool {
   match name {
-    "Naturals" | "Integers" | "Sequences" | "FiniteSets" | "TLC" | "Bags" =>
-      true
+    "Naturals"
+    | "Integers"
+    | "Sequences"
+    | "FiniteSets"
+    | "TLC"
+    | "Bags"
+    | "TLAPS"
+    | "FiniteSetTheorems" => true
     _ => false
   }
 }

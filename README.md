@@ -4,7 +4,7 @@ Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples an
 
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
-- **Verified against official Java TLC `v1.7.4`** across **150 configurations**, including 134 TLA+ checks and 16 fresh-translation cases across eight upstream PlusCal algorithms.
+- **Verified against official Java TLC `v1.7.4`** across **232 configurations**, including 216 TLA+ checks and 16 fresh-translation cases across eight upstream PlusCal algorithms. The 82 T4 additions also compare complete state graphs.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and one-line protocol defects (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 ## Counterexample Visualization Preview
@@ -15,7 +15,7 @@ Running `moon-tla` on `demo/specs/RaftSplitBrainBuggy.tla` (3-node Raft election
 
 ## Official Java TLC `v1.7.4` Differential Oracle
 
-Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the primary configuration for each of the 33 upstream models in the 134-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
+Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the primary configuration for each of the 48 upstream models in the 216-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
 
 | Upstream model | Matched configurations | Primary verdict | Distinct states | Generated states | Depth | Witness states |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
@@ -52,49 +52,58 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay both s
 | `MC` (Single Lane Bridge) | 1/1 | `OK` | 3,605 | 20,181 | 29 | — |
 | `MCInnerSequential` | 1/1 | `OK` | 3,528 | 24,368 | 9 | — |
 | `HourClock2` | 1/1 | `OK` | 12 | 24 | 1 | — |
-| **Total** | **103/103** | | | | | |
+| `Paxos` | 11/11 | `OK` | 5 | 10 | 5 | — |
+| `Voting` | 9/9 | `OK` | 3 | 3 | 3 | — |
+| `Consensus` | 6/6 | `OK` | 2 | 2 | 2 | — |
+| `MCBakery` | 3/3 | `OK` | 84 | 236 | 1 | — |
+| `MCBoulanger` | 6/6 | `OK` | 5 | 10 | 4 | — |
+| `EWD840` | 4/4 | `OK` | 6 | 13 | 2 | — |
+| `SyncTerminationDetection` | 6/6 | `OK` | 3 | 8 | 1 | — |
+| `AsyncTerminationDetection` | 4/4 | `OK` | 9 | 20 | 5 | — |
+| `EWD998` | 2/2 | `OK` | 6 | 13 | 2 | — |
+| `EWD998PCal` | 2/2 | `OK` | 4 | 10 | 2 | — |
+| `KeyValueStore` | 8/8 | `OK` | 8 | 21 | 7 | — |
+| `Prisoner` | 8/8 | `OK` | 5 | 11 | 3 | — |
+| `Prisoners` | 6/6 | `OK` | 22 | 48 | 6 | — |
+| `FastPaxos` | 5/5 | `OK` | 4 | 8 | 4 | — |
+| `PaxosCommit` | 2/2 | `OK` | 45 | 167 | 9 | — |
+| **Total** | **185/185** | | | | | |
 
 Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` case matches on verdict, four witness states and the loop anchor. The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
 
-The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. Those 134 configurations match on verdict and search counters. Some local liveness cases can produce valid lassos of different lengths.
+The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. The 216 TLA+ configurations match on verdict and search counters. All 82 new configurations additionally match complete state valuations, initial states and directed edges. Some local liveness cases can produce valid lassos of different lengths.
 
 The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 16-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
 
+## Deterministic Differential Harness
+
+Run `python -u demo/verify_fuzz_tlc.py` to compare 324 expression results and 108 finite state machines against the same Java TLC release with seed `0x4d4f4f4e`. The harness compares complete graphs on successful searches and shortest witnesses on the generated safety failures. It writes results and preserves reproducible failures under `demo/out/`. [Coverage and regression cases](docs/conformance.md#6-确定性差分-harness)
+
 ## Performance and Peak Memory
 
-`python -u demo/benchmark.py --repeats 5 --baseline-bin PATH_TO_T2_BINARY` compares the two native releases with one Java TLC v1.7.4 worker. Every process must match the expected verdict, unique and generated state counts, and search depth. The native benchmark disables graph previews with `--max-graph-nodes 0` for both releases.
+`python -u demo/benchmark.py --repeats 5 --baseline-bin PATH_TO_D5E4954_BINARY` compares the two native releases with one Java TLC v1.7.4 worker. Every process must match the expected verdict, unique and generated state counts, and search depth. The native benchmark disables graph previews with `--max-graph-nodes 0` for both releases.
 
-Medians below are from five separate processes per engine on Windows 11, Intel Core Ultra 9 275HX, MoonBit 0.1.20261126, and Temurin 17.0.10. The baseline is commit `b60b929`. Wall time includes process startup. Throughput uses generated states, and Windows peak RSS uses peak working set.
+Medians below are from five separate processes per engine on Windows 11, Intel Core Ultra 9 275HX, MoonBit 0.1.20261126, and Temurin 17.0.10. The baseline is commit `d5e4954`. Wall time includes process startup. Throughput uses generated states, and Windows peak RSS uses peak working set.
 
-| Workload | Engine | Distinct | Generated | Diameter | Wall time | Generated/s | Peak RSS |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Grid 100x100 | moon-tla T2 | 10,000 | 20,001 | 199 | 49.1 ms | 407,542 | 12.7 MiB |
-| Grid 100x100 | moon-tla T3 | 10,000 | 20,001 | 199 | 22.9 ms | 873,807 | 9.3 MiB |
-| Grid 100x100 | Java TLC | 10,000 | 20,001 | 199 | 741.8 ms | 26,962 | 143.4 MiB |
-| Grid 200x250 | moon-tla T2 | 50,000 | 100,001 | 449 | 148.3 ms | 674,253 | 29.9 MiB |
-| Grid 200x250 | moon-tla T3 | 50,000 | 100,001 | 449 | 61.7 ms | 1,621,661 | 13.4 MiB |
-| Grid 200x250 | Java TLC | 50,000 | 100,001 | 449 | 845.6 ms | 118,260 | 205.2 MiB |
-| Grid 400x250 | moon-tla T2 | 100,000 | 200,001 | 649 | 280.2 ms | 713,816 | 51.5 MiB |
-| Grid 400x250 | moon-tla T3 | 100,000 | 200,001 | 649 | 96.1 ms | 2,081,496 | 17.9 MiB |
-| Grid 400x250 | Java TLC | 100,000 | 200,001 | 649 | 877.0 ms | 228,043 | 233.3 MiB |
-| Grid 1000x500 | moon-tla T2 | 500,000 | 1,000,001 | 1499 | 1,436.2 ms | 696,306 | 224.2 MiB |
-| Grid 1000x500 | moon-tla T3 | 500,000 | 1,000,001 | 1499 | 417.2 ms | 2,396,744 | 47.4 MiB |
-| Grid 1000x500 | Java TLC | 500,000 | 1,000,001 | 1499 | 1,145.8 ms | 872,729 | 340.3 MiB |
-| Grid 1000x1000 | moon-tla T2 | 1,000,000 | 2,000,001 | 1999 | 2,746.1 ms | 728,303 | 440.0 MiB |
-| Grid 1000x1000 | moon-tla T3 | 1,000,000 | 2,000,001 | 1999 | 802.2 ms | 2,493,143 | 86.8 MiB |
-| Grid 1000x1000 | Java TLC | 1,000,000 | 2,000,001 | 1999 | 1,410.1 ms | 1,418,313 | 493.6 MiB |
-| RaftLogScale | moon-tla T2 | 29,923 | 143,953 | 22 | 1,042.6 ms | 138,073 | 30.1 MiB |
-| RaftLogScale | moon-tla T3 | 29,923 | 143,953 | 22 | 554.9 ms | 259,443 | 13.4 MiB |
-| RaftLogScale | Java TLC | 29,923 | 143,953 | 22 | 1,159.3 ms | 124,174 | 363.5 MiB |
-| RaftLogScale (4 terms, 5 entries) | moon-tla T2 | 337,069 | 1,950,310 | 32 | 14,447.3 ms | 134,995 | 268.2 MiB |
-| RaftLogScale (4 terms, 5 entries) | moon-tla T3 | 337,069 | 1,950,310 | 32 | 7,778.8 ms | 250,721 | 47.3 MiB |
-| RaftLogScale (4 terms, 5 entries) | Java TLC | 337,069 | 1,950,310 | 32 | 3,769.6 ms | 517,382 | 1321.6 MiB |
+Each engine cell gives wall time, generated states per second and peak working set.
+
+| Workload | Distinct | Generated | Depth | d5e4954 | T4 | Java TLC v1.7.4 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Grid 100x100 | 10,000 | 20,001 | 199 | 22.6 ms / 885,259 / 9.3 MiB | 20.5 ms / 975,897 / 9.3 MiB | 713.7 ms / 28,025 / 130.9 MiB |
+| Grid 200x250 | 50,000 | 100,001 | 449 | 56.3 ms / 1,775,763 / 13.4 MiB | 50.0 ms / 1,999,296 / 13.4 MiB | 825.0 ms / 121,216 / 202.0 MiB |
+| Grid 400x250 | 100,000 | 200,001 | 649 | 106.4 ms / 1,879,666 / 18.2 MiB | 83.2 ms / 2,404,803 / 18.0 MiB | 861.7 ms / 232,109 / 217.5 MiB |
+| Grid 1000x500 | 500,000 | 1,000,001 | 1499 | 445.3 ms / 2,245,882 / 48.3 MiB | 397.3 ms / 2,517,052 / 48.4 MiB | 1,289.7 ms / 775,347 / 323.4 MiB |
+| **Grid 1000x1000** | 1,000,000 | 2,000,001 | 1999 | 876.6 ms / 2,281,639 / 85.9 MiB | 758.5 ms / 2,636,730 / 86.9 MiB | 1,500.8 ms / 1,332,655 / 492.8 MiB |
+| RaftLogScale | 29,923 | 143,953 | 22 | 584.8 ms / 246,158 / 13.4 MiB | 159.3 ms / 903,727 / 13.3 MiB | 1,183.2 ms / 121,669 / 340.0 MiB |
+| **RaftLogScale (4 terms, 5 entries)** | 337,069 | 1,950,310 | 32 | 8,170.3 ms / 238,709 / 47.3 MiB | 2,032.3 ms / 959,651 / 45.7 MiB | 4,195.5 ms / 464,855 / 1302.7 MiB |
+
+The large Raft run is 75.1% faster by wall time than d5e4954 and uses 48.4% of Java TLC’s wall time. The 29K Raft run reduces wall time by 72.8%. The 1M grid reduces wall time by 13.5% and retains the native throughput advantage.
 
 ## Supported TLA+ & TLC Features
 
 See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic conformance matrix and known gaps. Highlights include
-- **Custom modules and higher-order operators**: `EXTENDS` loads sibling or supplied modules transitively and preserves `LOCAL` scope. Finite models can use named operator arguments, `LAMBDA`, `SortSeq`, and additional bag operators.
-- **TLC state and action constraints and views**: `CONSTRAINT(S)` and `ACTION_CONSTRAINT(S)` restrict explored states and edges. `VIEW` projects the fingerprint while keeping full state bindings for traces.
+- **Custom modules and higher-order operators**: `EXTENDS` loads sibling or supplied modules transitively and preserves `LOCAL` scope. Finite models can use named operator arguments, `LAMBDA`, `SortSeq`, recursive finite function definitions, and additional bag operators.
+- **TLC state and action constraints and views**: `CONSTRAINT(S)` and `ACTION_CONSTRAINT(S)` restrict explored states and edges. `VIEW` projects the fingerprint while keeping concrete search values. `ALIAS` projects counterexample and debugger display fields. `POSTCONDITION` runs after a completed successful search and can read final counters through `TLCGet`.
 - **`INSTANCE ModName [WITH ...]` & Refinement Mapping (`instance.mbt`, `v0.4.1`)**: Named (`TC == INSTANCE TCommit WITH rmState <- rmState`), unnamed, and parameterized module instantiation with same-file multi-module parsing, sibling `.tla` CLI auto-loading, capture-avoiding substitution with `Prime` distribution, and `[][Action]_vars` step-refinement verification (`TwoPhaseRefinement`).
 - **General LTL via GPVW Generalized Büchi Automaton (`buchi.mbt`, `v0.4.1`)**: Arbitrary nested propositional LTL (`[]`, `<>`, `~>`, `/\`, `\/`, `=>`, `~`) compiled to NNF and on-the-fly GPVW GBA product graph with Emerson-Lei fair SCC pruning and shortest fair lasso reconstruction (`ComplexLtlNested`, `ComplexLtlBuggy`).
 - **Compile-Time `VarSlot` Direct Addressing & Zero-Copy Lexical Chains (`eval.mbt`, `checker.mbt`, `v0.3.0–0.4.1`)**: Direct array slot resolution for state/primed variables, startup constant pre-evaluation, and persistent `LocalEnv`/`LocalOps` cons-lists.
@@ -106,7 +115,7 @@ See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic con
   - Module headers/footers (`---- MODULE Name ----` / `====`), `EXTENDS`, `CONSTANTS`, `VARIABLES`, `ASSUME`, `LOCAL`, line comments `\*`, nested block comments `(* ... *)`.
   - Indentation-sensitive vertical conjunction (`/\\`) and disjunction (`\\/`) bullet lists.
   - Full expression & action syntax: operator definitions, `LET ... IN`, `IF ... THEN ... ELSE`, `CASE ... [] ... [] OTHER -> ...`, `\A` / `\E` / `CHOOSE` (including multi-variable and `<<x, y>>` tuple patterns), sets (`{...}`, `{x \in S : P}`, `{e : x \in S}`, `SUBSET`, `UNION`, `a..b`, `\cup`, `\cap`, `\`, `\X`), functions & records (`[x \in S |-> e]`, `[S -> T]`, `[a |-> 1]`, `[a : S]`, `DOMAIN`, chained `[f EXCEPT ![k].field = @ + 1]`), tuples/sequences (`<<...>>`, `\o`), primes `x'`, `UNCHANGED`, `ENABLED`, `[Next]_vars`, `WF_vars(Next)`, `SF_vars(Next)`.
-  - Standard `.cfg` directives: `SPECIFICATION`, `INIT`, `NEXT`, `INVARIANT`/`INVARIANTS`, `PROPERTY`/`PROPERTIES`, `CONSTANT`/`CONSTANTS` (scalars, model values, sets, `<-` overrides), `CONSTRAINT(S)`, `ACTION_CONSTRAINT(S)`, `VIEW`, `SYMMETRY`, `CHECK_DEADLOCK`.
+  - Standard `.cfg` directives: `SPECIFICATION`, `INIT`, `NEXT`, `INVARIANT`/`INVARIANTS`, `PROPERTY`/`PROPERTIES`, `CONSTANT`/`CONSTANTS` (scalars, model values, sets, `<-` overrides), `CONSTRAINT(S)`, `ACTION_CONSTRAINT(S)`, `VIEW`, `ALIAS`, `POSTCONDITION`, `SYMMETRY`, `CHECK_DEADLOCK`.
 - **Evaluator & Standard Modules (`value.mbt`, `eval.mbt`)**:
   - Total-order canonical `TlaVal` with unique normal forms (functions with domain `1..n` unified with sequences/tuples; records unified with string-keyed functions) and 128-bit state fingerprinting.
   - Built-in semantics for `Naturals`, `Integers` (floor/Euclidean `\div` and `%`), `Sequences` (`Len`, `Head`, `Tail`, `Append`, `SubSeq`, `SelectSeq`, `Seq`), `FiniteSets` (`Cardinality`, `IsFiniteSet`), and `TLC` (`:>`, `@@`, `Print`, `PrintT`, `Assert`, `ToString`).

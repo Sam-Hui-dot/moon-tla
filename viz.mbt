@@ -36,6 +36,7 @@ fn status_palette(status : CheckStatus) -> (String, String, String) {
     InvariantViolation(_) => ("INVARIANT VIOLATION", "#f43f5e", "#4c0519")
     Deadlock => ("DEADLOCK", "#f59e0b", "#451a03")
     LivenessViolation(_) => ("LIVENESS VIOLATION", "#a855f7", "#3b0764")
+    PostconditionViolation(_) => ("POSTCONDITION", "#f87171", "#7f1d1d")
     StateLimitReached(_) => ("STATE LIMIT", "#38bdf8", "#0c4a6e")
   }
 }

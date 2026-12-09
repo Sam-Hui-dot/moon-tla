@@ -1,12 +1,12 @@
 # Upstream TLA+ Examples
 
-The 57 `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+The 84 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
 
 | Local model | Path under upstream `specifications/` | Configuration |
 | --- | --- | --- |
 | `MCChangRoberts` | `chang_roberts/{MCChangRoberts,ChangRoberts}.tla` | Original. Local `Termination.cfg` also checks the original termination formula and is expected to produce a lasso. |
 | `DijkstraMutex` | `dijkstra-mutex/DijkstraMutex.tla` | Local two-process safety model with the original mutual-exclusion invariant. |
-| `TokenRing` | `ewd426/TokenRing.tla` | Local 3-node, 3-value model for the original type and stabilization checks. The TLC trace `ALIAS` directive is omitted from this configuration. |
+| `TokenRing` | `ewd426/TokenRing.tla` | Local 3-node, 3-value model for the original type and stabilization checks. The original `Alias` operator projects the debugger state. The oracle removes the display directive from the temporary Java v1.7.4 configuration. |
 | `MissionariesAndCannibals` | `MissionariesAndCannibals/MissionariesAndCannibals.tla` | Original, including the solution as an expected invariant violation. |
 | `Barrier` | `barriers/Barrier.tla` | Original, including the action property. |
 | `GermanControl` | `GermanProtocol/GermanControl.tla` | Local two-node model checking type and coherence on the base module. The upstream wrapper's refinement and symmetry checks are outside this case. |
@@ -33,13 +33,34 @@ The 57 `.tla` files in this directory are byte-for-byte copies from [tlaplus/Exa
 | `MCLamportMutex` | `lamport_mutex/{MCLamportMutex,LamportMutex}.tla` | Local runs retain the original operator override and clock constraint with smaller process and clock bounds. |
 | `ACP_NB_TLC` | `acp/{ACP_NB_TLC,ACP_NB,ACP_SB}.tla` | Original non-blocking atomic commit model and a one-participant configuration. |
 | `ACP_SB_TLC` | `acp/{ACP_SB_TLC,ACP_SB}.tla` | Original blocking atomic commit model and smaller participant sets. |
-
 | `MCInnerFIFO` | `SpecifyingSystems/FIFO/{MCInnerFIFO,InnerFIFOInstanced}.tla` | Original refinement model and queue bound. |
 | `MC` (Single Lane Bridge) | `SingleLaneBridge/{MC,SingleLaneBridge}.tla` | Original traffic and crossing properties. |
 | `MCInnerSequential` | `SpecifyingSystems/AdvancedExamples/{MCInnerSequential,InnerSequential,RegisterInterface}.tla` | Original bounded queue configuration, data invariant and response property. |
 | `HourClock2` | `SpecifyingSystems/HourClock/{HourClock2,HourClock}.tla` | Original clock safety model. |
 
-The verifier runs both checkers on 103 configurations across 33 upstream models. The model directories separate identically named demo modules and keep each source dependency alongside its caller. The `.tla` files retain their upstream bytes. Local `.cfg` variants select operators and bound inputs.
+## T4 additions
+
+| Local model | Path under upstream specifications | Configurations | Checks and bounds |
+| --- | --- | ---: | --- |
+| `Paxos` | `Paxos/{Paxos,Voting,Consensus}.tla` | 11 | Safety models with finite acceptors, values, quorums and ballots. |
+| `Voting` | `Paxos/{Voting,Consensus}.tla` | 9 | Finite ballots and values checking the original invariant. |
+| `Consensus` | `Paxos/Consensus.tla` | 6 | Value domains checking the invariant and fair progress. |
+| `MCBakery` | `Bakery-Boulangerie/{MCBakery,Bakery}.tla` | 3 | Inductive checks with the upstream finite Nat override. |
+| `MCBoulanger` | `Bakery-Boulangerie/{MCBoulanger,Boulanger}.tla` | 6 | Bounded tickets with the upstream state constraint. |
+| `EWD840` | `ewd840/{EWD840,SyncTerminationDetection}.tla` | 4 | Ring sizes checking type, termination detection, inductiveness and liveness. |
+| `SyncTerminationDetection` | `ewd840/SyncTerminationDetection.tla` | 6 | Ring sizes checking detection, quiescence and liveness. |
+| `AsyncTerminationDetection` | `ewd998/AsyncTerminationDetection.tla` | 4 | Ring sizes with the pending-message constraint, safety and liveness. |
+| `EWD998` | `ewd998/{EWD998,AsyncTerminationDetection}.tla` | 2 | One- and two-node bounded rings checking the original safety invariants. |
+| `EWD998PCal` | `ewd998/{EWD998PCal,EWD998,AsyncTerminationDetection}.tla` | 2 | One- and two-node checks of the upstream generated translation and message bags. |
+| `KeyValueStore` | `KeyValueStore/KeyValueStore.tla` | 8 | Key, value and transaction domains checking types and lifecycle. |
+| `Prisoner` | `Prisoners_Single_Switch/Prisoner.tla` | 8 | Population and initial lamp knowledge, with termination. |
+| `Prisoners` | `Prisoners/Prisoners.tla` | 6 | Populations checking safety, counting and liveness. |
+| `FastPaxos` | `SimplifiedFastPaxos/{FastPaxos,Paxos}.tla` | 5 | Replica and value domains checking type, nontriviality and consistency. |
+| `PaxosCommit` | `transaction_commit/{PaxosCommit,TCommit,TwoPhase}.tla` | 2 | One and two resource managers with a one-acceptor majority and two ballots. |
+
+The verifier runs both checkers on 185 configurations across 48 upstream models. It compares full assignments, initial states and directed edges for the 82 T4 configurations. Local `.cfg` files select and bound operators without rewriting example sources.
+
+The `_libraries` directory supplies pinned CommunityModules source and the proof library modules used by Java SANY. The runnable EWD998 directories include the relevant CommunityModules source alongside the example modules. [Library origins and licenses](../../../THIRD_PARTY_NOTICES.md#3-conformance-library-sources)
 
 ## Fresh PlusCal translations
 
