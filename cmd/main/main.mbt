@@ -3,6 +3,8 @@ let usage : String =
   #|moon-tla check <SPEC.tla> [--pluscal] [--cfg <FILE.cfg>] [--init INIT] [--next NEXT] [--inv INV]... [--prop PROP]... [--no-deadlock] [--max-states N] [--max-graph-nodes N] [--format text|json|md|trace-svg|graph-svg] [--out FILE] [--exit-zero]
   #|moon-tla translate <SPEC.tla> [--out FILE]
   #|moon-tla parse <SPEC.tla> [--format text|json]
+  #|moon-tla step <SPEC.tla> [--pluscal] [--cfg FILE] [--initial N] [--choose N]... [--format text|json|svg] [--out FILE]
+  #|moon-tla simulate <SPEC.tla> [--pluscal] [--cfg FILE] [--seed N] [--steps K] [--format text|json|svg] [--out FILE]
   #|moon-tla eval <EXPR>
 
 ///|
@@ -319,6 +321,8 @@ fn cmd_eval(args : Array[String]) -> Int32 raise @moon-tla.TlaError {
 ///|
 async fn run(args : Array[String]) -> Int32 {
   match args.get(0) {
+    Some("step") => cmd_simulate(args, false)
+    Some("simulate") => cmd_simulate(args, true)
     Some("check") => cmd_check(args)
     Some("translate") => {
       guard args.length() == 2 ||

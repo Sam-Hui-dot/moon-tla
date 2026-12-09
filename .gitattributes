@@ -1,3 +1,3 @@
-# Preserve the bytes of the vendored tlaplus/Examples sources and configs.
-demo/specs/upstream/**/*.tla -text
-demo/specs/upstream/**/*.cfg -text
+# Preserve the bytes and original whitespace of vendored tlaplus/Examples files.
+demo/specs/upstream/**/*.tla -text -whitespace
+demo/specs/upstream/**/*.cfg -text -whitespace

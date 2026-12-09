@@ -3,8 +3,18 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
   <title>moon-tla Studio — Zero-Upload TLA+ Model Checker &amp; Counterexample Visualizer</title>
   <style>
+    [hidden] { display: none !important; }
+    .debug-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .debug-controls label { min-width: 0; }
+    .debug-controls select { max-width: 100%; }
+    #debug-choices { display: grid; gap: 6px; padding: 0; list-style: none; }
+    #debug-choices button { width: 100%; text-align: left; white-space: normal; }
+    #debug-choices small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+    #debug-state { overflow-wrap: anywhere; }
+    #debug-state mark { color: var(--text); background: #164e63; padding: 2px 5px; }
     :root {
       --bg: #0b1120;
       --panel: #111827;
@@ -330,6 +340,10 @@
       <span class="pill">Zero-Upload &middot; Pure MoonBit &middot; TLC-Compatible</span>
     </div>
     <div class="toolbar">
+      <select id="studio-mode" aria-label="Studio mode">
+        <option value="check">Model Checker</option>
+        <option value="debug">Interactive Debugger</option>
+      </select>
       <select id="spec-select" aria-label="Protocol preset"></select>
       <button id="pair-toggle-btn" style="display:none;"></button>
       <label class="chk">Max states
@@ -373,7 +387,7 @@
     </section>
 
     <section class="pane">
-      <div class="kpi-grid">
+      <div class="kpi-grid" id="check-metrics">
         <div class="kpi">
           <div class="k-label">Verdict</div>
           <div id="kpi-verdict" class="k-val">—</div>
@@ -392,7 +406,7 @@
         </div>
       </div>
 
-      <div class="tabs">
+      <div class="tabs" id="check-tabs">
         <div class="tab-btns">
           <button class="tab-btn active" data-tab="trace">Counterexample Timeline (SVG)</button>
           <button class="tab-btn" data-tab="graph">State-Space Graph (SVG)</button>
@@ -407,6 +421,18 @@
       </div>
 
       <div id="output-body" class="output-body"></div>
+      <div id="debug-body" class="output-body" hidden>
+        <div class="debug-controls">
+          <label>Initial state <select id="debug-initial"></select></label>
+          <button id="debug-back" disabled>Back</button>
+          <label>Trace step <select id="debug-position" disabled></select></label>
+          <button id="debug-export" disabled>Export trace SVG</button>
+        </div>
+        <p id="debug-status" role="status"></p>
+        <div id="debug-state"></div>
+        <ul id="debug-choices" aria-label="Enabled actions"></ul>
+        <div id="debug-svg" class="svg-wrap"></div>
+      </div>
     </section>
   </main>
 
@@ -425,6 +451,7 @@
 
   <script src="./moon-tla.js"></script>
   <script src="./samples.js"></script>
+  <script src="./debugger.js"></script>
   <script>
     (function () {
       const SAMPLES = globalThis.MOON_TLA_SAMPLES || [];
@@ -446,6 +473,9 @@
       const outputBody = document.getElementById("output-body");
       const dlSvgBtn = document.getElementById("dl-svg-btn");
       const copyMdBtn = document.getElementById("copy-md-btn");
+      const mode = document.getElementById("studio-mode");
+      const debugBody = document.getElementById("debug-body");
+      const startDebug = globalThis.createStudioDebugger(debugBody, downloadSvg);
 
       const kpiVerdict = document.getElementById("kpi-verdict");
       const kpiStates = document.getElementById("kpi-states");
@@ -458,7 +488,9 @@
       let currentSpecId = null;
 
       function updateRunLabel() {
-        runBtn.textContent = chkPlusCal.checked
+        runBtn.textContent = mode.value === "debug"
+          ? "Start Debugger (Ctrl+Enter)"
+          : chkPlusCal.checked
           ? "Translate and Check (Ctrl+Enter)"
           : "Run Checker (Ctrl+Enter)";
       }
@@ -586,6 +618,11 @@
       }
 
       function runCheck() {
+        if (mode.value === "debug") {
+          return startDebug(tlaEditor.value, cfgEditor.value, {
+            pluscal: chkPlusCal.checked, maxChoices: Number(maxStatesInput.value),
+          });
+        }
         const maxStates = Math.max(100, parseInt(maxStatesInput.value || "50000", 10));
         const t0 = performance.now();
         const api = globalThis.MoonTla;
@@ -632,6 +669,15 @@
 
       runBtn.addEventListener("click", runCheck);
       chkPlusCal.addEventListener("change", updateRunLabel);
+      mode.addEventListener("change", () => {
+        const debugging = mode.value === "debug";
+        document.getElementById("check-metrics").hidden = debugging;
+        document.getElementById("check-tabs").hidden = debugging;
+        outputBody.hidden = debugging;
+        debugBody.hidden = !debugging;
+        updateRunLabel();
+        runCheck();
+      });
       document.addEventListener("keydown", (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
           e.preventDefault();
@@ -643,6 +689,10 @@
         if (!lastResponse || !lastResponse.ok) return;
         const svg = activeTab === "graph" ? lastResponse.graph_svg : lastResponse.trace_svg;
         const suffix = activeTab === "graph" ? "graph" : "trace";
+        downloadSvg(svg, suffix);
+      });
+
+      function downloadSvg(svg, suffix) {
         const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -650,7 +700,7 @@
         a.download = `${currentSpecId || "moon-tla"}-${suffix}.svg`;
         a.click();
         URL.revokeObjectURL(url);
-      });
+      }
 
       copyMdBtn.addEventListener("click", async () => {
         if (!lastResponse || !lastResponse.ok) return;

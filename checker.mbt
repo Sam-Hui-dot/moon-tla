@@ -717,13 +717,14 @@ fn StateSolver::run(
   ctx : EvalCtx,
   expr : Expr,
   emit : (String, Array[TlaVal]) -> Bool raise TlaError,
-) -> Unit raise TlaError {
+  action~ : ActionLabel = Unnamed,
+) -> Bool raise TlaError {
   let empty = {
     vals: Array::make(self.var_names.length(), None),
     deferred: None,
-    action: Unnamed,
+    action,
   }
-  ignore(self.solve(ctx, expr, empty, ps => self.finish(ps, 0, emit)))
+  self.solve(ctx, expr, empty, ps => self.finish(ps, 0, emit))
 }
 
 ///|
@@ -745,10 +746,12 @@ fn visit_action_states(
     top_next_name: top_name,
     action_labels,
   }
-  solver.run(
-    { ..ctx, curr: Some(curr), next: None, at_val: None, depth: 0, },
-    action_expr,
-    emit,
+  ignore(
+    solver.run(
+      { ..ctx, curr: Some(curr), next: None, at_val: None, depth: 0, },
+      action_expr,
+      emit,
+    ),
   )
 }
 
@@ -1349,17 +1352,60 @@ fn eval_state_pred(
 }
 
 ///|
+priv enum InvariantCheck {
+  InvariantExpr(String, Expr)
+  InvariantRanges(String, Array[(Int32, Int64, Int64)])
+}
+
+///|
+fn prepare_invariant(ctx : EvalCtx, name : String) -> InvariantCheck {
+  let expr = match ctx.lookup_op(name) {
+    Some(op) if op.params.is_empty() && !ctx.consts.contains(name) => op.body
+    _ => Ident(name)
+  }
+  let ranges = []
+  fn collect(expr : Expr) -> Bool {
+    match expr {
+      Bin(And, left, right) => collect(left) && collect(right)
+      ConjList(items) => items.all(collect)
+      Bin(In, VarSlot(slot), Bin(Range, low, high)) => {
+        let bounds = (eval_expr(ctx, low), eval_expr(ctx, high)) catch {
+          _ => return false
+        }
+        guard bounds is (Int(low), Int(high)) else { return false }
+        ranges.push((slot, low, high))
+        true
+      }
+      _ => false
+    }
+  }
+  if collect(expr) && !ranges.is_empty() {
+    InvariantRanges(name, ranges)
+  } else {
+    InvariantExpr(name, expr)
+  }
+}
+
+///|
 fn check_invariants_on_state(
   ctx : EvalCtx,
   state : Array[TlaVal],
-  invariants : Array[String],
+  invariants : Array[InvariantCheck],
 ) -> String? raise TlaError {
-  let scope = { ..ctx, curr: Some(state), }
-  for inv_name in invariants {
-    match eval_expr(scope, Ident(inv_name)) {
-      Bool(true) => ()
-      Bool(false) => return Some(inv_name)
-      _ => raise EvalError("invariant \{inv_name} must evaluate to a boolean")
+  for invariant in invariants {
+    match invariant {
+      InvariantRanges(name, ranges) =>
+        for (slot, low, high) in ranges {
+          if !(state[slot] is Int(value) && low <= value && value <= high) {
+            return Some(name)
+          }
+        }
+      InvariantExpr(name, expr) =>
+        match eval_expr({ ..ctx, curr: Some(state), }, expr) {
+          Bool(true) => ()
+          Bool(false) => return Some(name)
+          _ => raise EvalError("invariant \{name} must evaluate to a boolean")
+        }
     }
   }
   None
@@ -1415,17 +1461,26 @@ fn build_trace_from_ids(
   states : Array[StoredState],
   ids_and_actions : Array[(Int32, String)],
 ) -> Array[TraceStep] {
+  build_trace(var_names, id => states[id].vals, ids_and_actions)
+}
+
+///|
+fn build_trace(
+  var_names : Array[String],
+  get_values : (Int32) -> Array[TlaVal],
+  ids_and_actions : Array[(Int32, String)],
+) -> Array[TraceStep] {
   let steps : Array[TraceStep] = []
   for idx = 0; idx < ids_and_actions.length(); idx = idx + 1 {
     let (sid, act) = ids_and_actions[idx]
-    let vals = states[sid].vals
+    let vals = get_values(sid)
     let bindings : Array[VarBinding] = []
     let diffs : Array[VarDiff] = []
     for v = 0; v < var_names.length(); v = v + 1 {
       let cur_str = format_val(vals[v])
       bindings.push({ name: var_names[v], value: cur_str, })
       if idx > 0 {
-        let prev_vals = states[ids_and_actions[idx - 1].0].vals
+        let prev_vals = get_values(ids_and_actions[idx - 1].0)
         if prev_vals[v] != vals[v] {
           diffs.push({
             name: var_names[v],
@@ -1541,12 +1596,13 @@ fn summarize_state_full(
 ///|
 fn build_graph_snapshot(
   var_names : Array[String],
-  states : Array[StoredState],
-  adj : Array[Array[(Int32, String)]],
+  state_count : Int32,
+  get_state : (Int32) -> StoredState,
+  get_edges : (Int32) -> Array[(Int32, String)] raise TlaError,
   trace : Array[TraceStep],
   violation_id : Int32?,
   max_nodes : Int32,
-) -> (Array[GraphNode], Array[GraphEdge]) {
+) -> (Array[GraphNode], Array[GraphEdge]) raise TlaError {
   let trace_set : Map[Int32, Bool] = Map([])
   let trace_edges : Map[(Int32, Int32), Bool] = Map([])
   for i = 0; i < trace.length(); i = i + 1 {
@@ -1568,7 +1624,7 @@ fn build_graph_snapshot(
     add_keep(step.state_id)
   }
   // Fill remaining slots in BFS order
-  for i = 0; i < states.length(); i = i + 1 {
+  for i = 0; i < state_count; i = i + 1 {
     if keep_order.length() >= max_nodes {
       break
     }
@@ -1578,7 +1634,7 @@ fn build_graph_snapshot(
 
   let nodes : Array[GraphNode] = []
   for id in keep_order {
-    let st = states[id]
+    let st = get_state(id)
     let is_viol = match violation_id {
       Some(vid) => vid == id
       None => false
@@ -1597,19 +1653,17 @@ fn build_graph_snapshot(
   let edges : Array[GraphEdge] = []
   let seen_edge : Map[(Int32, Int32), Bool] = Map([])
   for from in keep_order {
-    if from < adj.length() {
-      for pair in adj[from] {
-        let to = pair.0
-        let act = pair.1
-        if keep.contains(to) && !seen_edge.contains((from, to)) {
-          seen_edge.set((from, to), true)
-          edges.push({
-            from,
-            to,
-            action: act,
-            is_on_trace: trace_edges.contains((from, to)),
-          })
-        }
+    for pair in get_edges(from) {
+      let to = pair.0
+      let act = pair.1
+      if keep.contains(to) && !seen_edge.contains((from, to)) {
+        seen_edge.set((from, to), true)
+        edges.push({
+          from,
+          to,
+          action: act,
+          is_on_trace: trace_edges.contains((from, to)),
+        })
       }
     }
   }
@@ -1726,6 +1780,7 @@ pub fn check_module(
       raise CheckError("INVARIANT '\{inv}' not found in module")
     }
   }
+  let invariants = cfg.invariants.map(name => prepare_invariant(ctx, name))
   for prop in cfg.properties {
     if ctx.lookup_op(prop) is None {
       raise CheckError("PROPERTY '\{prop}' not found in module")
@@ -1787,9 +1842,23 @@ pub fn check_module(
     None => cfg.check_deadlock
   }
 
-  let states : Array[StoredState] = []
-  let adj : Array[Array[(Int32, String)]] = []
-  let fp_to_id : Map[(UInt64, UInt64), Int32] = Map([])
+  let storage : SearchStorage = {
+    compact: graph_properties.is_empty(),
+    prefix: options.max_graph_nodes,
+    states: [],
+    adj: [],
+    values: [],
+    parents: [],
+    ordinals: [],
+    depths: [],
+    replayed: Map([]),
+  }
+  let fp_to_id = SearchIndex::new()
+  let plan = prepare_search_actions(
+    ctx,
+    spec.next_expr,
+    tla_mod.variables.length(),
+  )
   let mut states_generated = 0
   let mut transitions = 0
   let mut max_depth = 0
@@ -1805,46 +1874,50 @@ pub fn check_module(
     top_next_name: "",
     action_labels: None,
   }
-  init_solver.run(ctx, spec.init_expr, fn(_, init_vals) raise TlaError {
-    if states_generated >= options.max_states {
-      status = StateLimitReached(options.max_states)
-      return false
-    }
-    states_generated += 1
-    let in_model = constraints_hold(ctx, init_vals, constraints)
-    let initial : StoredState = {
-      vals: init_vals,
-      depth: 0,
-      parent: -1,
-      action: "Initial predicate",
-      is_init: true,
-    }
-    if in_model {
-      let fp = model_fingerprint(ctx, init_vals, sym_spec, view)
-      if fp_to_id.contains(fp) {
+  ignore(
+    init_solver.run(ctx, spec.init_expr, fn(_, init_vals) raise TlaError {
+      if states_generated >= options.max_states {
+        status = StateLimitReached(options.max_states)
+        return false
+      }
+      states_generated += 1
+      let in_model = constraints_hold(ctx, init_vals, constraints)
+      let initial : StoredState = {
+        vals: init_vals,
+        depth: 0,
+        parent: -1,
+        action: "Initial predicate",
+        is_init: true,
+      }
+      if in_model {
+        let fp = model_fingerprint(ctx, init_vals, sym_spec, view)
+        let slot = fp_to_id.bucket(fp.0, fp.1)
+        if fp_to_id.ids[slot] != 0 {
+          return true
+        }
+        fp_to_id.insert(slot, fp, storage.size())
+        storage.push(initial, states_generated)
+      }
+      if check_invariants_on_state(ctx, init_vals, invariants) is Some(inv) {
+        status = InvariantViolation(inv)
+      } else if check_state_safety(ctx, init_vals, state_properties)
+        is Some(prop) {
+        status = LivenessViolation(prop)
+      } else if check_state_safety(ctx, init_vals, init_properties)
+        is Some(prop) {
+        status = LivenessViolation(prop)
+      }
+      if status == Ok {
         return true
       }
-      fp_to_id.set(fp, states.length())
-      states.push(initial)
-      adj.push([])
-    }
-    if check_invariants_on_state(ctx, init_vals, cfg.invariants) is Some(inv) {
-      status = InvariantViolation(inv)
-    } else if check_state_safety(ctx, init_vals, state_properties) is Some(prop) {
-      status = LivenessViolation(prop)
-    } else if check_state_safety(ctx, init_vals, init_properties) is Some(prop) {
-      status = LivenessViolation(prop)
-    }
-    if status == Ok {
-      return true
-    }
-    if in_model {
-      violation_id = Some(states.length() - 1)
-    } else {
-      excluded_violation = Some(initial)
-    }
-    false
-  })
+      if in_model {
+        violation_id = Some(storage.size() - 1)
+      } else {
+        excluded_violation = Some(initial)
+      }
+      false
+    }),
+  )
   if states_generated == 0 && status == Ok {
     raise CheckError("Init predicate produced 0 initial states")
   }
@@ -1852,71 +1925,73 @@ pub fn check_module(
   // Breadth-first state-space exploration
   let action_labels : Map[String, Array[(Array[TlaVal], String)]] = Map([])
   let mut head = 0
-  while status == Ok && head < states.length() {
+  let mut ordinal = 0
+  while status == Ok && head < storage.size() {
     let cur_id = head
     head += 1
-    let cur_state = states[cur_id]
-    if cur_state.depth > max_depth {
-      max_depth = cur_state.depth
+    let cur_vals = storage.values_at(cur_id)
+    let depth = storage.depth_at(cur_id) + 1
+    if storage.compact && cur_id >= storage.prefix {
+      storage.values[cur_id] = None
     }
     let previous = if symmetry_applied || view is Some(_) {
       None
     } else {
-      cache_state_components(cur_state.vals)
+      cache_state_components(cur_vals)
     }
     let mut has_successor = false
-    visit_action_states(
+    ordinal = 0
+    visit_search_actions(
+      plan,
       ctx,
-      cur_state.vals,
+      cur_vals,
       spec.next_expr,
       tla_mod.variables,
       (act, next_vals) => {
         has_successor = true
+        ordinal += 1
         states_generated += 1
         transitions += 1
         let in_model = constraints_hold(ctx, next_vals, constraints) &&
-          action_constraints_hold(
-            ctx,
-            cur_state.vals,
-            next_vals,
-            action_constraints,
-          )
-        let depth = cur_state.depth + 1
+          action_constraints_hold(ctx, cur_vals, next_vals, action_constraints)
         let mut newly_stored : Int32? = None
         let mut seen = false
         if in_model {
           let fp = model_fingerprint(ctx, next_vals, sym_spec, view, previous?)
-          if fp_to_id.get(fp) is Some(id) {
-            adj[cur_id].push((id, act))
+          let slot = fp_to_id.bucket(fp.0, fp.1)
+          let entry = fp_to_id.ids[slot]
+          if entry != 0 {
+            storage.record_edge(cur_id, entry - 1, act)
             if step_properties.is_empty() {
               return true
             }
             seen = true
           } else {
-            if states.length() >= options.max_states {
+            if storage.size() >= options.max_states {
               status = StateLimitReached(options.max_states)
               return false
             }
-            let id = states.length()
+            let id = storage.size()
             if depth > max_depth {
               max_depth = depth
             }
-            fp_to_id.set(fp, id)
-            states.push({
-              vals: next_vals,
-              depth,
-              parent: cur_id,
-              action: act,
-              is_init: false,
-            })
-            adj.push([])
-            adj[cur_id].push((id, act))
+            fp_to_id.insert(slot, fp, id)
+            storage.push(
+              {
+                vals: next_vals,
+                depth,
+                parent: cur_id,
+                action: act,
+                is_init: false,
+              },
+              ordinal,
+            )
+            storage.record_edge(cur_id, id, act)
             newly_stored = Some(id)
           }
         }
         if !seen {
-          if check_invariants_on_state(ctx, next_vals, cfg.invariants)
-            is Some(inv) {
+          if check_invariants_on_state(ctx, next_vals, invariants) is Some(inv) {
             status = InvariantViolation(inv)
           } else if check_state_safety(ctx, next_vals, state_properties)
             is Some(prop) {
@@ -1924,7 +1999,7 @@ pub fn check_module(
           }
         }
         if status == Ok &&
-          check_step_safety(ctx, cur_state.vals, next_vals, step_properties)
+          check_step_safety(ctx, cur_vals, next_vals, step_properties)
           is Some(prop) {
           status = LivenessViolation(prop)
         }
@@ -1952,28 +2027,45 @@ pub fn check_module(
     }
   }
 
-  let distinct_states = states.length()
+  let distinct_states = storage.size()
   if excluded_violation is Some(st) {
     violation_id = Some(distinct_states)
-    states.push(st)
-    adj.push([])
+    storage.push(st, ordinal)
     if st.parent >= 0 {
-      adj[st.parent].push((distinct_states, st.action))
+      storage.record_edge(st.parent, distinct_states, st.action)
     }
   }
   let mut trace : Array[TraceStep] = []
   let mut lasso_loop_start : Int32? = None
 
   match violation_id {
-    Some(vid) => trace = reconstruct_bfs_trace(tla_mod.variables, states, vid)
+    Some(vid) =>
+      if storage.compact {
+        let path = storage.replay(
+          vid,
+          excluded_violation,
+          ctx,
+          spec,
+          tla_mod.variables,
+          init_solver,
+          plan,
+        )
+        trace = build_trace(
+          tla_mod.variables,
+          id => storage.graph_state(id).vals,
+          path,
+        )
+      } else {
+        trace = reconstruct_bfs_trace(tla_mod.variables, storage.states, vid)
+      }
     None =>
       if status == Ok && !graph_properties.is_empty() {
         match
           check_liveness_properties(
             ctx,
             tla_mod.variables,
-            states,
-            adj,
+            storage.states,
+            storage.adj,
             fp_to_id,
             sym_spec,
             view,
@@ -1984,7 +2076,7 @@ pub fn check_module(
           ) {
           Some((prop_name, ltrace, loop_idx, viol_state)) => {
             if loop_idx is Some(anchor) {
-              replay_lasso(ctx, spec, states, ltrace, anchor)
+              replay_lasso(ctx, spec, storage.states, ltrace, anchor)
             }
             status = LivenessViolation(prop_name)
             trace = ltrace
@@ -1998,8 +2090,41 @@ pub fn check_module(
 
   let (graph_nodes, graph_edges) = build_graph_snapshot(
     tla_mod.variables,
-    states,
-    adj,
+    storage.size(),
+    id => storage.graph_state(id),
+    id => {
+      if !storage.compact {
+        storage.adj[id]
+      } else {
+        let edges = []
+        if id < head {
+          let vals = storage.graph_state(id).vals
+          let mut count = 0
+          visit_search_actions(
+            plan,
+            ctx,
+            vals,
+            spec.next_expr,
+            tla_mod.variables,
+            (label, next) => {
+              count += 1
+              if constraints_hold(ctx, next, constraints) &&
+                action_constraints_hold(ctx, vals, next, action_constraints) {
+                let fp = model_fingerprint(ctx, next, sym_spec, view)
+                if fp_to_id.get(fp) is Some(target) {
+                  edges.push((target, label))
+                }
+              }
+              id + 1 < head || count < ordinal
+            },
+          )
+        }
+        if excluded_violation is Some(st) && st.parent == id {
+          edges.push((distinct_states, st.action))
+        }
+        edges
+      }
+    },
     trace,
     violation_id,
     options.max_graph_nodes,
@@ -2062,6 +2187,18 @@ fn check_source_config(
   extra_module_sources : Array[String],
   options : CheckOptions,
 ) -> CheckResult raise TlaError {
+  check_module(
+    load_source_modules(tla_src, extra_module_sources),
+    cfg,
+    options~,
+  )
+}
+
+///|
+fn load_source_modules(
+  tla_src : String,
+  extra_module_sources : Array[String],
+) -> TlaModule raise TlaError {
   let mods = parse_modules(tla_src)
   let main_raw = mods[0]
   let lib_mods : Map[String, TlaModule] = Map([])
@@ -2073,6 +2210,5 @@ fn check_source_config(
       lib_mods[m.name] = m
     }
   }
-  let tla_mod = expand_instances(main_raw, lib_mods)
-  check_module(tla_mod, cfg, options~)
+  expand_instances(main_raw, lib_mods)
 }

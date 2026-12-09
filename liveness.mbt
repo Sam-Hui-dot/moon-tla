@@ -88,7 +88,7 @@ fn eval_vars_val(
 fn prepare_fairness(
   ctx : EvalCtx,
   states : Array[StoredState],
-  fp_to_id : Map[(UInt64, UInt64), Int32],
+  fp_to_id : SearchIndex,
   sym_spec : SymmetrySpec,
   view : Expr?,
   constraints : Array[Expr],
@@ -935,7 +935,7 @@ fn check_liveness_properties(
   var_names : Array[String],
   states : Array[StoredState],
   adj : Array[Array[(Int32, String)]],
-  fp_to_id : Map[(UInt64, UInt64), Int32],
+  fp_to_id : SearchIndex,
   sym_spec : SymmetrySpec,
   view : Expr?,
   constraints : Array[Expr],

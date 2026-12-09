@@ -1,5 +1,6 @@
 import argparse
 import os
+import shutil
 import statistics
 import subprocess
 import tempfile
@@ -96,7 +97,7 @@ class PeakMemoryRunner:
 
 
 def workloads(directory):
-    for width, height in [(100, 100), (200, 250), (400, 250)]:
+    for width, height in [(100, 100), (200, 250), (400, 250), (1000, 500), (1000, 1000)]:
         case_dir = directory / f"{width}x{height}"
         case_dir.mkdir()
         tla = case_dir / "Grid.tla"
@@ -111,6 +112,18 @@ def workloads(directory):
 
     tla = SPECS_DIR / "RaftLogScale.tla"
     yield "RaftLogScale", tla, tla.with_suffix(".cfg"), (29923, 143953, 22)
+
+    raft = directory / "raft-large"
+    raft.mkdir()
+    shutil.copyfile(tla, raft / tla.name)
+    cfg = raft / "RaftLogScale.cfg"
+    cfg.write_text(
+        tla.with_suffix(".cfg").read_text(encoding="utf-8")
+        .replace("MaxTerm = 3", "MaxTerm = 4")
+        .replace("MaxLog = 3", "MaxLog = 5"),
+        encoding="utf-8",
+    )
+    yield "RaftLogScale (4 terms, 5 entries)", raft / tla.name, cfg, (337069, 1950310, 32)
 
 
 def main():
@@ -142,7 +155,9 @@ def main():
                         result, ms = run_java_tlc(jar, tla, cfg, runner=runner)
                         verdict = result["verdict"]
                     else:
-                        result, ms = run_moon_tla(binary, tla, cfg, runner=runner)
+                        result, ms = run_moon_tla(
+                            binary, tla, cfg, runner=runner, graph_nodes=0, max_states=expected[0],
+                        )
                         verdict = normalize_moon_verdict(result)
                     counters = tuple(result[k] for k in ("distinct_states", "states_generated", "diameter"))
                     if verdict != "OK" or counters != expected:

@@ -184,7 +184,8 @@ The adapted TLA+ example specifications and verbatim upstream modules in
 License. The sources in `demo/specs/upstream/` are pinned to revision
 efba04f0a2b0bafea3959d7564c0a3d4019b1cea. This includes the PlusCal source
 modules used by the differential oracle and the QueensPluscal source included
-in `docs/samples.js`. The inventory and configuration provenance are in
+in `docs/samples.js`, as well as the FIFO, bridge, memory and clock models added
+in T3. The inventory and configuration provenance are in
 `demo/specs/upstream/README.md`:
 
 Copyright (c) 2016: The TLA+ project and other contributors:

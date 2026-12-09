@@ -1,6 +1,6 @@
 # Upstream TLA+ Examples
 
-The 48 `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+The 57 `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
 
 | Local model | Path under upstream `specifications/` | Configuration |
 | --- | --- | --- |
@@ -34,7 +34,12 @@ The 48 `.tla` files in this directory are byte-for-byte copies from [tlaplus/Exa
 | `ACP_NB_TLC` | `acp/{ACP_NB_TLC,ACP_NB,ACP_SB}.tla` | Original non-blocking atomic commit model and a one-participant configuration. |
 | `ACP_SB_TLC` | `acp/{ACP_SB_TLC,ACP_SB}.tla` | Original blocking atomic commit model and smaller participant sets. |
 
-The verifier runs both checkers on 99 configurations across 29 upstream models. The model directories separate identically named demo modules and keep each source dependency alongside its caller. The `.tla` files retain their upstream bytes. Local `.cfg` variants select operators and bound inputs.
+| `MCInnerFIFO` | `SpecifyingSystems/FIFO/{MCInnerFIFO,InnerFIFOInstanced}.tla` | Original refinement model and queue bound. |
+| `MC` (Single Lane Bridge) | `SingleLaneBridge/{MC,SingleLaneBridge}.tla` | Original traffic and crossing properties. |
+| `MCInnerSequential` | `SpecifyingSystems/AdvancedExamples/{MCInnerSequential,InnerSequential,RegisterInterface}.tla` | Original bounded queue configuration, data invariant and response property. |
+| `HourClock2` | `SpecifyingSystems/HourClock/{HourClock2,HourClock}.tla` | Original clock safety model. |
+
+The verifier runs both checkers on 103 configurations across 33 upstream models. The model directories separate identically named demo modules and keep each source dependency alongside its caller. The `.tla` files retain their upstream bytes. Local `.cfg` variants select operators and bound inputs.
 
 ## Fresh PlusCal translations
 

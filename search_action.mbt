@@ -1,0 +1,275 @@
+///|
+priv enum SearchOperation {
+  Write(Int32, Expr)
+  Guard(Expr)
+}
+
+///|
+priv enum SearchAction {
+  Direct(String, LocalEnv, Array[SearchOperation])
+  Solve(ActionLabel, LocalEnv, Expr)
+}
+
+///|
+fn search_reads_current(ctx : EvalCtx, expr : Expr) -> Bool {
+  match expr {
+    IntLit(_) | BoolLit(_) | StrLit(_) | VarSlot(_) => true
+    Ident(name) =>
+      ctx.locals.contains(name) ||
+      (ctx.consts.contains(name) && !ctx.var_index.contains(name))
+    FuncApply(target, keys) =>
+      search_reads_current(ctx, target) &&
+      keys.all(key => search_reads_current(ctx, key))
+    RecordField(target, _) => search_reads_current(ctx, target)
+    Except(base, clauses) =>
+      search_reads_current(ctx, base) &&
+      clauses.all(clause => {
+        search_reads_current(ctx, clause.value) &&
+        clause.path.all(part => {
+          match part {
+            Index(keys) => keys.all(key => search_reads_current(ctx, key))
+            Field(_) => true
+          }
+        })
+      })
+    ForAll(groups, body) | Exists(groups, body) => {
+      let mut scope = ctx
+      for group in groups {
+        if !search_reads_current(scope, group.domain) {
+          return false
+        }
+        for pattern in group.pats {
+          match pattern {
+            Single(name) => scope = scope.with_local(name, Bool(false))
+            TuplePat(names) =>
+              for name in names {
+                scope = scope.with_local(name, Bool(false))
+              }
+          }
+        }
+      }
+      search_reads_current(scope, body)
+    }
+    Bin(_, left, right) =>
+      search_reads_current(ctx, left) && search_reads_current(ctx, right)
+    Unary(Neg | Not, inner) => search_reads_current(ctx, inner)
+    _ => false
+  }
+}
+
+///|
+fn search_single_guard(expr : Expr) -> Bool {
+  match expr {
+    Exists(_, _) | Bin(Or, _, _) | DisjList(_) => false
+    ForAll(_, body) => search_single_guard(body)
+    ConjList(items) => items.all(search_single_guard)
+    Bin(And, left, right) =>
+      search_single_guard(left) && search_single_guard(right)
+    _ => true
+  }
+}
+
+///|
+fn search_operations(
+  ctx : EvalCtx,
+  expr : Expr,
+  writes : FixedArray[Bool],
+  operations : Array[SearchOperation],
+) -> Bool {
+  match expr {
+    ConjList(items) =>
+      items.all(item => search_operations(ctx, item, writes, operations))
+    Bin(And, left, right) =>
+      search_operations(ctx, left, writes, operations) &&
+      search_operations(ctx, right, writes, operations)
+    Bin(Eq, NextVarSlot(slot), rhs) | Bin(Eq, rhs, NextVarSlot(slot)) if search_reads_current(
+        ctx, rhs,
+      ) => {
+      if writes[slot] {
+        return false
+      }
+      writes[slot] = true
+      operations.push(Write(slot, rhs))
+      true
+    }
+    Unary(Unchanged, target) => {
+      let slots = []
+      collect_unchanged_vars(ctx, target, slots) catch {
+        _ => return false
+      }
+      for slot in slots {
+        if writes[slot] {
+          return false
+        }
+        writes[slot] = true
+      }
+      true
+    }
+    // Preserve multiplicities for disjunctions and existential choices.
+    _ if search_single_guard(expr) && search_reads_current(ctx, expr) => {
+      operations.push(Guard(expr))
+      true
+    }
+    _ => false
+  }
+}
+
+///|
+// Use straight-line code only for complete, independent assignments. The
+// general constraint solver handles primes on the RHS and nondeterminism.
+fn prepare_search_actions(
+  ctx : EvalCtx,
+  expr : Expr,
+  slots : Int32,
+) -> Array[SearchAction]? {
+  let root = if expr is Ident(name) { name } else { "" }
+  let actions = []
+  let mut direct = false
+  fn compile(
+    scope : EvalCtx,
+    expr : Expr,
+    action : ActionLabel,
+    level : Int32,
+  ) -> Bool {
+    if level > 32 || actions.length() >= 256 {
+      return false
+    }
+    match expr {
+      Ident(name) if scope.lookup_op(name) is Some(op) &&
+        op.params.is_empty() &&
+        !scope.locals.contains(name) &&
+        !scope.consts.contains(name) &&
+        !scope.var_index.contains(name) => {
+        let action = if action is Unnamed && name != root {
+          Named(name)
+        } else {
+          action
+        }
+        compile(scope, op.body, action, level + 1)
+      }
+      Call(name, args) if scope.lookup_op(name) is Some(op) &&
+        op.operator_params.is_empty() &&
+        op.params.length() == args.length() => {
+        let values = args.map(arg => eval_expr(scope, arg)) catch {
+          _ => return false
+        }
+        let mut bound = scope
+        for i, param in op.params {
+          bound = bound.with_local(param, values[i])
+        }
+        let action = if action is Unnamed && name != root {
+          Parameterized(name, values)
+        } else {
+          action
+        }
+        compile(bound, op.body, action, level + 1)
+      }
+      Exists(groups, body) => {
+        // Specialize only small statically bound domains.
+        let combinations = expand_bound_groups(scope, groups) catch {
+          _ => return false
+        }
+        if combinations.length() > 128 {
+          return false
+        }
+        combinations.all(combo => {
+          compile(scope.with_locals(combo.0), body, action, level + 1)
+        })
+      }
+      DisjList(items) =>
+        items.all(item => compile(scope, item, action, level + 1))
+      Bin(Or, left, right) =>
+        compile(scope, left, action, level + 1) &&
+        compile(scope, right, action, level + 1)
+      _ => {
+        let writes = FixedArray::make(slots, false)
+        let operations = []
+        if !search_operations(scope, expr, writes, operations) ||
+          !writes.iter().all(x => x) {
+          actions.push(Solve(action, scope.locals, expr))
+          return true
+        }
+        let label = match action {
+          Unnamed => "Action"
+          Named(name) => name
+          Parameterized(name, values) => format_action_call(name, values)
+        }
+        actions.push(Direct(label, scope.locals, operations))
+        direct = true
+        true
+      }
+    }
+  }
+  if compile(ctx, expr, Unnamed, 0) && direct {
+    Some(actions)
+  } else {
+    None
+  }
+}
+
+///|
+fn visit_search_actions(
+  plan : Array[SearchAction]?,
+  ctx : EvalCtx,
+  curr : Array[TlaVal],
+  expr : Expr,
+  names : Array[String],
+  emit : (String, Array[TlaVal]) -> Bool raise TlaError,
+  action_labels? : Map[String, Array[(Array[TlaVal], String)]],
+) -> Unit raise TlaError {
+  guard plan is Some(actions) else {
+    return visit_action_states(ctx, curr, expr, names, emit, action_labels?)
+  }
+  let scope = { ..ctx, curr: Some(curr), next: None, }
+  for action in actions {
+    match action {
+      Solve(action, locals, body) => {
+        let solver : StateSolver = {
+          var_names: names,
+          is_init: false,
+          top_next_name: if expr is Ident(name) {
+            name
+          } else {
+            ""
+          },
+          action_labels,
+        }
+        if !solver.run({ ..scope, locals, }, body, emit, action~) {
+          return
+        }
+      }
+      Direct(label, locals, operations) => {
+        let eval_ctx = if locals is Empty {
+          scope
+        } else {
+          { ..scope, locals, }
+        }
+        let mut next = None
+        let mut enabled = true
+        for operation in operations {
+          match operation {
+            Write(slot, rhs) => {
+              let values = match next {
+                Some(values) => values
+                None => {
+                  let values = curr.copy()
+                  next = Some(values)
+                  values
+                }
+              }
+              values[slot] = eval_expr(eval_ctx, rhs)
+            }
+            Guard(condition) =>
+              if !expect_bool(eval_expr(eval_ctx, condition), "action guard") {
+                enabled = false
+                break
+              }
+          }
+        }
+        if enabled && !emit(label, next.unwrap_or(curr)) {
+          return
+        }
+      }
+    }
+  }
+}

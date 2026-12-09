@@ -44,10 +44,18 @@ fn status_palette(status : CheckStatus) -> (String, String, String) {
 /// Render a native SVG counterexample sequence timeline with per-step variable diffs
 /// (or a verification summary badge if no counterexample exists).
 pub fn render_trace_svg(result : CheckResult) -> String {
+  render_timeline_svg(result, status_palette(result.status))
+}
+
+///|
+fn render_timeline_svg(
+  result : CheckResult,
+  palette : (String, String, String),
+) -> String {
   let width = 880
   let pad = 24
   let header_h = 84
-  let (badge, accent, badge_bg) = status_palette(result.status)
+  let (badge, accent, badge_bg) = palette
   let sb = StringBuilder()
 
   if result.trace.is_empty() {

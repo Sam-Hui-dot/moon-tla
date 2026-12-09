@@ -45,7 +45,13 @@ jobs:
         run: |
           WS="$RUNNER_TEMP/moon-tla-consumer"
           mkdir -p "$WS/library" "$WS/consumer"
-          cp moon.mod moon.pkg ast.mbt lexer.mbt parser.mbt instance.mbt cfg.mbt value.mbt eval.mbt symmetry.mbt checker.mbt buchi.mbt liveness.mbt viz.mbt report.mbt "$WS/library/"
+          cp moon.mod moon.pkg "$WS/library/"
+          for source in ./*.mbt; do
+            case "$source" in
+              *_test.mbt|*_wbtest.mbt) continue ;;
+            esac
+            cp "$source" "$WS/library/"
+          done
           printf 'members = ["library", "consumer"]\n' > "$WS/moon.work"
           cat > "$WS/consumer/moon.mod" << 'EOF'
           name = "consumer/tla-check"

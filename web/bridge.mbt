@@ -142,4 +142,5 @@ fn main {
   register_browser_api(
     check_spec_json, parse_module_json, eval_expr_json, translate_pluscal_json,
   )
+  register_debugger(start_debugger)
 }

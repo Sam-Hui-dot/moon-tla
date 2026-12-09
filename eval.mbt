@@ -1514,8 +1514,8 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       if vb <= 0L {
         raise EvalError("modulo divisor must be positive, got \{vb}")
       }
-      let (_, r) = tla_floor_div_mod(va, vb)
-      Int(r)
+      let remainder = va % vb
+      Int(if remainder < 0L { remainder + vb } else { remainder })
     }
     Bin(Pow, a, b) =>
       Int(

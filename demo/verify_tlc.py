@@ -84,6 +84,10 @@ UPSTREAM_MODELS = [
     "MCLamportMutex",
     "ACP_NB_TLC",
     "ACP_SB_TLC",
+    "MCInnerFIFO",
+    "MC",
+    "MCInnerSequential",
+    "HourClock2",
 ]
 UPSTREAM_DIR = SPECS_DIR / "upstream"
 
@@ -149,7 +153,7 @@ def find_moon_tla_bin() -> Path:
 
 def run_moon_tla(
     bin_path: Path, tla: Path, cfg: Path, *, runner=subprocess.run, graph_nodes=80,
-    pluscal=False,
+    pluscal=False, max_states=None,
 ) -> tuple[dict, float]:
     t0 = time.perf_counter()
     proc = runner(
@@ -165,6 +169,7 @@ def run_moon_tla(
             "--max-graph-nodes",
             str(graph_nodes),
             *(["--pluscal"] if pluscal else []),
+            *(["--max-states", str(max_states)] if max_states else []),
         ],
         cwd=ROOT,
         capture_output=True,
