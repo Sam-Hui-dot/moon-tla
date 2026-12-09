@@ -105,7 +105,27 @@ pub impl Compare for TlaVal with fn compare(self, other) {
 }
 
 ///|
-pub extend TlaVal with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+pub extend TlaVal with Compare::{compare}
+
+///|
+pub fn TlaVal::op_lt(self : TlaVal, other : TlaVal) -> Bool {
+  compare_val(self, other) < 0
+}
+
+///|
+pub fn TlaVal::op_le(self : TlaVal, other : TlaVal) -> Bool {
+  compare_val(self, other) <= 0
+}
+
+///|
+pub fn TlaVal::op_ge(self : TlaVal, other : TlaVal) -> Bool {
+  compare_val(self, other) >= 0
+}
+
+///|
+pub fn TlaVal::op_gt(self : TlaVal, other : TlaVal) -> Bool {
+  compare_val(self, other) > 0
+}
 
 ///|
 /// Build a canonical sorted, deduplicated TLA+ set.
