@@ -174,6 +174,7 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
 
   let extends : Array[String] = []
   let constants : Array[String] = []
+  let operator_constants : Array[(String, Int32)] = []
   let variables : Array[String] = []
   let assumes : Array[Expr] = []
   let instances : Array[InstanceDecl] = []
@@ -195,10 +196,17 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
     }
     if p.is_kw("CONSTANT") || p.is_kw("CONSTANTS") {
       let _ = p.advance()
-      constants.push(p.expect_ident())
-      while p.peek().kind == Comma {
+      while true {
+        let constant = p.expect_ident()
+        constants.push(constant)
+        let arity = p.parse_operator_arity()
+        if arity > 0 {
+          operator_constants.push((constant, arity))
+        }
+        if p.peek().kind != Comma {
+          break
+        }
         let _ = p.advance()
-        constants.push(p.expect_ident())
       }
       continue
     }
@@ -300,16 +308,26 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
     // Check for named instance `Alias[(params)] == INSTANCE ModName [WITH ...]`
     let saved_pos = p.pos
     let alias_cand = p.expect_ident()
+    if p.peek().kind == LBracket {
+      p.pos = saved_pos
+      defs.push(p.parse_op_def(is_local))
+      continue
+    }
     let inst_params : Array[String] = []
     if p.peek().kind == LParen {
       let _ = p.advance()
       if p.peek().kind != RParen {
         inst_params.push(p.expect_ident())
-        p.reject_operator_parameter()
+        let mut higher_order = p.parse_operator_arity() > 0
         while p.peek().kind == Comma {
           let _ = p.advance()
           inst_params.push(p.expect_ident())
-          p.reject_operator_parameter()
+          higher_order = p.parse_operator_arity() > 0 || higher_order
+        }
+        if higher_order && p.peek_at(2).kind == Ident("INSTANCE") {
+          raise ParseError(
+            "operator parameters on named instances are unsupported",
+          )
         }
       }
       p.expect_kind(RParen, "')'")
@@ -348,7 +366,16 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
   }
 
   p.expect_kind(EqLine, "module terminator '===='")
-  { name, extends, constants, variables, assumes, instances, defs, }
+  {
+    name,
+    extends,
+    constants,
+    operator_constants,
+    variables,
+    assumes,
+    instances,
+    defs,
+  }
 }
 
 ///|
@@ -370,20 +397,36 @@ pub fn parse_expr_str(src : String) -> Expr raise TlaError {
 fn Parser::parse_op_def(self : Parser, is_local : Bool) -> OpDef raise TlaError {
   let name = self.expect_ident()
   let params : Array[String] = []
+  let operator_params : Array[(String, Int32)] = []
+  if self.peek().kind == LBracket {
+    let _ = self.advance()
+    let groups = self.parse_bound_groups()
+    self.expect_kind(RBracket, "']'")
+    self.expect_kind(DefEq, "'=='")
+    let body = FuncDef(groups, self.parse_expr(0))
+    return { name, params, operator_params, body, is_local, }
+  }
   if self.peek().kind == LParen {
     let _ = self.advance()
     if self.peek().kind != RParen {
-      params.push(self.expect_ident())
-      while self.peek().kind == Comma {
+      while true {
+        let param = self.expect_ident()
+        let arity = self.parse_operator_arity()
+        params.push(param)
+        if arity > 0 {
+          operator_params.push((param, arity))
+        }
+        if self.peek().kind != Comma {
+          break
+        }
         let _ = self.advance()
-        params.push(self.expect_ident())
       }
     }
     self.expect_kind(RParen, "')'")
   }
   self.expect_kind(DefEq, "'=='")
   let body = self.parse_expr(0)
-  { name, params, body, is_local, }
+  { name, params, operator_params, body, is_local, }
 }
 
 ///|
@@ -396,15 +439,22 @@ fn Parser::looks_like_op_def(self : Parser) -> Bool {
       if self.peek_at(1).kind == DefEq {
         return true
       }
-      if self.peek_at(1).kind == LParen {
+      let open = self.peek_at(1).kind
+      if open == LParen || open == LBracket {
+        let close = if open == LParen { RParen } else { RBracket }
         let mut off = 2
+        let mut depth = 1
         while true {
-          let t = self.peek_at(off)
-          if t.kind == RParen {
-            return self.peek_at(off + 1).kind == DefEq
-          }
-          if t.kind == Eof {
-            return false
+          match self.peek_at(off).kind {
+            kind if kind == open => depth += 1
+            kind if kind == close => {
+              depth -= 1
+              if depth == 0 {
+                return self.peek_at(off + 1).kind == DefEq
+              }
+            }
+            Eof => return false
+            _ => ()
           }
           off += 1
         }
@@ -462,13 +512,20 @@ fn Parser::parse_expr(self : Parser, min_col : Int32) -> Expr raise TlaError {
 }
 
 ///|
-fn Parser::reject_operator_parameter(self : Parser) -> Unit raise TlaError {
-  if self.peek().kind == LParen {
-    let tok = self.peek()
-    raise ParseError(
-      "higher-order operator parameters are unsupported at line \{tok.line}:\{tok.col}",
-    )
+fn Parser::parse_operator_arity(self : Parser) -> Int32 raise TlaError {
+  if self.peek().kind != LParen {
+    return 0
   }
+  let _ = self.advance()
+  self.expect_kw("_")
+  let mut arity = 1
+  while self.peek().kind == Comma {
+    let _ = self.advance()
+    self.expect_kw("_")
+    arity += 1
+  }
+  self.expect_kind(RParen, "')'")
+  arity
 }
 
 ///|
@@ -490,6 +547,9 @@ fn binop_info(kind : TokKind) -> (BinOp, Int32, Bool)? {
     SubsetEq => Some((SubsetEq, 5, false))
     ProperSubset => Some((ProperSubset, 5, false))
     MergeFunc => Some((MergeFunc, 6, false))
+    BagAdd => Some((BagAdd, 10, false))
+    BagSubtract => Some((BagSubtract, 10, false))
+    BagSubset => Some((BagSubset, 5, false))
     MapTo => Some((MapTo, 7, false))
     SetUnion => Some((SetUnion, 8, false))
     SetInter => Some((SetInter, 8, false))
@@ -654,11 +714,25 @@ fn Parser::parse_prefix(self : Parser, min_col : Int32) -> Expr raise TlaError {
     Ident("CHOOSE") => {
       let _ = self.advance()
       let pat = self.parse_bound_pat()
-      self.expect_kind(In, "'\\in'")
-      let domain = self.parse_expr(0)
+      let domain = if self.peek().kind == Colon {
+        BuiltinSet("$unbounded CHOOSE")
+      } else {
+        self.expect_kind(In, "'\\in'")
+        self.parse_expr(0)
+      }
       self.expect_kind(Colon, "':'")
       let pred = self.parse_expr(min_col)
       Choose(pat, domain, pred)
+    }
+    Ident("LAMBDA") => {
+      let _ = self.advance()
+      let params = [self.expect_ident()]
+      while self.peek().kind == Comma {
+        let _ = self.advance()
+        params.push(self.expect_ident())
+      }
+      self.expect_kind(Colon, "':'")
+      Lambda(params, self.parse_expr(min_col))
     }
     Ident("UNCHANGED") => {
       let _ = self.advance()

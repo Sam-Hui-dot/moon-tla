@@ -4,7 +4,7 @@ Pure-MoonBit TLA+ distributed protocol model checker, official TLC-compatible en
 
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
-- **Verified against official Java TLC `v1.7.4`** across **42 model configurations**, including 12 configurations from 11 upstream TLA+ Examples models. The oracle checks verdicts, reachable-state counts, search depth, shortest safety trace lengths, and the presence of liveness loops where applicable.
+- **Verified against official Java TLC `v1.7.4`** across **130 configurations**, including **99 from 29 upstream TLA+ Examples models**. All upstream cases matched on verdict, distinct and generated states, search depth, and applicable counterexample length or lasso shape.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and one-line protocol defects (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 ## Counterexample Visualization Preview
@@ -15,48 +15,73 @@ Running `moon-tla` on `demo/specs/RaftSplitBrainBuggy.tla` (3-node Raft election
 
 ## Official Java TLC `v1.7.4` Differential Oracle
 
-Run `python demo/verify_tlc.py` to build the native release and check 42 configurations against the official single-worker Java TLC. This includes 30 existing configurations and the 12 rows below. See the [upstream provenance and configuration notes](demo/specs/upstream/README.md).
+Run `python -u demo/verify_tlc.py` to build the native release and replay all **130/130** configurations against Java TLC v1.7.4 with one worker. The table gives the primary configuration for each of the 29 upstream models and the number of matching configurations for that model. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
 
-| Upstream model | Verdict | Distinct states | Generated states | Search depth | Counterexample states |
-| --- | --- | ---: | ---: | ---: | --- |
-| Chang–Roberts election | Pass | 137 | 227 | 10 | — |
-| Dijkstra mutual exclusion | Pass | 660 | 1,322 | 29 | — |
-| Dijkstra stabilizing token ring (EWD426) | Pass | 27 | 72 | 1 | — |
-| Missionaries and Cannibals | `Solution` invariant violated | 61 | 225 | 12 | 12-state shortest solution |
-| Barrier synchronization | Pass | 64 | 194 | 7 | — |
-| German cache coherence | Pass | 1,461 | 3,865 | 19 | — |
-| Distributed spanning tree | Pass | 1,236 | 10,278 | 5 | — |
-| Readers–writers | Pass | 21,527 | 59,674 | 13 | — |
-| Coffee Can (100 beans) | Pass | 5,150 | 20,002 | 1 | — |
-| Hour Clock | Pass | 12 | 24 | 1 | — |
-| Resource allocator | Pass | 400 | 1,633 | 6 | — |
-| Chang–Roberts termination check | `Termination` liveness violated | 137 | 227 | 10 | Both report a 4-state lasso with a separate loop closure |
+| Upstream model | Matched configurations | Primary verdict | Distinct states | Generated states | Depth | Witness states |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| `MCChangRoberts` | 2/2 | `OK` | 137 | 227 | 10 | — |
+| `DijkstraMutex` | 1/1 | `OK` | 660 | 1,322 | 29 | — |
+| `TokenRing` | 1/1 | `OK` | 27 | 72 | 1 | — |
+| `MissionariesAndCannibals` | 1/1 | `INVARIANT:Solution` | 61 | 225 | 12 | 12 |
+| `Barrier` | 1/1 | `OK` | 64 | 194 | 7 | — |
+| `GermanControl` | 1/1 | `OK` | 1,461 | 3,865 | 19 | — |
+| `SpanTree` | 1/1 | `OK` | 1,236 | 10,278 | 5 | — |
+| `ReadersWriters` | 1/1 | `OK` | 21,527 | 59,674 | 13 | — |
+| `CoffeeCan` | 1/1 | `OK` | 5,150 | 20,002 | 1 | — |
+| `HourClock` | 1/1 | `OK` | 12 | 24 | 1 | — |
+| `SimpleAllocator` | 1/1 | `OK` | 400 | 1,633 | 6 | — |
+| `CigaretteSmokers` | 4/4 | `OK` | 6 | 15 | 2 | — |
+| `DieHard` | 2/2 | `INVARIANT:NotSolved` | 14 | 73 | 7 | 7 |
+| `MCDieHarder` | 8/8 | `INVARIANT:NotSolved` | 14 | 73 | 7 | 7 |
+| `DiningPhilosophers` | 6/6 | `OK` | 58 | 174 | 6 | — |
+| `DiningPhilosophersPCal` | 6/6 | `OK` | 67 | 336 | 29 | — |
+| `Chameneos` | 6/6 | `OK` | 34,534 | 104,697 | 13 | — |
+| `MCMajority` | 6/6 | `OK` | 2,733 | 3,459 | 6 | — |
+| `TCommit` | 5/5 | `OK` | 34 | 94 | 7 | — |
+| `TwoPhase` | 5/5 | `OK` | 288 | 1,146 | 11 | — |
+| `abstract` | 1/1 | `OK` | 4 | 5 | 3 | — |
+| `AsynchInterface` | 5/5 | `OK` | 12 | 30 | 2 | — |
+| `Channel` | 5/5 | `OK` | 12 | 30 | 2 | — |
+| `ABCorrectness` | 5/5 | `OK` | 20 | 36 | 3 | — |
+| `MCAlternatingBit` | 6/6 | `OK` | 80 | 352 | 7 | — |
+| `MCInternalMemory` | 6/6 | `OK` | 4,408 | 21,400 | 10 | — |
+| `MCLamportMutex` | 6/6 | `OK` | 191 | 384 | 22 | — |
+| `ACP_NB_TLC` | 2/2 | `OK` | 4,284 | 23,988 | 19 | — |
+| `ACP_SB_TLC` | 3/3 | `OK` | 54,944 | 218,352 | 21 | — |
+| **Total** | **99/99** | | | | | |
 
-The Missionaries and Cannibals counters describe the prefix explored up to the first violation. Search depth counts the initial layer as 1. For liveness failures the oracle checks the explored graph and a loop witness from each checker. Valid witnesses can have different lengths. The full per-engine results are written to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`.
+Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` case matches on verdict, four witness states and the loop anchor. The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
+
+The verifier writes all cases and both engines' metrics to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All configurations match on verdict and search counters. Two legacy local liveness cases, `StabilityBuggy` and `ComplexLtlBuggy`, produce valid lassos of different lengths.
 
 ## Performance and Peak Memory
 
-`python demo/benchmark.py --repeats 5` runs a two-axis wraparound grid at 10,000 and 50,000 reachable states and `RaftLogScale` at 29,923. The script requires matching verdicts, distinct and generated states, and search depth on every repetition. Pass `--baseline-bin` to include a previous native release.
+`python -u demo/benchmark.py --repeats 5` checks 10,000, 50,000 and 100,000 reachable-state grids plus the 29,923-state RaftLogScale. Every repetition must match the expected verdict, distinct states, generated states and search depth. Pass `--baseline-bin` to include an earlier native release.
 
-Measured on Windows 11 (build 26200), Intel Core Ultra 9 275HX, MoonBit `0.1.20261126` native release and Temurin JDK `17.0.10`. Each row uses the median of five separate CLI runs, including startup. Throughput is generated states divided by median elapsed time. Peak RSS is the median of each run's peak working set. The prior native binary was built from `eb0316d`.
+Measured on Windows 11, Intel Core Ultra 9 275HX, MoonBit `0.1.20261126` native release and Temurin JDK `17.0.10`. The prior binary was built from `4711168`. Wall time and peak working set are medians of five CLI processes per engine and include startup.
 
 | Workload | Engine | Distinct | Generated | Diameter | Wall time | Generated/s | Peak RSS |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Grid 100x100 | prior moon-tla | 10,000 | 20,001 | 199 | 68.8 ms | 290,692 | 13.1 MiB |
-| Grid 100x100 | moon-tla | 10,000 | 20,001 | 199 | 50.2 ms | 398,520 | 12.6 MiB |
-| Grid 100x100 | Java TLC | 10,000 | 20,001 | 199 | 763.1 ms | 26,212 | 124.2 MiB |
-| Grid 200x250 | prior moon-tla | 50,000 | 100,001 | 449 | 301.3 ms | 331,912 | 32.1 MiB |
-| Grid 200x250 | moon-tla | 50,000 | 100,001 | 449 | 219.5 ms | 455,495 | 29.8 MiB |
-| Grid 200x250 | Java TLC | 50,000 | 100,001 | 449 | 921.5 ms | 108,514 | 164.4 MiB |
-| RaftLogScale | prior moon-tla | 29,923 | 143,953 | 22 | 1,925.1 ms | 74,778 | 38.3 MiB |
-| RaftLogScale | moon-tla | 29,923 | 143,953 | 22 | 1,527.5 ms | 94,240 | 37.3 MiB |
-| RaftLogScale | Java TLC | 29,923 | 143,953 | 22 | 1,428.0 ms | 100,811 | 297.7 MiB |
+| Grid 100x100 | prior moon-tla | 10,000 | 20,001 | 199 | 45.6 ms | 438,564 | 12.6 MiB |
+| Grid 100x100 | moon-tla | 10,000 | 20,001 | 199 | 39.8 ms | 502,927 | 12.6 MiB |
+| Grid 100x100 | Java TLC | 10,000 | 20,001 | 199 | 740.7 ms | 27,003 | 132.4 MiB |
+| Grid 200x250 | prior moon-tla | 50,000 | 100,001 | 449 | 174.2 ms | 573,941 | 29.8 MiB |
+| Grid 200x250 | moon-tla | 50,000 | 100,001 | 449 | 148.2 ms | 674,818 | 29.9 MiB |
+| Grid 200x250 | Java TLC | 50,000 | 100,001 | 449 | 844.2 ms | 118,463 | 164.8 MiB |
+| Grid 400x250 | prior moon-tla | 100,000 | 200,001 | 649 | 359.8 ms | 555,867 | 51.4 MiB |
+| Grid 400x250 | moon-tla | 100,000 | 200,001 | 649 | 319.3 ms | 626,336 | 51.5 MiB |
+| Grid 400x250 | Java TLC | 100,000 | 200,001 | 649 | 936.0 ms | 213,671 | 187.0 MiB |
+| RaftLogScale | prior moon-tla | 29,923 | 143,953 | 22 | 1,504.7 ms | 95,667 | 37.3 MiB |
+| RaftLogScale | moon-tla | 29,923 | 143,953 | 22 | 1,182.8 ms | 121,700 | 30.1 MiB |
+| RaftLogScale | Java TLC | 29,923 | 143,953 | 22 | 1,202.4 ms | 119,720 | 285.8 MiB |
 
-The solver updates an owned partial state in place for deterministic constraints and copies it where branches need independent state. The main BFS reuses the module's variable table for each successor enumeration. Against the prior native build, median elapsed time dropped by about 21–27% and median peak working set dropped by 0.5–2.3 MiB on these cases. Java TLC took less time on `RaftLogScale`.
+RaftLogScale took 1,182.8 ms, 21.4% less than the prior release and 1.6% faster than Java TLC. BFS reuses fingerprints of unchanged state values and delays formatting action labels. Function updates share unchanged branches, and symbolic membership handles bounded sequence definitions without materializing the entire family of sets.
 
-## Supported TLA+ & TLC Feature Set (`0.4.1`)
+## Supported TLA+ & TLC Features
 
-See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic conformance matrix and known gaps. Key additions through `0.4.1`:
+See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic conformance matrix and known gaps. Highlights include
+- **Custom modules and higher-order operators**: `EXTENDS` loads sibling or supplied modules transitively and preserves `LOCAL` scope. Finite models can use named operator arguments, `LAMBDA`, `SortSeq`, and additional bag operators.
+- **TLC state and action constraints and views**: `CONSTRAINT(S)` and `ACTION_CONSTRAINT(S)` restrict explored states and edges. `VIEW` projects the fingerprint while keeping full state bindings for traces.
 - **`INSTANCE ModName [WITH ...]` & Refinement Mapping (`instance.mbt`, `v0.4.1`)**: Named (`TC == INSTANCE TCommit WITH rmState <- rmState`), unnamed, and parameterized module instantiation with same-file multi-module parsing, sibling `.tla` CLI auto-loading, capture-avoiding substitution with `Prime` distribution, and `[][Action]_vars` step-refinement verification (`TwoPhaseRefinement`).
 - **General LTL via GPVW Generalized Büchi Automaton (`buchi.mbt`, `v0.4.1`)**: Arbitrary nested propositional LTL (`[]`, `<>`, `~>`, `/\`, `\/`, `=>`, `~`) compiled to NNF and on-the-fly GPVW GBA product graph with Emerson-Lei fair SCC pruning and shortest fair lasso reconstruction (`ComplexLtlNested`, `ComplexLtlBuggy`).
 - **Compile-Time `VarSlot` Direct Addressing & Zero-Copy Lexical Chains (`eval.mbt`, `checker.mbt`, `v0.3.0–0.4.1`)**: Direct array slot resolution for state/primed variables, startup constant pre-evaluation, and persistent `LocalEnv`/`LocalOps` cons-lists.
@@ -68,7 +93,7 @@ See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic con
   - Module headers/footers (`---- MODULE Name ----` / `====`), `EXTENDS`, `CONSTANTS`, `VARIABLES`, `ASSUME`, `LOCAL`, line comments `\*`, nested block comments `(* ... *)`.
   - Indentation-sensitive vertical conjunction (`/\\`) and disjunction (`\\/`) bullet lists.
   - Full expression & action syntax: operator definitions, `LET ... IN`, `IF ... THEN ... ELSE`, `CASE ... [] ... [] OTHER -> ...`, `\A` / `\E` / `CHOOSE` (including multi-variable and `<<x, y>>` tuple patterns), sets (`{...}`, `{x \in S : P}`, `{e : x \in S}`, `SUBSET`, `UNION`, `a..b`, `\cup`, `\cap`, `\`, `\X`), functions & records (`[x \in S |-> e]`, `[S -> T]`, `[a |-> 1]`, `[a : S]`, `DOMAIN`, chained `[f EXCEPT ![k].field = @ + 1]`), tuples/sequences (`<<...>>`, `\o`), primes `x'`, `UNCHANGED`, `ENABLED`, `[Next]_vars`, `WF_vars(Next)`, `SF_vars(Next)`.
-  - Standard `.cfg` directives: `SPECIFICATION`, `INIT`, `NEXT`, `INVARIANT`/`INVARIANTS`, `PROPERTY`/`PROPERTIES`, `CONSTANT`/`CONSTANTS` (scalars, model values, sets, `<-` overrides), `CHECK_DEADLOCK`.
+  - Standard `.cfg` directives: `SPECIFICATION`, `INIT`, `NEXT`, `INVARIANT`/`INVARIANTS`, `PROPERTY`/`PROPERTIES`, `CONSTANT`/`CONSTANTS` (scalars, model values, sets, `<-` overrides), `CONSTRAINT(S)`, `ACTION_CONSTRAINT(S)`, `VIEW`, `SYMMETRY`, `CHECK_DEADLOCK`.
 - **Evaluator & Standard Modules (`value.mbt`, `eval.mbt`)**:
   - Total-order canonical `TlaVal` with unique normal forms (functions with domain `1..n` unified with sequences/tuples; records unified with string-keyed functions) and 128-bit state fingerprinting.
   - Built-in semantics for `Naturals`, `Integers` (floor/Euclidean `\div` and `%`), `Sequences` (`Len`, `Head`, `Tail`, `Append`, `SubSeq`, `SelectSeq`, `Seq`), `FiniteSets` (`Cardinality`, `IsFiniteSet`), and `TLC` (`:>`, `@@`, `Print`, `PrintT`, `Assert`, `ToString`).
@@ -88,7 +113,7 @@ Add `Sam-Hui-dot/moon-tla` in `moon.mod`:
 
 ```moonbit
 import {
-  "Sam-Hui-dot/moon-tla@0.2.0",
+  "Sam-Hui-dot/moon-tla@0.4.1",
 }
 ```
 

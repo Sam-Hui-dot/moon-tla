@@ -27,6 +27,16 @@ fn LocalEnv::contains(self : LocalEnv, name : String) -> Bool {
 priv enum LocalOps {
   EmptyOps
   BindOp(String, OpDef, LocalOps)
+  BindOperatorArg(String, OperatorArg, LocalOps)
+}
+
+///|
+priv struct OperatorArg {
+  name : String
+  arity : Int32
+  definition : OpDef?
+  locals : LocalEnv
+  local_ops : LocalOps
 }
 
 ///|
@@ -36,6 +46,30 @@ fn LocalOps::get(self : LocalOps, name : String) -> OpDef? {
     match cur {
       EmptyOps => return None
       BindOp(k, v, rest) => if k == name { return Some(v) } else { cur = rest }
+      BindOperatorArg(k, _, rest) =>
+        if k == name {
+          return None
+        } else {
+          cur = rest
+        }
+    }
+  }
+  None
+}
+
+///|
+fn LocalOps::get_arg(self : LocalOps, name : String) -> OperatorArg? {
+  let mut cur = self
+  while true {
+    match cur {
+      EmptyOps => return None
+      BindOp(k, _, rest) => if k == name { return None } else { cur = rest }
+      BindOperatorArg(k, v, rest) =>
+        if k == name {
+          return Some(v)
+        } else {
+          cur = rest
+        }
     }
   }
   None
@@ -164,7 +198,169 @@ fn EvalCtx::with_at(self : EvalCtx, val : TlaVal) -> EvalCtx {
 fn EvalCtx::lookup_op(self : EvalCtx, name : String) -> OpDef? {
   match self.local_ops.get(name) {
     Some(d) => Some(d)
-    None => self.defs.get(name)
+    None =>
+      if self.local_ops.get_arg(name) is None {
+        self.defs.get(name)
+      } else {
+        None
+      }
+  }
+}
+
+///|
+fn builtin_arity(name : String) -> Int32? {
+  match name {
+    "Len"
+    | "Head"
+    | "Tail"
+    | "Cardinality"
+    | "IsFiniteSet"
+    | "IsABag"
+    | "BagToSet"
+    | "SetToBag"
+    | "BagCardinality"
+    | "BagUnion"
+    | "PrintT"
+    | "ToString"
+    | "Permutations"
+    | "SubBag"
+    | "TLCEval" => Some(1)
+    "Append"
+    | "SelectSeq"
+    | "BagIn"
+    | "CopiesIn"
+    | "Print"
+    | "Assert"
+    | "BagOfAll"
+    | "SortSeq" => Some(2)
+    "SubSeq" => Some(3)
+    _ => None
+  }
+}
+
+///|
+fn EvalCtx::operator_arg(
+  self : EvalCtx,
+  expr : Expr,
+  arity : Int32,
+) -> OperatorArg raise TlaError {
+  if expr is Lambda(params, body) && params.length() == arity {
+    let def = {
+      name: "LAMBDA",
+      params,
+      operator_params: [],
+      body,
+      is_local: true,
+    }
+    return {
+      name: def.name,
+      arity,
+      definition: Some(def),
+      locals: self.locals,
+      local_ops: self.local_ops,
+    }
+  }
+  guard expr is Ident(name) else {
+    raise EvalError("expected an operator name with arity \{arity}")
+  }
+  if self.local_ops.get_arg(name) is Some(arg) {
+    if arg.arity != arity {
+      raise EvalError(
+        "operator '\{name}' has arity \{arg.arity}, expected \{arity}",
+      )
+    }
+    return arg
+  }
+  if self.local_ops.get(name) is Some(def) {
+    if def.params.length() == arity && def.operator_params.is_empty() {
+      return {
+        name,
+        arity,
+        definition: Some(def),
+        locals: self.locals,
+        local_ops: self.local_ops,
+      }
+    }
+  } else if self.defs.get(name) is Some(def) {
+    if def.params.length() == arity && def.operator_params.is_empty() {
+      return {
+        name,
+        arity,
+        definition: Some(def),
+        locals: Empty,
+        local_ops: EmptyOps,
+      }
+    }
+  } else if builtin_arity(name) == Some(arity) {
+    return {
+      name,
+      arity,
+      definition: None,
+      locals: Empty,
+      local_ops: EmptyOps,
+    }
+  }
+  raise EvalError(
+    "operator '\{name}' must have arity \{arity} and take value parameters",
+  )
+}
+
+///|
+fn EvalCtx::bind_call(
+  self : EvalCtx,
+  caller : EvalCtx,
+  op : OpDef,
+  args : Array[Expr],
+) -> EvalCtx raise TlaError {
+  if op.params.length() != args.length() {
+    raise EvalError(
+      "operator '\{op.name}' expects \{op.params.length()} args, got \{args.length()}",
+    )
+  }
+  let mut locals = self.locals
+  let mut local_ops = self.local_ops
+  for i, param in op.params {
+    let mut arity = 0
+    for pair in op.operator_params {
+      if pair.0 == param {
+        arity = pair.1
+        break
+      }
+    }
+    if arity == 0 {
+      locals = Bind(param, eval_expr(caller, args[i]), locals)
+    } else {
+      let arg = caller.operator_arg(args[i], arity)
+      local_ops = BindOperatorArg(param, arg, local_ops)
+    }
+  }
+  { ..self, locals, local_ops, depth: self.depth + 1, }
+}
+
+///|
+fn EvalCtx::call_arg(
+  self : EvalCtx,
+  arg : OperatorArg,
+  args : Array[Expr],
+) -> TlaVal raise TlaError {
+  if args.length() != arg.arity {
+    raise EvalError(
+      "operator '\{arg.name}' expects \{arg.arity} args, got \{args.length()}",
+    )
+  }
+  match arg.definition {
+    Some(def) => {
+      let scope = { ..self, locals: arg.locals, local_ops: arg.local_ops, }
+      eval_expr(scope.bind_call(self, def, args), def.body)
+    }
+    None =>
+      match eval_builtin_call(self, arg.name, args) {
+        Some(v) => v
+        None =>
+          raise EvalError(
+            "unsupported built-in operator argument '\{arg.name}'",
+          )
+      }
   }
 }
 
@@ -311,6 +507,34 @@ fn expand_bound_groups(
 }
 
 ///|
+fn visit_bound_contexts(
+  ctx : EvalCtx,
+  groups : Array[BoundGroup],
+  visit : (EvalCtx) -> Bool raise TlaError,
+) -> Bool raise TlaError {
+  fn group(i : Int32, scope : EvalCtx) -> Bool raise TlaError {
+    if i == groups.length() {
+      return visit(scope)
+    }
+    let g = groups[i]
+    let elems = expect_set(eval_expr(scope, g.domain), "bound domain")
+    fn pattern(j : Int32, sub : EvalCtx) -> Bool raise TlaError {
+      if j == g.pats.length() {
+        return group(i + 1, sub)
+      }
+      for elem in elems {
+        if !pattern(j + 1, sub.with_pat(g.pats[j], elem)) {
+          return false
+        }
+      }
+      true
+    }
+    pattern(0, scope)
+  }
+  group(0, ctx)
+}
+
+///|
 /// Symbolic membership test `val \in set_expr` avoiding materialization of
 /// infinite sets (`Nat`, `Int`, `STRING`, `Seq(S)`) or huge function/record/power sets.
 fn eval_membership(
@@ -319,6 +543,8 @@ fn eval_membership(
   set_expr : Expr,
 ) -> Bool raise TlaError {
   match set_expr {
+    BuiltinSet(name) if ctx.defs.contains(name) =>
+      set_contains(expect_set(eval_expr(ctx, Ident(name)), name), val)
     BuiltinSet("BOOLEAN") =>
       match val {
         Bool(_) => true
@@ -339,6 +565,12 @@ fn eval_membership(
         Str(_) => true
         _ => false
       }
+    SetFilter(pat, domain, pred) =>
+      eval_membership(ctx, val, domain) &&
+      expect_bool(
+        eval_expr(ctx.with_pat(pat, val), pred),
+        "set filter predicate",
+      )
     Bin(Range, lo_e, hi_e) => {
       let lo = expect_int(eval_expr(ctx, lo_e), "interval lower bound")
       let hi = expect_int(eval_expr(ctx, hi_e), "interval upper bound")
@@ -359,6 +591,8 @@ fn eval_membership(
           eval_membership(ctx, items[0], a) && eval_membership(ctx, items[1], b)
         _ => false
       }
+    Unary(Union, SetMap(body, groups)) =>
+      !visit_bound_contexts(ctx, groups, sub => !eval_membership(sub, val, body))
     Unary(Subset, inner) =>
       match val {
         Set(elems) => {
@@ -428,7 +662,7 @@ fn eval_membership(
         _ => false
       }
     }
-    Call("Seq", args) if args.length() == 1 =>
+    Call("Seq", args) if args.length() == 1 && !ctx.defs.contains("Seq") =>
       match val {
         Tuple(items) => {
           for item in items {
@@ -440,6 +674,12 @@ fn eval_membership(
         }
         _ => false
       }
+    Call(name, args) if ctx.lookup_op(name) is Some(op) => {
+      if ctx.depth > 256 {
+        raise EvalError("maximum expression recursion depth (256) exceeded")
+      }
+      eval_membership(ctx.bind_call(ctx, op, args), val, op.body)
+    }
     _ => {
       let s = expect_set(eval_expr(ctx, set_expr), "\\in right-hand side")
       set_contains(s, val)
@@ -482,6 +722,9 @@ fn eval_except_path(
           }
           let i = idx.to_int() - 1
           let updated = eval_except_path(ctx, items[i], path, step_idx + 1, rhs)
+          if updated == items[i] {
+            return cur
+          }
           let copy = items.copy()
           copy[i] = updated
           Tuple(copy)
@@ -490,25 +733,17 @@ fn eval_except_path(
           raise EvalError("EXCEPT key \{format_val(key)} not in tuple domain")
       }
     Func(entries) => {
-      let copy = entries.copy()
-      let mut found = -1
-      for i = 0; i < copy.length(); i = i + 1 {
-        if compare_val(copy[i].0, key) == 0 {
-          found = i
-          break
-        }
-      }
-      if found < 0 {
+      let i = func_entry_index(entries, key)
+      if i < 0 {
         raise EvalError("EXCEPT key \{format_val(key)} not in function domain")
       }
-      let updated = eval_except_path(
-        ctx,
-        copy[found].1,
-        path,
-        step_idx + 1,
-        rhs,
-      )
-      copy[found] = (copy[found].0, updated)
+      let (k, old) = entries[i]
+      let updated = eval_except_path(ctx, old, path, step_idx + 1, rhs)
+      if updated == old {
+        return cur
+      }
+      let copy = entries.copy()
+      copy[i] = (k, updated)
       Func(copy)
     }
     _ =>
@@ -574,35 +809,69 @@ fn eval_builtin_call(
     }
     "SelectSeq" if args.length() == 2 => {
       let items = expect_tuple(eval_expr(ctx, args[0]), "SelectSeq")
-      let pred_name = match args[1] {
-        Ident(n) => n
-        _ =>
-          raise EvalError("SelectSeq expects an operator name as 2nd argument")
-      }
-      let op = match ctx.lookup_op(pred_name) {
-        Some(d) if d.params.length() == 1 => d
-        _ =>
-          raise EvalError(
-            "SelectSeq operator '\{pred_name}' not found with arity 1",
-          )
-      }
+      let pred = ctx.operator_arg(args[1], 1)
       let out : Array[TlaVal] = []
       for item in items {
-        let sub = ctx.with_locals([(op.params[0], item)])
-        if expect_bool(eval_expr(sub, op.body), "SelectSeq predicate") {
+        let scope = ctx.with_local("$select_seq", item)
+        if expect_bool(
+            scope.call_arg(pred, [Ident("$select_seq")]),
+            "SelectSeq predicate",
+          ) {
           out.push(item)
         }
       }
       Some(Tuple(out))
     }
+    "SortSeq" if args.length() == 2 => {
+      let seq = expect_tuple(eval_expr(ctx, args[0]), "SortSeq").copy()
+      let less = ctx.operator_arg(args[1], 2)
+      let mut error : TlaError? = None
+      seq.sort_by((a, b) => {
+        if error is Some(_) {
+          return 0
+        }
+        let scope = ctx.with_locals([("$sort_left", a), ("$sort_right", b)])
+        let lhs : Expr = Ident("$sort_left")
+        let rhs : Expr = Ident("$sort_right")
+        try {
+          if expect_bool(scope.call_arg(less, [lhs, rhs]), "SortSeq comparator") {
+            -1
+          } else if expect_bool(
+              scope.call_arg(less, [rhs, lhs]),
+              "SortSeq comparator",
+            ) {
+            1
+          } else {
+            0
+          }
+        } catch {
+          err => {
+            error = Some(err)
+            0
+          }
+        }
+      })
+      if error is Some(err) {
+        raise err
+      }
+      Some(Tuple(seq))
+    }
+    "TLCEval" if args.length() == 1 => Some(eval_expr(ctx, args[0]))
     "Cardinality" if args.length() == 1 => {
       let elems = expect_set(eval_expr(ctx, args[0]), "Cardinality")
       Some(Int(elems.length().to_int64()))
     }
-    "IsFiniteSet" if args.length() == 1 => {
-      let _ = expect_set(eval_expr(ctx, args[0]), "IsFiniteSet")
-      Some(Bool(true))
-    }
+    "IsFiniteSet" if args.length() == 1 =>
+      match args[0] {
+        BuiltinSet("Nat" | "Int" | "STRING" as name) if !ctx.defs.contains(name) =>
+          Some(Bool(false))
+        Call("Seq", [domain]) if !ctx.defs.contains("Seq") =>
+          Some(Bool(expect_set(eval_expr(ctx, domain), "Seq").is_empty()))
+        _ => {
+          let _ = expect_set(eval_expr(ctx, args[0]), "IsFiniteSet")
+          Some(Bool(true))
+        }
+      }
     // Standard Bags module operators
     "IsABag" if args.length() == 1 => {
       let v = eval_expr(ctx, args[0])
@@ -671,6 +940,46 @@ fn eval_builtin_call(
         sum += expect_int(pair.1, "BagCardinality")
       }
       Some(Int(sum))
+    }
+    "BagOfAll" if args.length() == 2 => {
+      let mapper = ctx.operator_arg(args[0], 1)
+      let entries = val_to_func_entries(eval_expr(ctx, args[1]), "BagOfAll")
+      let counts : Array[(TlaVal, Int64)] = []
+      for (key, count) in entries {
+        let scope = ctx.with_local("$bag_key", key)
+        let mapped = scope.call_arg(mapper, [Ident("$bag_key")])
+        add_bag_count(counts, mapped, bag_count(count, "BagOfAll"))
+      }
+      Some(make_func(counts.map(pair => (pair.0, Int(pair.1)))))
+    }
+    "SubBag" if args.length() == 1 => {
+      let entries = val_to_func_entries(eval_expr(ctx, args[0]), "SubBag")
+      let mut size = 1L
+      for (_, multiplicity) in entries {
+        let count = bag_count(multiplicity, "SubBag")
+        if count >= 50000L || size > 50000L / (1L + count) {
+          raise EvalError("SubBag enumeration exceeds limit (50000)")
+        }
+        size *= 1L + count
+      }
+      let out : Array[TlaVal] = []
+      let selected : Array[(TlaVal, TlaVal)] = []
+      fn visit(i : Int32) -> Unit {
+        if i == entries.length() {
+          out.push(make_func(selected))
+          return
+        }
+        let (key, v) = entries[i]
+        visit(i + 1)
+        guard v is Int(count) else { return }
+        for copies = 1L; copies <= count; copies = copies + 1L {
+          selected.push((key, Int(copies)))
+          visit(i + 1)
+          ignore(selected.pop())
+        }
+      }
+      visit(0)
+      Some(normalize_set(out))
     }
     "SubBag" if args.length() == 2 => {
       let b1 = val_to_func_entries(eval_expr(ctx, args[0]), "SubBag")
@@ -765,7 +1074,7 @@ fn eval_builtin_call(
         }
         funcs.push(make_func(entries))
       }
-      Some(make_set(funcs))
+      Some(normalize_set(funcs))
     }
     _ => None
   }
@@ -880,8 +1189,15 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         Some(v) => v
         None => raise EvalError("'@' used outside EXCEPT clause")
       }
+    Lambda(_, _) =>
+      raise EvalError("LAMBDA is only supported as an operator argument")
     BuiltinSet(name) =>
       match name {
+        "$unbounded CHOOSE" =>
+          raise EvalError(
+            "cannot evaluate unbounded CHOOSE (assign its definition in .cfg)",
+          )
+        _ if ctx.defs.contains(name) => eval_expr(ctx, Ident(name))
         "BOOLEAN" => make_set([Bool(false), Bool(true)])
         _ =>
           raise EvalError(
@@ -947,27 +1263,19 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         None => raise EvalError("undefined identifier '\{name}'")
       }
     }
-    Call(name, args) =>
+    Call(name, args) => {
+      if ctx.local_ops.get_arg(name) is Some(arg) {
+        return ctx.call_arg(arg, args)
+      }
       match ctx.lookup_op(name) {
-        Some(op) => {
-          if op.params.length() != args.length() {
-            raise EvalError(
-              "operator '\{name}' expects \{op.params.length()} args, got \{args.length()}",
-            )
-          }
-          let pairs : Array[(String, TlaVal)] = []
-          for i = 0; i < args.length(); i = i + 1 {
-            pairs.push((op.params[i], eval_expr(ctx, args[i])))
-          }
-          let sub = ctx.with_locals(pairs)
-          eval_expr(sub, op.body)
-        }
+        Some(op) => eval_expr(ctx.bind_call(ctx, op, args), op.body)
         None =>
           match eval_builtin_call(ctx, name, args) {
             Some(v) => v
             None => raise EvalError("undefined operator '\{name}'")
           }
       }
+    }
     Unary(Prime, inner) => {
       guard ctx.next is Some(ns) else {
         raise EvalError("prime operator evaluated outside action")
@@ -1028,7 +1336,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
           }
         }
       }
-      make_set(out)
+      normalize_set(out)
     }
     Unary(Unchanged, _) =>
       raise EvalError("UNCHANGED evaluated outside action context")
@@ -1228,8 +1536,10 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
           out.push(Tuple([x, y]))
         }
       }
-      make_set(out)
+      normalize_set(out)
     }
+    Bin(BagAdd | BagSubtract | BagSubset as op, a, b) =>
+      eval_bag_binary(op, eval_expr(ctx, a), eval_expr(ctx, b))
     Bin(MapTo, k, v) => make_func([(eval_expr(ctx, k), eval_expr(ctx, v))])
     Bin(MergeFunc, a, b) => {
       let va = eval_expr(ctx, a)
@@ -1358,7 +1668,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       for item in items {
         vals.push(eval_expr(ctx, item))
       }
-      make_set(vals)
+      normalize_set(vals)
     }
     SetFilter(pat, domain, pred) => {
       let elems = expect_set(eval_expr(ctx, domain), "set filter domain")
@@ -1372,13 +1682,14 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       Set(kept)
     }
     SetMap(body, groups) => {
-      let combos = expand_bound_groups(ctx, groups)
       let out : Array[TlaVal] = []
-      for combo in combos {
-        let sub = ctx.with_locals(combo.0)
-        out.push(eval_expr(sub, body))
-      }
-      make_set(out)
+      ignore(
+        visit_bound_contexts(ctx, groups, sub => {
+          out.push(eval_expr(sub, body))
+          true
+        }),
+      )
+      normalize_set(out)
     }
     TupleLit(items) => {
       let vals : Array[TlaVal] = []
@@ -1423,7 +1734,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         }
       }
       build(0, [])
-      make_set(out)
+      normalize_set(out)
     }
     FuncDef(groups, body) => {
       let combos = expand_bound_groups(ctx, groups)
@@ -1462,7 +1773,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         }
       }
       build_fn(0, [])
-      make_set(out)
+      normalize_set(out)
     }
     FuncApply(target, args) => {
       let f = eval_expr(ctx, target)
@@ -1502,6 +1813,73 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     }
     StutterAction(_, _) | Fairness(_, _, _) =>
       raise EvalError("temporal action wrapper cannot be evaluated as a value")
+  }
+}
+
+///|
+fn bag_count(value : TlaVal, label : String) -> Int64 raise TlaError {
+  let count = expect_int(value, label)
+  if count <= 0L {
+    raise EvalError("\{label} requires positive multiplicities")
+  }
+  count
+}
+
+///|
+fn add_bag_count(
+  counts : Array[(TlaVal, Int64)],
+  key : TlaVal,
+  count : Int64,
+) -> Unit raise TlaError {
+  for i, pair in counts {
+    if pair.0 == key {
+      let sum = pair.1 + count
+      if sum < pair.1 {
+        raise EvalError("bag multiplicity overflow")
+      }
+      counts[i] = (pair.0, sum)
+      return
+    }
+  }
+  counts.push((key, count))
+}
+
+///|
+fn eval_bag_binary(
+  op : BinOp,
+  lhs : TlaVal,
+  rhs : TlaVal,
+) -> TlaVal raise TlaError {
+  let a = val_to_func_entries(lhs, "bag operator")
+  let b = val_to_func_entries(rhs, "bag operator")
+  let result : Array[(TlaVal, TlaVal)] = []
+  for (key, value) in a {
+    let count = bag_count(value, "bag operator")
+    let other = match func_lookup(rhs, key) {
+      Some(v) => bag_count(v, "bag operator")
+      None => 0L
+    }
+    if op == BagSubset && count > other {
+      return Bool(false)
+    }
+    let remaining = if op == BagAdd { count + other } else { count - other }
+    if op == BagAdd && remaining < count {
+      raise EvalError("bag multiplicity overflow")
+    }
+    if remaining > 0L {
+      result.push((key, Int(remaining)))
+    }
+  }
+  for (key, value) in b {
+    let _ = bag_count(value, "bag operator")
+    if op == BagAdd && func_lookup(lhs, key) is None {
+      result.push((key, value))
+    }
+  }
+  if op == BagSubset {
+    Bool(true)
+  } else {
+    make_func(result)
   }
 }
 

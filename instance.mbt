@@ -87,6 +87,8 @@ fn prime_expr(expr : Expr, bound : Set[String]) -> Expr {
     VarSlot(idx) => NextVarSlot(idx)
     Ident(name) => if bound.contains(name) { expr } else { Unary(Prime, expr) }
     Call(name, args) => Call(name, args.map(a => prime_expr(a, bound)))
+    Lambda(params, body) =>
+      Lambda(params, prime_expr(body, extend_bound(bound, params)))
     Unary(Prime, _) => expr
     Unary(op, e) => Unary(op, prime_expr(e, bound))
     Bin(op, a, b) => Bin(op, prime_expr(a, bound), prime_expr(b, bound))
@@ -303,6 +305,16 @@ fn subst_instance_expr(
           }
       }
     }
+    Lambda(params, body) => {
+      let scope = bound.copy()
+      let names = params.map(name => fresh.bind(scope, name))
+      Lambda(
+        names,
+        subst_instance_expr(
+          body, subst_map, op_rename, inst_param_exprs, scope, fresh,
+        ),
+      )
+    }
     Call(name, args) => {
       let nargs = args.map(a => {
         subst_instance_expr(
@@ -454,7 +466,10 @@ fn subst_instance_expr(
           scope,
           fresh,
         )
-        rewritten.push({ ..d, name: names[i], params, body, })
+        let operator_params = d.operator_params.map(pair => {
+          (scope[pair.0], pair.1)
+        })
+        rewritten.push({ ..d, name: names[i], params, operator_params, body, })
       }
       LetIn(
         rewritten,
@@ -654,12 +669,21 @@ fn subst_instance_expr(
 }
 
 ///|
-/// Expand all `INSTANCE ModName [WITH ...]` declarations in `main_mod` using `library_mods`.
+pub fn is_standard_module(name : String) -> Bool {
+  match name {
+    "Naturals" | "Integers" | "Sequences" | "FiniteSets" | "TLC" | "Bags" =>
+      true
+    _ => false
+  }
+}
+
+///|
+/// Expand custom EXTENDS and all `INSTANCE ModName [WITH ...]` declarations in `main_mod` using `library_mods`.
 pub fn expand_instances(
   main_mod : TlaModule,
   library_mods : Map[String, TlaModule],
 ) -> TlaModule raise TlaError {
-  expand_instances_path(main_mod, library_mods, [], { next: 0, })
+  expand_instances_path(main_mod, library_mods, [], { next: 0, }, Map([]))
 }
 
 ///|
@@ -668,16 +692,121 @@ fn expand_instances_path(
   library_mods : Map[String, TlaModule],
   path : Array[String],
   fresh : InstanceNames,
+  extended : Map[String, TlaModule],
 ) -> TlaModule raise TlaError {
-  check_extends(main_mod)
-  if main_mod.instances.is_empty() {
-    return main_mod
-  }
   path.push(main_mod.name)
+  let extends : Array[String] = []
+  let constants = main_mod.constants.copy()
+  let operator_constants = main_mod.operator_constants.copy()
+  let variables = main_mod.variables.copy()
+  let assumes : Array[Expr] = []
   let expanded_defs : Array[OpDef] = []
+  let inherited_defs : Map[String, OpDef] = Map([])
+  for name in main_mod.extends {
+    if is_standard_module(name) {
+      if !extends.contains(name) {
+        extends.push(name)
+      }
+      continue
+    }
+    if path.contains(name) {
+      let cycle = path.copy()
+      cycle.push(name)
+      raise CheckError("cyclic EXTENDS: \{cycle.join(" -> ")}")
+    }
+    let target = match extended.get(name) {
+      Some(m) => m
+      None => {
+        guard library_mods.get(name) is Some(raw) else {
+          raise CheckError(
+            "unsupported EXTENDS module '\{name}' in '\{main_mod.name}' (provide it in the same file or alongside the main .tla file)",
+          )
+        }
+        let expanded = expand_instances_path(
+          raw, library_mods, path, fresh, extended,
+        )
+        let rename : Map[String, String] = Map([])
+        for d in expanded.defs {
+          if d.is_local && !d.name.has_prefix("$extends$") {
+            rename[d.name] = "$extends$\{name}$\{d.name}"
+          }
+        }
+        let exported = if rename.is_empty() {
+          expanded
+        } else {
+          let subst : Map[String, Expr] = Map([])
+          let rewrite = fn(expr, bound) {
+            subst_instance_expr(expr, subst, rename, [], bound, fresh)
+          }
+          let defs = expanded.defs.map(d => {
+            let bound : Map[String, String] = Map([])
+            for param in d.params {
+              bound[param] = param
+            }
+            {
+              ..d,
+              name: rename.get(d.name).unwrap_or(d.name),
+              body: rewrite(d.body, bound),
+            }
+          })
+          {
+            ..expanded,
+            defs,
+            assumes: expanded.assumes.map(e => rewrite(e, Map([]))),
+          }
+        }
+        extended[name] = exported
+        exported
+      }
+    }
+    for std in target.extends {
+      if !extends.contains(std) {
+        extends.push(std)
+      }
+    }
+    for c in target.constants {
+      if !constants.contains(c) {
+        constants.push(c)
+      }
+    }
+    for pair in target.operator_constants {
+      if !operator_constants.contains(pair) {
+        operator_constants.push(pair)
+      }
+    }
+    for v in target.variables {
+      if !variables.contains(v) {
+        variables.push(v)
+      }
+    }
+    for e in target.assumes {
+      if !assumes.contains(e) {
+        assumes.push(e)
+      }
+    }
+    for d in target.defs {
+      match inherited_defs.get(d.name) {
+        Some(previous) if previous == d => ()
+        Some(_) =>
+          raise CheckError(
+            "conflicting inherited operator '\{d.name}' in '\{main_mod.name}'",
+          )
+        None => {
+          inherited_defs[d.name] = d
+          expanded_defs.push(d)
+        }
+      }
+    }
+  }
+
   let mut inst_counter = 0
 
   for inst in main_mod.instances {
+    if is_standard_module(inst.module_name) &&
+      inst.alias_name is None &&
+      inst.subst.is_empty() {
+      continue
+    }
     inst_counter += 1
     if path.contains(inst.module_name) {
       let cycle = path.copy()
@@ -692,7 +821,9 @@ fn expand_instances_path(
           "INSTANCE module '\{inst.module_name}' not found (provide it in the same file or alongside the main .tla file)",
         )
     }
-    let target = expand_instances_path(target_raw, library_mods, path, fresh)
+    let target = expand_instances_path(
+      target_raw, library_mods, path, fresh, extended,
+    )
 
     let subst_map : Map[String, Expr] = Map([])
     for pair in inst.subst {
@@ -703,12 +834,16 @@ fn expand_instances_path(
     match inst.alias_name {
       Some(al) =>
         for d in target.defs {
-          op_rename[d.name] = "\{al}!\{d.name}"
+          op_rename[d.name] = if d.is_local {
+            "$instance$\{inst_counter}$\{d.name}"
+          } else {
+            "\{al}!\{d.name}"
+          }
         }
       None =>
         for d in target.defs {
           if d.is_local {
-            op_rename[d.name] = "__inst\{inst_counter}!\{d.name}"
+            op_rename[d.name] = "$instance$\{inst_counter}$\{d.name}"
           }
         }
     }
@@ -735,6 +870,7 @@ fn expand_instances_path(
       expanded_defs.push({
         name: exported_name,
         params: combined_params,
+        operator_params: d.operator_params.map(pair => (bound[pair.0], pair.1)),
         body: new_body,
         is_local: inst.is_local || d.is_local,
       })
@@ -742,8 +878,25 @@ fn expand_instances_path(
   }
 
   for d in main_mod.defs {
+    if inherited_defs.contains(d.name) {
+      raise CheckError(
+        "operator '\{d.name}' already inherited in '\{main_mod.name}'",
+      )
+    }
     expanded_defs.push(d)
   }
+  for e in main_mod.assumes {
+    assumes.push(e)
+  }
   ignore(path.pop())
-  { ..main_mod, instances: [], defs: expanded_defs, }
+  {
+    ..main_mod,
+    extends,
+    constants,
+    operator_constants,
+    variables,
+    assumes,
+    instances: [],
+    defs: expanded_defs,
+  }
 }

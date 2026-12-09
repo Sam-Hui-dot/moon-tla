@@ -87,11 +87,12 @@ fn eval_vars_val(
 ///|
 fn prepare_fairness(
   ctx : EvalCtx,
-  var_names : Array[String],
   states : Array[StoredState],
   fp_to_id : Map[(UInt64, UInt64), Int32],
   sym_spec : SymmetrySpec,
-  symmetry_applied : Bool,
+  view : Expr?,
+  constraints : Array[Expr],
+  action_constraints : Array[Expr],
   fairness : Array[FairnessClause],
 ) -> Array[PreparedFairness] raise TlaError {
   let n = states.length()
@@ -115,12 +116,16 @@ fn prepare_fairness(
         let v_next = eval_vars_val(fctx, next_vals, fc.vars_expr)
         if compare_val(v_u, v_next) != 0 {
           enabled[u] = true
-          let canon_next = if symmetry_applied {
-            canonicalize_state(sym_spec, next_vals)
-          } else {
-            next_vals
+          if !constraints_hold(ctx, next_vals, constraints) ||
+            !action_constraints_hold(
+              ctx,
+              states[u].vals,
+              next_vals,
+              action_constraints,
+            ) {
+            continue
           }
-          let fp = fingerprint_state(var_names, canon_next)
+          let fp = model_fingerprint(ctx, next_vals, sym_spec, view)
           match fp_to_id.get(fp) {
             Some(w) => taken_edges.set((u, w), true)
             None => ()
@@ -932,7 +937,9 @@ fn check_liveness_properties(
   adj : Array[Array[(Int32, String)]],
   fp_to_id : Map[(UInt64, UInt64), Int32],
   sym_spec : SymmetrySpec,
-  symmetry_applied : Bool,
+  view : Expr?,
+  constraints : Array[Expr],
+  action_constraints : Array[Expr],
   properties : Array[String],
   fairness : Array[FairnessClause],
 ) -> (String, Array[TraceStep], Int32?, Int32)? raise TlaError {
@@ -946,7 +953,7 @@ fn check_liveness_properties(
     }
   }
   let prepared = prepare_fairness(
-    ctx, var_names, states, fp_to_id, sym_spec, symmetry_applied, fairness,
+    ctx, states, fp_to_id, sym_spec, view, constraints, action_constraints, fairness,
   )
 
   for prop_name in properties {

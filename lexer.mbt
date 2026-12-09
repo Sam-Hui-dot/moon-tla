@@ -35,6 +35,9 @@ priv enum TokKind {
   Cross // \X or \times
   MapTo // :>
   MergeFunc // @@
+  BagAdd
+  BagSubtract
+  BagSubset
   MapsTo // |->
   Arrow // ->
   LArrow // <-
@@ -127,6 +130,20 @@ fn lex_tla(src : String) -> Array[Token] raise TlaError {
       while i < n && chars[i] != '\n' {
         let _ = advance()
       }
+      continue
+    }
+    if c == '(' &&
+      peek(2) == Some(')') &&
+      (peek(1) == Some('+') || peek(1) == Some('-')) {
+      let kind : TokKind = if peek(1) == Some('+') {
+        BagAdd
+      } else {
+        BagSubtract
+      }
+      tokens.push({ kind, line, col, })
+      let _ = advance()
+      let _ = advance()
+      let _ = advance()
       continue
     }
     // Nested block comment: (* ... *)
@@ -238,6 +255,7 @@ fn lex_tla(src : String) -> Array[Token] raise TlaError {
           "in" => In
           "notin" => NotIn
           "subseteq" => SubsetEq
+          "sqsubseteq" => BagSubset
           "subset" => ProperSubset
           "cup" | "union" => SetUnion
           "cap" | "intersect" => SetInter

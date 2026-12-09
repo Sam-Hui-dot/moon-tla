@@ -49,6 +49,7 @@ SPEC_ORDER = [
     "LeaderLease",
     "BakeryScale",
     "RaftLogScale",
+    "BoundedView",
 ]
 
 UPSTREAM_MODELS = [
@@ -63,6 +64,24 @@ UPSTREAM_MODELS = [
     "CoffeeCan",
     "HourClock",
     "SimpleAllocator",
+    "CigaretteSmokers",
+    "DieHard",
+    "MCDieHarder",
+    "DiningPhilosophers",
+    "DiningPhilosophersPCal",
+    "Chameneos",
+    "MCMajority",
+    "TCommit",
+    "TwoPhase",
+    "abstract",
+    "AsynchInterface",
+    "Channel",
+    "ABCorrectness",
+    "MCAlternatingBit",
+    "MCInternalMemory",
+    "MCLamportMutex",
+    "ACP_NB_TLC",
+    "ACP_SB_TLC",
 ]
 UPSTREAM_DIR = SPECS_DIR / "upstream"
 
@@ -70,12 +89,14 @@ UPSTREAM_DIR = SPECS_DIR / "upstream"
 def oracle_cases():
     for name in SPEC_ORDER:
         tla = SPECS_DIR / f"{name}.tla"
-        yield name, tla, tla.with_suffix(".cfg"), False
+        yield name, tla, tla.with_suffix(".cfg"), name == "BoundedView"
     for name in UPSTREAM_MODELS:
         tla = UPSTREAM_DIR / name / f"{name}.tla"
-        yield f"upstream/{name}", tla, tla.with_suffix(".cfg"), True
-    tla = UPSTREAM_DIR / "MCChangRoberts" / "MCChangRoberts.tla"
-    yield "upstream/MCChangRoberts.Termination", tla, tla.with_name("Termination.cfg"), True
+        primary_cfg = tla.with_suffix(".cfg")
+        yield f"upstream/{name}", tla, primary_cfg, True
+        for cfg in sorted(tla.parent.glob("*.cfg")):
+            if cfg != primary_cfg:
+                yield f"upstream/{name}.{cfg.stem}", tla, cfg, True
 
 
 def is_official_jar(path: Path) -> bool:
@@ -148,7 +169,7 @@ def run_moon_tla(
     )
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     if proc.returncode:
-        raise RuntimeError(f"moon-tla failed for {tla.name} ({proc.returncode}):\n{proc.stderr}")
+        raise RuntimeError(f"moon-tla failed for {tla.name} ({proc.returncode}):\n{proc.stdout}{proc.stderr}")
     return json.loads(proc.stdout), elapsed_ms
 
 
@@ -223,7 +244,9 @@ def run_java_tlc(
     if m_depth is None and verdict == "LIVENESS":
         m_depth = re.search(r"^Progress\((\d+)\).* 0 states left on queue\.", out, re.MULTILINE)
     state_headers = re.findall(r"^State\s+(\d+): <", out, flags=re.MULTILINE)
-    has_loop = bool(re.search(r"^(?:State \d+: Stuttering|Back to state \d+)", out, re.MULTILINE))
+    back_to = re.search(r"^(?:State \d+: )?Back to state (\d+)", out, re.MULTILINE | re.IGNORECASE)
+    stuttering = re.search(r"^State (\d+): Stuttering", out, re.MULTILINE)
+    loop_start = int(back_to.group(1)) if back_to else len(state_headers) if stuttering else None
 
     return {
         "verdict": verdict,
@@ -231,7 +254,8 @@ def run_java_tlc(
         "states_generated": int(m_counts.group(1).replace(",", "")) if m_counts else -1,
         "diameter": int(m_depth.group(1)) if m_depth else -1,
         "trace_len": len(state_headers),
-        "has_loop": has_loop,
+        "has_loop": loop_start is not None,
+        "loop_start": loop_start,
         "raw": out,
     }, elapsed_ms
 
@@ -252,7 +276,7 @@ def main() -> None:
     total_moon_ms = 0.0
     total_tlc_ms = 0.0
 
-    for name, tla, cfg, upstream in oracle_cases():
+    for name, tla, cfg, strict_witness in oracle_cases():
         m_res, m_ms = run_moon_tla(bin_path, tla, cfg)
         t_res, t_ms = run_java_tlc(jar, tla, cfg)
 
@@ -277,20 +301,15 @@ def main() -> None:
         t_diam = t_res["diameter"]
         t_trace = t_res["trace_len"]
 
-        if m_verdict == "OK" or m_verdict.startswith("LIVENESS") or upstream:
-            if m_distinct != t_distinct:
+        for moon_value, tlc_value, metric in (
+            (m_distinct, t_distinct, "distinct states"),
+            (m_res["states_generated"], t_res["states_generated"], "generated states"),
+            (m_diam, t_diam, "search depth"),
+        ):
+            if moon_value != tlc_value:
                 raise AssertionError(
-                    f"[{name}] distinct_states mismatch: moon-tla={m_distinct} vs TLC={t_distinct}"
+                    f"[{name}] {metric} mismatch: moon-tla={moon_value} vs TLC={tlc_value}"
                 )
-            if m_diam != t_diam:
-                raise AssertionError(
-                    f"[{name}] diameter mismatch: moon-tla={m_diam} vs TLC={t_diam}"
-                )
-        if upstream and m_res["states_generated"] != t_res["states_generated"]:
-            raise AssertionError(
-                f"[{name}] states generated mismatch: moon-tla={m_res['states_generated']} "
-                f"vs TLC={t_res['states_generated']}"
-            )
         if m_verdict == "OK":
             sym_tag = ", SYM" if m_res.get("symmetry_applied") else ""
             parity_note = f"exact states={m_distinct}, diam={m_diam}{sym_tag}"
@@ -301,6 +320,12 @@ def main() -> None:
             # moon-tla repeats the loop anchor as the closing step, while TLC
             # prints a stuttering/back-to-state marker without state values.
             m_witness -= 1
+            if strict_witness and (m_witness, loop_start) != (t_trace, t_res["loop_start"]):
+                raise AssertionError(
+                    f"[{name}] liveness witness mismatch: "
+                    f"moon-tla={m_witness} states, anchor {loop_start} vs "
+                    f"TLC={t_trace} states, anchor {t_res['loop_start']}"
+                )
             parity_note = f"exact states={m_distinct}, diam={m_diam}, lasso={m_witness}/{t_trace}"
         else:
             if m_trace != t_trace:
@@ -325,6 +350,8 @@ def main() -> None:
                 "trace_len": m_trace,
                 "moon_witness_states": m_witness,
                 "tlc_trace_len": t_trace,
+                "moon_loop_start": m_res.get("lasso_loop_start"),
+                "tlc_loop_start": t_res["loop_start"],
                 "moon_ms": m_ms,
                 "tlc_ms": t_ms,
                 "speedup": speedup,
@@ -355,11 +382,12 @@ def main() -> None:
             check=True,
         )
 
+    upstream_configs = sum(row["name"].startswith("upstream/") for row in rows)
     agg_speedup = total_tlc_ms / total_moon_ms if total_moon_ms > 0 else 0.0
     md_lines = [
         "## Official Java TLC v1.7.4 Differential Oracle Summary",
         "",
-        f"Verified **{len(rows)}/{len(rows)}** model configurations against official `tlaplus/tlaplus v1.7.4` (single worker). Liveness witness lengths may differ. Safety failures stop exploration at the first violation.",
+        f"Verified **{len(rows)}/{len(rows)}** model configurations against official `tlaplus/tlaplus v1.7.4` (single worker). All configurations matched on verdict and search counters. Upstream liveness counterexamples also matched on witness length and loop anchor. Safety failures stop exploration at the first violation.",
         "",
         "| Model | Verdict (Both) | Distinct (moon / TLC) | Generated (moon / TLC) | Diameter (moon / TLC) | Witness states (moon / TLC) | Native `moon-tla` | JVM `TLC v1.7.4` | Ratio |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -373,7 +401,7 @@ def main() -> None:
             f"{r['moon_ms']:.1f} ms | {r['tlc_ms']:.1f} ms | **{r['speedup']:.1f}x** |"
         )
     md_lines.append(
-        f"| **Total ({len(rows)} models)** | **{len(rows)}/{len(rows)} PASS** | — | — | — | — | **{total_moon_ms:.1f} ms** | **{total_tlc_ms:.1f} ms** | **{agg_speedup:.1f}x** |"
+        f"| **Total ({len(rows)} configurations)** | **{len(rows)}/{len(rows)} PASS** | — | — | — | — | **{total_moon_ms:.1f} ms** | **{total_tlc_ms:.1f} ms** | **{agg_speedup:.1f}x** |"
     )
     md_lines.append("")
 
@@ -382,7 +410,8 @@ def main() -> None:
     (OUT_DIR / "tlc-oracle-results.json").write_text(
         json.dumps(rows, indent=2), encoding="utf-8"
     )
-    print(f"\nALL {len(rows)}/{len(rows)} MODELS PASSED THE OFFICIAL JAVA TLC v1.7.4 ORACLE")
+    print(f"\nALL {len(rows)}/{len(rows)} CONFIGURATIONS PASSED THE JAVA TLC v1.7.4 ORACLE")
+    print(f"Upstream: {len(UPSTREAM_MODELS)} models, {upstream_configs}/{upstream_configs} configurations")
     print(f"Aggregate: Native moon-tla {total_moon_ms:.1f} ms vs JVM TLC {total_tlc_ms:.1f} ms (TLC/native {agg_speedup:.1f}x)")
     print(f"Summary written to {summary_path}")
 

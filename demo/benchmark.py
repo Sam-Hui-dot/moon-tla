@@ -96,7 +96,7 @@ class PeakMemoryRunner:
 
 
 def workloads(directory):
-    for width, height in [(100, 100), (200, 250)]:
+    for width, height in [(100, 100), (200, 250), (400, 250)]:
         case_dir = directory / f"{width}x{height}"
         case_dir.mkdir()
         tla = case_dir / "Grid.tla"

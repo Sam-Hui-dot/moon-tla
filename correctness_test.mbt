@@ -407,10 +407,7 @@ test "cfg constant operator substitution uses the left-arrow token" {
 
 ///|
 test "unsupported cfg directives cannot become invariant or constant names" {
-  for
-    directive in [
-      "CONSTRAINT", "ACTION_CONSTRAINT", "VIEW", "ALIAS", "POSTCONDITION",
-    ] {
+  for directive in ["ALIAS", "POSTCONDITION"] {
     let cfg = "INVARIANT Safe\n\{directive} Other"
     let result = Ok(@moon-tla.parse_cfg(cfg)) catch { e => Err(e) }
     guard result is Err(@moon-tla.CfgError(message)) else {
@@ -488,4 +485,249 @@ test "temporal IF observes future states in the selected branch" {
   let result = @moon-tla.check_spec_sources(src, "SPECIFICATION Unfair" + cfg)
   assert_eq(result.status, LivenessViolation("EventuallyOther"))
   assert_true(result.lasso_loop_start is Some(_))
+}
+
+///|
+test "EXTENDS merges a diamond and isolates each module's LOCAL names" {
+  let root =
+    #|---- MODULE Diamond ----
+    #|EXTENDS LeftBranch, RightBranch
+    #|LOCAL Start == 9
+    #|Init == x = LeftStart + RightStart + Start
+    #|Next == UNCHANGED x
+    #|Safe == x = 14
+    #|====
+
+  let common =
+    #|---- MODULE Common ----
+    #|EXTENDS Naturals
+    #|CONSTANT K
+    #|VARIABLE x
+    #|LOCAL Start == K
+    #|Shared == Start
+    #|====
+
+  let left =
+    #|---- MODULE LeftBranch ----
+    #|EXTENDS Common
+    #|LOCAL Start == 1
+    #|LeftStart == Shared + Start
+    #|====
+
+  let right =
+    #|---- MODULE RightBranch ----
+    #|EXTENDS Common
+    #|LOCAL Start == 2
+    #|RightStart == Shared + Start
+    #|====
+
+  let cfg = "INIT Init\nNEXT Next\nCONSTANT K = 1\nINVARIANT Safe"
+  let result = @moon-tla.check_spec_sources_with_modules(root, cfg, [
+    common, left, right,
+  ])
+  assert_eq(result.status, Ok)
+  assert_eq(result.variables, ["x"])
+  assert_eq(
+    @moon-tla.check_spec_sources(
+      root + "\n" + common + "\n" + left + "\n" + right,
+      cfg,
+    ).status,
+    Ok,
+  )
+}
+
+///|
+test "EXTENDS emits cycle and hidden operator diagnostics" {
+  let cyc =
+    #|---- MODULE A ----
+    #|EXTENDS B
+    #|VARIABLE x
+    #|Init == x = 0
+    #|Next == UNCHANGED x
+    #|====
+    #|---- MODULE B ----
+    #|EXTENDS A
+    #|====
+
+  let cfg = "INIT Init\nNEXT Next"
+  expect_check_error(cyc, cfg, "cyclic EXTENDS: A -> B -> A")
+  let hidden =
+    #|---- MODULE A ----
+    #|EXTENDS B
+    #|VARIABLE x
+    #|Init == x = Hidden
+    #|Next == UNCHANGED x
+    #|====
+    #|---- MODULE B ----
+    #|LOCAL Hidden == 1
+    #|====
+
+  let result = Ok(@moon-tla.check_spec_sources(hidden, cfg)) catch {
+    e => Err(e)
+  }
+  guard result is Err(@moon-tla.EvalError(message)) else {
+    fail("expected inherited LOCAL operator to be hidden")
+  }
+  assert_true(message.contains("undefined identifier 'Hidden'"))
+}
+
+///|
+test "TLC view and constraint directives preserve raw successors and concrete states" {
+  let src =
+    #|---- MODULE BoundedView ----
+    #|EXTENDS Naturals
+    #|VARIABLES x, y
+    #|Init == x = 0 /\ y \in 0..1
+    #|Next == \/ /\ x' = x + 1
+    #|           /\ y' \in 0..1
+    #|        \/ /\ x' = x
+    #|           /\ y' = 1 - y
+    #|Small == x <= 3
+    #|Natural == x \in Nat
+    #|Forward == x' > x
+    #|Same == y' = y
+    #|Project == x
+    #|Safe == x <= 3
+    #|====
+
+  let cfg =
+    #|INIT Init
+    #|NEXT Next
+    #|CONSTRAINTS Small Natural
+    #|ACTION_CONSTRAINT Forward
+    #|ACTION_CONSTRAINTS Same
+    #|VIEW Project
+  let res = @moon-tla.check_spec_sources(src, cfg)
+  assert_eq(res.status, Ok)
+  assert_eq(res.distinct_states, 4)
+  assert_eq(res.states_generated, 14)
+  assert_eq(res.diameter, 4)
+  let violation = @moon-tla.check_spec_sources(src, cfg + "\nINVARIANT Safe")
+  assert_eq(violation.status, InvariantViolation("Safe"))
+  assert_eq(violation.distinct_states, 4)
+  assert_eq(violation.trace.length(), 5)
+  assert_eq(violation.trace[4].bindings.length(), 2)
+}
+
+///|
+test "state constraints still check an excluded initial candidate" {
+  let src =
+    #|---- MODULE ExcludedInit ----
+    #|VARIABLE x
+    #|Init == x = 1
+    #|Next == FALSE
+    #|Empty == FALSE
+    #|Safe == x = 0
+    #|====
+
+  let cfg = "INIT Init\nNEXT Next\nCONSTRAINT Empty"
+  let res = @moon-tla.check_spec_sources(src, cfg)
+  assert_eq(res.status, Ok)
+  assert_eq(res.distinct_states, 0)
+  assert_eq(res.states_generated, 1)
+  let violation = @moon-tla.check_spec_sources(src, cfg + "\nINVARIANT Safe")
+  assert_eq(violation.status, InvariantViolation("Safe"))
+  assert_eq(violation.distinct_states, 0)
+  assert_eq(violation.trace.length(), 1)
+}
+
+///|
+test "action safety observes excluded transitions" {
+  let src =
+    #|---- MODULE ExcludedAction ----
+    #|VARIABLE x
+    #|Init == x = 0
+    #|Next == x' = x + 1
+    #|NoEdge == FALSE
+    #|Step == x' = x + 2
+    #|OnlyPlusTwo == [][Step]_x
+    #|====
+
+  let res = @moon-tla.check_spec_sources(
+    src, "INIT Init\nNEXT Next\nACTION_CONSTRAINT NoEdge\nPROPERTY OnlyPlusTwo",
+  )
+  assert_eq(res.status, LivenessViolation("OnlyPlusTwo"))
+  assert_eq(res.distinct_states, 1)
+  assert_eq(res.states_generated, 2)
+  assert_eq(res.trace.length(), 2)
+}
+
+///|
+test "configuration diagnoses malformed and non-boolean constraints" {
+  for
+    cfg in [
+      "CONSTRAINT VIEW Project", "VIEW First\nVIEW Second", "ACTION_CONSTRAINT",
+    ] {
+    let result = Ok(@moon-tla.parse_cfg(cfg)) catch { e => Err(e) }
+    assert_true(result is Err(@moon-tla.CfgError(_)))
+  }
+  let src =
+    #|---- MODULE InvalidFilter ----
+    #|VARIABLE x
+    #|Init == x = 0
+    #|Next == UNCHANGED x
+    #|Param(a) == a
+    #|Number == 1
+    #|====
+
+  let cfg = "INIT Init\nNEXT Next\n"
+  let bad_view = Ok(@moon-tla.check_spec_sources(src, cfg + "VIEW Param")) catch {
+    e => Err(e)
+  }
+  assert_true(bad_view is Err(@moon-tla.CfgError(_)))
+  let bad_constraint = Ok(
+    @moon-tla.check_spec_sources(src, cfg + "CONSTRAINT Number"),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(bad_constraint is Err(@moon-tla.EvalError(_)))
+}
+
+///|
+test "higher-order calls capture lexical values and can forward operators" {
+  let src =
+    #|---- MODULE HigherOrder ----
+    #|EXTENDS Naturals, Sequences, TLC
+    #|VARIABLE x
+    #|Apply(F(_), n) == F(n)
+    #|Forward(G(_), n) == Apply(G, n)
+    #|Test ==
+    #|  LET offset == 4
+    #|      Local(n) == n + offset
+    #|      WithOffset(Op(_), offset) == Forward(Op, 1) + offset
+    #|  IN /\ WithOffset(Local, 10) = 15
+    #|     /\ SelectSeq(<<1, 2, 3, 4>>, LAMBDA n : n % 2 = 0) = <<2, 4>>
+    #|     /\ SortSeq(<<3, 1, 2>>, LAMBDA a, b : a < b) = <<1, 2, 3>>
+    #|Init == x = 0
+    #|Advance(v) == v' = v + 1
+    #|Next == x < 2 /\ Advance(x)
+    #|Bad == Forward(LAMBDA a, b : a + b, 1) = 1
+    #|====
+
+  let cfg = "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\nINVARIANT "
+  let res = @moon-tla.check_spec_sources(src, cfg + "Test")
+  assert_eq(res.status, Ok)
+  assert_eq(res.distinct_states, 3)
+  let invalid = Ok(@moon-tla.check_spec_sources(src, cfg + "Bad")) catch {
+    e => Err(e)
+  }
+  assert_true(invalid is Err(@moon-tla.EvalError(_)))
+}
+
+///|
+test "bag and finite-set helpers implement finite multiset arithmetic" {
+  let expr =
+    #|LET a == "x" :> 2
+    #|    b == "x" :> 1 @@ "y" :> 3
+    #|IN /\ BagCardinality(a (+) b) = 6
+    #|   /\ a (-) b = ("x" :> 1)
+    #|   /\ a \sqsubseteq (a (+) b)
+    #|   /\ Cardinality(SubBag(a (+) b)) = 16
+    #|   /\ BagOfAll(LAMBDA v : "z", a (+) b) = ("z" :> 6)
+    #|   /\ ~IsFiniteSet(Nat)
+    #|   /\ IsFiniteSet(Seq({}))
+  assert_eq(
+    @moon-tla.eval_expr_standalone(@moon-tla.parse_expr_str(expr)),
+    Bool(true),
+  )
 }

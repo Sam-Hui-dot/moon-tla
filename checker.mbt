@@ -178,18 +178,38 @@ priv struct DeferredConstraint {
 }
 
 ///|
+priv enum ActionLabel {
+  Unnamed
+  Named(String)
+  Parameterized(String, Array[TlaVal])
+}
+
+///|
 priv struct PartialState {
   vals : Array[TlaVal?]
-  deferred : Array[DeferredConstraint]
-  action : String
+  mut deferred : Array[DeferredConstraint]?
+  action : ActionLabel
 }
 
 ///|
 fn PartialState::clone(self : PartialState) -> PartialState {
   {
     vals: self.vals.copy(),
-    deferred: self.deferred.copy(),
+    deferred: self.deferred.map(items => items.copy()),
     action: self.action,
+  }
+}
+
+///|
+fn PartialState::push_deferred(
+  self : PartialState,
+  expr : Expr,
+  scope : EvalCtx,
+) -> Unit {
+  let pending : DeferredConstraint = { expr, scope, }
+  match self.deferred {
+    Some(items) => items.push(pending)
+    None => self.deferred = Some([pending])
   }
 }
 
@@ -244,6 +264,46 @@ fn collect_unchanged_vars(
 }
 
 ///|
+fn PartialState::keep_slot(
+  self : PartialState,
+  curr : Array[TlaVal],
+  idx : Int32,
+) -> Bool {
+  match self.vals[idx] {
+    Some(existing) => existing == curr[idx]
+    None => {
+      self.vals[idx] = Some(curr[idx])
+      true
+    }
+  }
+}
+
+///|
+fn PartialState::keep_unchanged(
+  self : PartialState,
+  ctx : EvalCtx,
+  curr : Array[TlaVal],
+  target : Expr,
+) -> Bool raise TlaError {
+  match target {
+    VarSlot(idx) => self.keep_slot(curr, idx)
+    TupleLit(items) => {
+      for item in items {
+        if !self.keep_unchanged(ctx, curr, item) {
+          return false
+        }
+      }
+      true
+    }
+    _ => {
+      let slots : Array[Int32] = []
+      collect_unchanged_vars(ctx, target, slots)
+      slots.iter().all(idx => self.keep_slot(curr, idx))
+    }
+  }
+}
+
+///|
 fn match_target_var(ctx : EvalCtx, expr : Expr, is_init : Bool) -> Int32? {
   if is_init {
     match expr {
@@ -284,11 +344,16 @@ priv struct StateSolver {
   var_names : Array[String]
   is_init : Bool
   top_next_name : String
+  action_labels : Map[String, Array[(Array[TlaVal], String)]]?
 }
 
 ///|
 fn EvalCtx::with_partial(self : EvalCtx, ps : PartialState) -> EvalCtx {
-  { ..self, next: Some(ps.vals), depth: self.depth + 1, }
+  if self.next is Some(vals) && physical_equal(vals, ps.vals) {
+    self
+  } else {
+    { ..self, next: Some(ps.vals), }
+  }
 }
 
 ///|
@@ -296,14 +361,15 @@ fn EvalCtx::with_partial(self : EvalCtx, ps : PartialState) -> EvalCtx {
 /// continuation result stops enumeration all the way back to the first branch.
 fn StateSolver::solve(
   self : StateSolver,
-  ctx : EvalCtx,
+  scope : EvalCtx,
   expr : Expr,
   ps : PartialState,
   emit : (PartialState) -> Bool raise TlaError,
 ) -> Bool raise TlaError {
-  if ctx.depth > 256 {
+  if scope.depth > 256 {
     raise EvalError("maximum state predicate recursion depth (256) exceeded")
   }
+  let ctx = scope.with_partial(ps)
   match expr {
     ConjList(items) => {
       fn visit(i : Int32, ps : PartialState) -> Bool raise TlaError {
@@ -336,7 +402,7 @@ fn StateSolver::solve(
         let g = groups[gi]
         let next_gi = if pi + 1 < g.pats.length() { gi } else { gi + 1 }
         let next_pi = if pi + 1 < g.pats.length() { pi + 1 } else { 0 }
-        self.visit_domain(sub.with_partial(ps), g.domain, "quantifier domain", elem => {
+        self.visit_domain(sub, g.domain, "quantifier domain", elem => {
           visit(next_gi, next_pi, sub.with_pat(g.pats[pi], elem))
         })
       }
@@ -344,7 +410,7 @@ fn StateSolver::solve(
     }
     ForAll(groups, body) => {
       // Quantified conjunctions use the domains from the entering partial.
-      let combos = expand_bound_groups(ctx.with_partial(ps), groups)
+      let combos = expand_bound_groups(ctx, groups)
       fn visit(i : Int32, ps : PartialState) -> Bool raise TlaError {
         if i == combos.length() {
           emit(ps)
@@ -359,10 +425,7 @@ fn StateSolver::solve(
     LetIn(defs, body) => self.solve(ctx.with_local_ops(defs), body, ps, emit)
     IfThenElse(cond, then_e, else_e) => {
       let selected = Some(
-        expect_bool(
-          eval_expr(ctx.with_partial(ps), cond),
-          "action IF condition",
-        ),
+        expect_bool(eval_expr(ctx, cond), "action IF condition"),
       ) catch {
         err if is_unassigned_err(err) => None
         err => raise err
@@ -371,13 +434,13 @@ fn StateSolver::solve(
         Some(true) => self.solve(ctx, then_e, ps, emit)
         Some(false) => self.solve(ctx, else_e, ps, emit)
         None => {
-          ps.deferred.push({ expr, scope: ctx, })
+          ps.push_deferred(expr, ctx)
           emit(ps)
         }
       }
     }
     CaseExpr(arms, other) => {
-      let ectx = ctx.with_partial(ps)
+      let ectx = ctx
       for (guard_expr, body) in arms {
         if expect_bool(eval_expr(ectx, guard_expr), "action CASE guard") {
           return self.solve(ctx, body, ps, emit)
@@ -394,15 +457,7 @@ fn StateSolver::solve(
           "UNCHANGED requires a current state and cannot appear in Init",
         )
       }
-      let idxs : Array[Int32] = []
-      collect_unchanged_vars(ctx, target, idxs)
-      for idx in idxs {
-        match ps.vals[idx] {
-          None => ps.vals[idx] = Some(curr[idx])
-          Some(existing) => if existing != curr[idx] { return true }
-        }
-      }
-      emit(ps)
+      !ps.keep_unchanged(ctx, curr, target) || emit(ps)
     }
     Ident(name) =>
       match ctx.lookup_op(name) {
@@ -411,9 +466,9 @@ fn StateSolver::solve(
           !ctx.consts.contains(name) &&
           !ctx.var_index.contains(name) => {
           let labeled = if !self.is_init &&
-            ps.action.is_empty() &&
+            ps.action is Unnamed &&
             name != self.top_next_name {
-            { ..ps, action: name, }
+            { ..ps, action: Named(name), }
           } else {
             ps
           }
@@ -421,28 +476,68 @@ fn StateSolver::solve(
         }
         _ => self.solve_atomic(ctx, expr, ps, emit)
       }
-    Call(name, arg_exprs) =>
+    Call(name, arg_exprs) => {
+      if ctx.local_ops.get_arg(name) is Some(arg) && arg.definition is Some(op) {
+        let scope = { ..ctx, locals: arg.locals, local_ops: arg.local_ops, }
+        let sub = scope.bind_call(ctx, op, arg_exprs)
+        return self.solve(sub, op.body, ps, emit)
+      }
       match ctx.lookup_op(name) {
         Some(op) => {
+          if !op.operator_params.is_empty() {
+            let sub = ctx.bind_call(ctx, op, arg_exprs)
+            return self.solve(sub, op.body, ps, emit)
+          }
           if op.params.length() != arg_exprs.length() {
             raise EvalError(
               "operator '\{name}' expects \{op.params.length()} args, got \{arg_exprs.length()}",
             )
           }
-          let ectx = ctx.with_partial(ps)
-          let arg_vals = arg_exprs.map(arg => eval_expr(ectx, arg))
-          let pairs = arg_vals.mapi((i, v) => (op.params[i], v))
-          let labeled = if !self.is_init &&
-            ps.action.is_empty() &&
-            name != self.top_next_name {
-            { ..ps, action: format_action_call(name, arg_vals), }
-          } else {
-            ps
+          let ectx = ctx
+          if arg_exprs.iter().any(e => e is VarSlot(_) || e is NextVarSlot(_)) {
+            let mut scope = { ..ctx, depth: ctx.depth + 1, }
+            let subst : Map[String, Expr] = Map([])
+            for i, e in arg_exprs {
+              match e {
+                VarSlot(_) | NextVarSlot(_) => subst[op.params[i]] = e
+                _ => scope = scope.with_local(op.params[i], eval_expr(ectx, e))
+              }
+            }
+            let body = subst_instance_expr(
+              op.body,
+              subst,
+              Map([]),
+              [],
+              Map([]),
+              { next: 0, },
+            )
+            let labeled = if !self.is_init &&
+              ps.action is Unnamed &&
+              name != self.top_next_name {
+              { ..ps, action: Named(name), }
+            } else {
+              ps
+            }
+            return self.solve(scope, body, labeled, emit)
           }
-          self.solve(ctx.with_locals(pairs), op.body, labeled, emit)
+          if !self.is_init && ps.action is Unnamed && name != self.top_next_name {
+            let arg_vals = Array(capacity=arg_exprs.length())
+            let mut locals = ctx.locals
+            for i, arg in arg_exprs {
+              let v = eval_expr(ectx, arg)
+              arg_vals.push(v)
+              locals = Bind(op.params[i], v, locals)
+            }
+            let scope = { ..ctx, locals, depth: ctx.depth + 1, }
+            let labeled = { ..ps, action: Parameterized(name, arg_vals), }
+            self.solve(scope, op.body, labeled, emit)
+          } else {
+            self.solve(ctx.bind_call(ectx, op, arg_exprs), op.body, ps, emit)
+          }
         }
         None => self.solve_atomic(ctx, expr, ps, emit)
       }
+    }
     _ => self.solve_atomic(ctx, expr, ps, emit)
   }
 }
@@ -475,7 +570,7 @@ fn StateSolver::solve_atomic(
   ps : PartialState,
   emit : (PartialState) -> Bool raise TlaError,
 ) -> Bool raise TlaError {
-  let ectx = ctx.with_partial(ps)
+  let ectx = ctx
   fn assign(idx : Int32, rhs : Expr) -> Bool raise TlaError {
     let value = Some(eval_expr(ectx, rhs)) catch {
       err if is_unassigned_err(err) => None
@@ -483,7 +578,7 @@ fn StateSolver::solve_atomic(
     }
     match value {
       Some(v) => ps.vals[idx] = Some(v)
-      None => ps.deferred.push({ expr, scope: ctx, })
+      None => ps.push_deferred(expr, ctx)
     }
     emit(ps)
   }
@@ -516,7 +611,7 @@ fn StateSolver::solve_atomic(
           },
         ) catch {
           err if !started && is_unassigned_err(err) => {
-            ps.deferred.push({ expr, scope: ctx, })
+            ps.push_deferred(expr, ctx)
             emit(ps)
           }
           err => raise err
@@ -533,10 +628,41 @@ fn StateSolver::solve_atomic(
     Some(true) => emit(ps)
     Some(false) => true
     None => {
-      ps.deferred.push({ expr, scope: ctx, })
+      ps.push_deferred(expr, ctx)
       emit(ps)
     }
   }
+}
+
+///|
+fn StateSolver::format_label(
+  self : StateSolver,
+  name : String,
+  args : Array[TlaVal],
+) -> String {
+  guard self.action_labels is Some(cache) else {
+    return format_action_call(name, args)
+  }
+  let labels = match cache.get(name) {
+    Some(items) => items
+    None => {
+      let items = []
+      cache[name] = items
+      items
+    }
+  }
+  // Parameterized choices often repeat on every BFS layer. Keep the cache
+  // bounded for actions whose arguments depend on the current state.
+  for (values, label) in labels {
+    if values == args {
+      return label
+    }
+  }
+  let label = format_action_call(name, args)
+  if labels.length() < 16 {
+    labels.push((args, label))
+  }
+  label
 }
 
 ///|
@@ -547,21 +673,21 @@ fn StateSolver::finish(
   emit : (String, Array[TlaVal]) -> Bool raise TlaError,
 ) -> Bool raise TlaError {
   let phase = if self.is_init { "Init" } else { "Next" }
-  if !ps.deferred.is_empty() {
+  if ps.deferred is Some(deferred) {
     if round > self.var_names.length() {
       raise CheckError(
-        "unresolved deferred constraint in \{phase}: \{@debug.to_string(ps.deferred[0].expr)}",
+        "unresolved deferred constraint in \{phase}: \{@debug.to_string(deferred[0].expr)}",
       )
     }
     fn retry(i : Int32, seed : PartialState) -> Bool raise TlaError {
-      if i == ps.deferred.length() {
+      if i == deferred.length() {
         self.finish(seed, round + 1, emit)
       } else {
-        let d = ps.deferred[i]
+        let d = deferred[i]
         self.solve(d.scope, d.expr, seed, next => retry(i + 1, next))
       }
     }
-    return retry(0, { ..ps, deferred: [], })
+    return retry(0, { ..ps, deferred: None, })
   }
   let vals : Array[TlaVal] = Array(capacity=self.var_names.length())
   for i, slot in ps.vals {
@@ -575,10 +701,12 @@ fn StateSolver::finish(
   }
   let label = if self.is_init {
     "Initial predicate"
-  } else if ps.action.is_empty() {
-    "Action"
   } else {
-    ps.action
+    match ps.action {
+      Unnamed => "Action"
+      Named(name) => name
+      Parameterized(name, args) => self.format_label(name, args)
+    }
   }
   emit(label, vals)
 }
@@ -592,10 +720,36 @@ fn StateSolver::run(
 ) -> Unit raise TlaError {
   let empty = {
     vals: Array::make(self.var_names.length(), None),
-    deferred: [],
-    action: "",
+    deferred: None,
+    action: Unnamed,
   }
   ignore(self.solve(ctx, expr, empty, ps => self.finish(ps, 0, emit)))
+}
+
+///|
+fn visit_action_states(
+  ctx : EvalCtx,
+  curr : Array[TlaVal],
+  action_expr : Expr,
+  var_names : Array[String],
+  emit : (String, Array[TlaVal]) -> Bool raise TlaError,
+  action_labels? : Map[String, Array[(Array[TlaVal], String)]],
+) -> Unit raise TlaError {
+  let top_name = match action_expr {
+    Ident(n) => n
+    _ => ""
+  }
+  let solver : StateSolver = {
+    var_names,
+    is_init: false,
+    top_next_name: top_name,
+    action_labels,
+  }
+  solver.run(
+    { ..ctx, curr: Some(curr), next: None, at_val: None, depth: 0, },
+    action_expr,
+    emit,
+  )
 }
 
 ///|
@@ -613,24 +767,11 @@ fn eval_action_states(
       names
     }
   }
-  let top_name = match action_expr {
-    Ident(n) => n
-    _ => ""
-  }
-  let solver : StateSolver = {
-    var_names: names,
-    is_init: false,
-    top_next_name: top_name,
-  }
   let states : Array[(String, Array[TlaVal])] = []
-  solver.run(
-    { ..ctx, curr: Some(curr), next: None, at_val: None, depth: 0, },
-    action_expr,
-    (label, vals) => {
-      states.push((label, vals))
-      true
-    },
-  )
+  visit_action_states(ctx, curr, action_expr, names, (label, vals) => {
+    states.push((label, vals))
+    true
+  })
   states
 }
 
@@ -909,6 +1050,11 @@ fn resolve_expr_slots(
       }
     Call(name, args) =>
       Call(name, args.map(a => resolve_expr_slots(a, var_index, bound)))
+    Lambda(params, body) =>
+      Lambda(
+        params,
+        resolve_expr_slots(body, var_index, extend_bound(bound, params)),
+      )
     Unary(op, e) => Unary(op, resolve_expr_slots(e, var_index, bound))
     Bin(op, a, b) =>
       Bin(
@@ -1093,7 +1239,21 @@ fn build_eval_ctx(
     var_index.set(tla_mod.variables[i], i)
   }
   let defs : Map[String, OpDef] = Map([])
+  for c in tla_mod.constants {
+    if var_index.contains(c) {
+      raise CheckError(
+        "symbol '\{c}' is declared as both a constant and a variable",
+      )
+    }
+  }
   for d in tla_mod.defs {
+    if defs.contains(d.name) ||
+      var_index.contains(d.name) ||
+      tla_mod.constants.contains(d.name) {
+      raise CheckError(
+        "duplicate declaration of '\{d.name}' in '\{tla_mod.name}'",
+      )
+    }
     let bound : Set[String] = Set([])
     for p in d.params {
       bound.insert(p)
@@ -1102,7 +1262,11 @@ fn build_eval_ctx(
     defs.set(d.name, { ..d, body: resolved_body, })
   }
   for ov in cfg.overrides {
-    if !tla_mod.constants.contains(ov.0) && !defs.contains(ov.0) {
+    if !tla_mod.constants.contains(ov.0) &&
+      !defs.contains(ov.0) &&
+      ov.0 != "Nat" &&
+      ov.0 != "Int" &&
+      ov.0 != "Seq" {
       raise CfgError(
         "override of undeclared or built-in operator '\{ov.0}' is unsupported",
       )
@@ -1110,6 +1274,13 @@ fn build_eval_ctx(
     match defs.get(ov.1) {
       Some(target_def) => defs.set(ov.0, target_def)
       None => raise CfgError("override target '\{ov.1}' not found in module")
+    }
+  }
+  for (name, arity) in tla_mod.operator_constants {
+    guard defs.get(name) is Some(def) && def.params.length() == arity else {
+      raise CfgError(
+        "CONSTANT operator '\{name}' requires a .cfg override with arity \{arity}",
+      )
     }
   }
   let consts : Map[String, TlaVal] = Map([])
@@ -1183,15 +1354,47 @@ fn check_invariants_on_state(
   state : Array[TlaVal],
   invariants : Array[String],
 ) -> String? raise TlaError {
+  let scope = { ..ctx, curr: Some(state), }
   for inv_name in invariants {
-    let ok = eval_state_pred(
-      ctx,
-      state,
-      Ident(inv_name),
-      "invariant \{inv_name}",
-    )
-    if !ok {
-      return Some(inv_name)
+    match eval_expr(scope, Ident(inv_name)) {
+      Bool(true) => ()
+      Bool(false) => return Some(inv_name)
+      _ => raise EvalError("invariant \{inv_name} must evaluate to a boolean")
+    }
+  }
+  None
+}
+
+///|
+fn check_state_safety(
+  ctx : EvalCtx,
+  state : Array[TlaVal],
+  properties : Array[(String, Expr)],
+) -> String? raise TlaError {
+  for (name, expr) in properties {
+    if !eval_state_pred(ctx, state, expr, name) {
+      return Some(name)
+    }
+  }
+  None
+}
+
+///|
+fn check_step_safety(
+  ctx : EvalCtx,
+  curr : Array[TlaVal],
+  next : Array[TlaVal],
+  properties : Array[(String, Expr, Expr)],
+) -> String? raise TlaError {
+  if properties.is_empty() {
+    return None
+  }
+  let scope = { ..ctx, curr: Some(curr), next: Some(next.map(v => Some(v))), }
+  for (name, action, subscript) in properties {
+    let before = eval_vars_val(ctx, curr, subscript)
+    let after = eval_vars_val(ctx, next, subscript)
+    if before != after && !expect_bool(eval_expr(scope, action), name) {
+      return Some(name)
     }
   }
   None
@@ -1427,14 +1630,75 @@ fn status_summary_text(status : CheckStatus) -> String {
 ///|
 fn check_extends(tla_mod : TlaModule) -> Unit raise TlaError {
   for name in tla_mod.extends {
-    match name {
-      "Naturals" | "Integers" | "Sequences" | "FiniteSets" | "TLC" | "Bags" =>
-        ()
-      _ =>
-        raise CheckError(
-          "unsupported EXTENDS module '\{name}' in '\{tla_mod.name}'",
-        )
+    if !is_standard_module(name) {
+      raise CheckError(
+        "unsupported EXTENDS module '\{name}' in '\{tla_mod.name}' (supply the module source)",
+      )
     }
+  }
+}
+
+///|
+fn config_operator(
+  ctx : EvalCtx,
+  directive : String,
+  name : String,
+) -> Expr raise TlaError {
+  guard ctx.lookup_op(name) is Some(op) && op.params.is_empty() else {
+    raise CfgError("\{directive} '\{name}' must name a zero-argument operator")
+  }
+  Ident(name)
+}
+
+///|
+fn constraints_hold(
+  ctx : EvalCtx,
+  state : Array[TlaVal],
+  constraints : Array[Expr],
+) -> Bool raise TlaError {
+  for e in constraints {
+    if !eval_state_pred(ctx, state, e, "CONSTRAINT") {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn action_constraints_hold(
+  ctx : EvalCtx,
+  curr : Array[TlaVal],
+  next : Array[TlaVal],
+  constraints : Array[Expr],
+) -> Bool raise TlaError {
+  if constraints.is_empty() {
+    return true
+  }
+  let act_ctx = { ..ctx, curr: Some(curr), next: Some(next.map(v => Some(v))), }
+  for e in constraints {
+    if !expect_bool(eval_expr(act_ctx, e), "ACTION_CONSTRAINT") {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn model_fingerprint(
+  ctx : EvalCtx,
+  state : Array[TlaVal],
+  sym_spec : SymmetrySpec,
+  view : Expr?,
+  previous? : StateFingerprints,
+) -> (UInt64, UInt64) raise TlaError {
+  let canonical = if sym_spec.groups.is_empty() {
+    state
+  } else {
+    canonicalize_state(sym_spec, state)
+  }
+  match view {
+    Some(e) => fingerprint_val(eval_expr({ ..ctx, curr: Some(canonical), }, e))
+    None => search_fingerprint(canonical, previous)
   }
 }
 
@@ -1468,6 +1732,48 @@ pub fn check_module(
     }
   }
 
+  let constraints = cfg.constraints.map(name => {
+    config_operator(ctx, "CONSTRAINT", name)
+  })
+  let action_constraints = cfg.action_constraints.map(name => {
+    config_operator(ctx, "ACTION_CONSTRAINT", name)
+  })
+  let view = match cfg.view {
+    Some(name) => Some(config_operator(ctx, "VIEW", name))
+    None => None
+  }
+  let init_properties : Array[(String, Expr)] = []
+  let state_properties : Array[(String, Expr)] = []
+  let step_properties : Array[(String, Expr, Expr)] = []
+  let graph_properties : Array[String] = []
+  if constraints.is_empty() && action_constraints.is_empty() && view is None {
+    for name in cfg.properties {
+      graph_properties.push(name)
+    }
+  } else {
+    // Check implied safety predicates at the candidate, including excluded
+    // candidates and concrete edges that share a fingerprint under VIEW.
+    for name in cfg.properties {
+      let mut body = config_operator(ctx, "PROPERTY", name)
+      let seen : Set[String] = Set([])
+      while body is Ident(target) &&
+            !seen.contains(target) &&
+            ctx.lookup_op(target) is Some(op) &&
+            op.params.is_empty() {
+        seen.insert(target)
+        body = op.body
+      }
+      match body {
+        Unary(Always, StutterAction(action, subscript)) =>
+          step_properties.push((name, action, subscript))
+        Unary(Always, state) if !expr_contains_temporal(ctx, state, 0) =>
+          state_properties.push((name, state))
+        _ if !expr_contains_temporal(ctx, body, 0) =>
+          init_properties.push((name, body))
+        _ => graph_properties.push(name)
+      }
+    }
+  }
   let spec = extract_spec(tla_mod, cfg, ctx)
   // An orbit quotient does not preserve the concrete edges needed by fairness.
   let sym_spec = if options.use_symmetry && cfg.properties.is_empty() {
@@ -1489,6 +1795,7 @@ pub fn check_module(
   let mut max_depth = 0
   let mut status : CheckStatus = Ok
   let mut violation_id : Int32? = None
+  let mut excluded_violation : StoredState? = None
 
   // Seed the graph as Init yields candidates, before allocating any further
   // branches. Raw candidates consume the budget even if symmetry merges them.
@@ -1496,6 +1803,7 @@ pub fn check_module(
     var_names: tla_mod.variables,
     is_init: true,
     top_next_name: "",
+    action_labels: None,
   }
   init_solver.run(ctx, spec.init_expr, fn(_, init_vals) raise TlaError {
     if states_generated >= options.max_states {
@@ -1503,39 +1811,46 @@ pub fn check_module(
       return false
     }
     states_generated += 1
-    let canon_init = if symmetry_applied {
-      canonicalize_state(sym_spec, init_vals)
-    } else {
-      init_vals
+    let in_model = constraints_hold(ctx, init_vals, constraints)
+    let initial : StoredState = {
+      vals: init_vals,
+      depth: 0,
+      parent: -1,
+      action: "Initial predicate",
+      is_init: true,
     }
-    let fp = fingerprint_state(tla_mod.variables, canon_init)
-    if !fp_to_id.contains(fp) {
-      let id = states.length()
-      fp_to_id.set(fp, id)
-      states.push({
-        vals: init_vals,
-        depth: 0,
-        parent: -1,
-        action: "Initial predicate",
-        is_init: true,
-      })
-      adj.push([])
-      match check_invariants_on_state(ctx, init_vals, cfg.invariants) {
-        Some(inv) => {
-          status = InvariantViolation(inv)
-          violation_id = Some(id)
-          return false
-        }
-        None => ()
+    if in_model {
+      let fp = model_fingerprint(ctx, init_vals, sym_spec, view)
+      if fp_to_id.contains(fp) {
+        return true
       }
+      fp_to_id.set(fp, states.length())
+      states.push(initial)
+      adj.push([])
     }
-    true
+    if check_invariants_on_state(ctx, init_vals, cfg.invariants) is Some(inv) {
+      status = InvariantViolation(inv)
+    } else if check_state_safety(ctx, init_vals, state_properties) is Some(prop) {
+      status = LivenessViolation(prop)
+    } else if check_state_safety(ctx, init_vals, init_properties) is Some(prop) {
+      status = LivenessViolation(prop)
+    }
+    if status == Ok {
+      return true
+    }
+    if in_model {
+      violation_id = Some(states.length() - 1)
+    } else {
+      excluded_violation = Some(initial)
+    }
+    false
   })
-  if states.is_empty() && status == Ok {
+  if states_generated == 0 && status == Ok {
     raise CheckError("Init predicate produced 0 initial states")
   }
 
   // Breadth-first state-space exploration
+  let action_labels : Map[String, Array[(Array[TlaVal], String)]] = Map([])
   let mut head = 0
   while status == Ok && head < states.length() {
     let cur_id = head
@@ -1544,70 +1859,115 @@ pub fn check_module(
     if cur_state.depth > max_depth {
       max_depth = cur_state.depth
     }
-    let succs = eval_action_states(
+    let previous = if symmetry_applied || view is Some(_) {
+      None
+    } else {
+      cache_state_components(cur_state.vals)
+    }
+    let mut has_successor = false
+    visit_action_states(
       ctx,
       cur_state.vals,
       spec.next_expr,
-      var_names=tla_mod.variables,
-    )
-    if succs.is_empty() && check_deadlock {
-      status = Deadlock
-      violation_id = Some(cur_id)
-      break
-    }
-    for pair in succs {
-      let act = pair.0
-      let next_vals = pair.1
-      states_generated += 1
-      transitions += 1
-      let canon_next = if symmetry_applied {
-        canonicalize_state(sym_spec, next_vals)
-      } else {
-        next_vals
-      }
-      let fp = fingerprint_state(tla_mod.variables, canon_next)
-      match fp_to_id.get(fp) {
-        Some(existing_id) => adj[cur_id].push((existing_id, act))
-        None => {
-          if states.length() >= options.max_states {
-            status = StateLimitReached(options.max_states)
-            break
+      tla_mod.variables,
+      (act, next_vals) => {
+        has_successor = true
+        states_generated += 1
+        transitions += 1
+        let in_model = constraints_hold(ctx, next_vals, constraints) &&
+          action_constraints_hold(
+            ctx,
+            cur_state.vals,
+            next_vals,
+            action_constraints,
+          )
+        let depth = cur_state.depth + 1
+        let mut newly_stored : Int32? = None
+        let mut seen = false
+        if in_model {
+          let fp = model_fingerprint(ctx, next_vals, sym_spec, view, previous?)
+          if fp_to_id.get(fp) is Some(id) {
+            adj[cur_id].push((id, act))
+            if step_properties.is_empty() {
+              return true
+            }
+            seen = true
+          } else {
+            if states.length() >= options.max_states {
+              status = StateLimitReached(options.max_states)
+              return false
+            }
+            let id = states.length()
+            if depth > max_depth {
+              max_depth = depth
+            }
+            fp_to_id.set(fp, id)
+            states.push({
+              vals: next_vals,
+              depth,
+              parent: cur_id,
+              action: act,
+              is_init: false,
+            })
+            adj.push([])
+            adj[cur_id].push((id, act))
+            newly_stored = Some(id)
           }
-          let nid = states.length()
-          let ndepth = cur_state.depth + 1
-          if ndepth > max_depth {
-            max_depth = ndepth
+        }
+        if !seen {
+          if check_invariants_on_state(ctx, next_vals, cfg.invariants)
+            is Some(inv) {
+            status = InvariantViolation(inv)
+          } else if check_state_safety(ctx, next_vals, state_properties)
+            is Some(prop) {
+            status = LivenessViolation(prop)
           }
-          fp_to_id.set(fp, nid)
-          states.push({
+        }
+        if status == Ok &&
+          check_step_safety(ctx, cur_state.vals, next_vals, step_properties)
+          is Some(prop) {
+          status = LivenessViolation(prop)
+        }
+        if status == Ok {
+          return true
+        }
+        if newly_stored is Some(id) {
+          violation_id = Some(id)
+        } else {
+          excluded_violation = Some({
             vals: next_vals,
-            depth: ndepth,
+            depth,
             parent: cur_id,
             action: act,
             is_init: false,
           })
-          adj.push([])
-          adj[cur_id].push((nid, act))
-          match check_invariants_on_state(ctx, next_vals, cfg.invariants) {
-            Some(inv) => {
-              status = InvariantViolation(inv)
-              violation_id = Some(nid)
-              break
-            }
-            None => ()
-          }
         }
-      }
+        false
+      },
+      action_labels~,
+    )
+    if !has_successor && check_deadlock {
+      status = Deadlock
+      violation_id = Some(cur_id)
     }
   }
 
+  let distinct_states = states.length()
+  if excluded_violation is Some(st) {
+    violation_id = Some(distinct_states)
+    states.push(st)
+    adj.push([])
+    if st.parent >= 0 {
+      adj[st.parent].push((distinct_states, st.action))
+    }
+  }
   let mut trace : Array[TraceStep] = []
   let mut lasso_loop_start : Int32? = None
 
   match violation_id {
     Some(vid) => trace = reconstruct_bfs_trace(tla_mod.variables, states, vid)
     None =>
-      if status == Ok && !cfg.properties.is_empty() {
+      if status == Ok && !graph_properties.is_empty() {
         match
           check_liveness_properties(
             ctx,
@@ -1616,8 +1976,10 @@ pub fn check_module(
             adj,
             fp_to_id,
             sym_spec,
-            symmetry_applied,
-            cfg.properties,
+            view,
+            constraints,
+            action_constraints,
+            graph_properties,
             spec.fairness,
           ) {
           Some((prop_name, ltrace, loop_idx, viol_state)) => {
@@ -1648,8 +2010,8 @@ pub fn check_module(
     status,
     status_text: status_summary_text(status),
     states_generated,
-    distinct_states: states.length(),
-    diameter: if states.is_empty() {
+    distinct_states,
+    diameter: if distinct_states == 0 {
       0
     } else {
       max_depth + 1
@@ -1686,7 +2048,7 @@ pub fn check_spec_sources(
 }
 
 ///|
-/// Check a TLA+ specification alongside external library module sources for `INSTANCE ModName [WITH ...]`.
+/// Check a TLA+ specification alongside external library sources for `EXTENDS` and `INSTANCE`.
 pub fn check_spec_sources_with_modules(
   tla_src : String,
   cfg_src : String,

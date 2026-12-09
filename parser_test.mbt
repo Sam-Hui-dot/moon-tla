@@ -143,12 +143,10 @@ test "proof statements parse separately from executable definitions" {
 }
 
 ///|
-test "proofs and higher-order parameters produce explicit parse diagnostics" {
+test "proofs and malformed operator parameters produce explicit parse diagnostics" {
   let samples = [
     ("THEOREM TRUE\nPROOF OBVIOUS", "proof scripts are unsupported"),
-    (
-      "ChooseOne(S, P(_)) == S", "higher-order operator parameters are unsupported",
-    ),
+    ("ChooseOne(S, P(x)) == S", "expected keyword '_'"),
   ]
   for (body, expected) in samples {
     let src = "---- MODULE Unsupported ----\n\{body}\n===="

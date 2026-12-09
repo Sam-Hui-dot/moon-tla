@@ -81,6 +81,22 @@ fn parse_cfg_value(p : Parser) -> CfgValue raise TlaError {
 }
 
 ///|
+fn parse_cfg_names(
+  p : Parser,
+  section : String,
+  names : Array[String],
+) -> Unit raise TlaError {
+  let start = names.length()
+  while p.peek().kind is Ident(name) && !is_cfg_section_kw(name) {
+    let _ = p.advance()
+    names.push(name)
+  }
+  if names.length() == start {
+    raise CfgError("\{section} expects an operator name")
+  }
+}
+
+///|
 /// Parse a standard TLC `.cfg` file string into `TlaConfig`.
 pub fn parse_cfg(src : String) -> TlaConfig raise TlaError {
   let tokens = lex_tla(src)
@@ -93,6 +109,9 @@ pub fn parse_cfg(src : String) -> TlaConfig raise TlaError {
   let constants : Array[(String, CfgValue)] = []
   let overrides : Array[(String, String)] = []
   let mut symmetry : String? = None
+  let constraints : Array[String] = []
+  let action_constraints : Array[String] = []
+  let mut view : String? = None
   let mut check_deadlock = true
 
   while p.peek().kind != Eof {
@@ -137,6 +156,25 @@ pub fn parse_cfg(src : String) -> TlaConfig raise TlaError {
       Ident("SYMMETRY") => {
         let _ = p.advance()
         symmetry = Some(p.expect_ident())
+      }
+      Ident("CONSTRAINT") | Ident("CONSTRAINTS") => {
+        let _ = p.advance()
+        parse_cfg_names(p, "CONSTRAINT", constraints)
+      }
+      Ident("ACTION_CONSTRAINT") | Ident("ACTION_CONSTRAINTS") => {
+        let _ = p.advance()
+        parse_cfg_names(p, "ACTION_CONSTRAINT", action_constraints)
+      }
+      Ident("VIEW") => {
+        let _ = p.advance()
+        if view is Some(_) {
+          raise CfgError("VIEW can appear only once")
+        }
+        guard p.peek().kind is Ident(name) && !is_cfg_section_kw(name) else {
+          raise CfgError("VIEW expects an operator name")
+        }
+        let _ = p.advance()
+        view = Some(name)
       }
       Ident("CHECK_DEADLOCK") => {
         let _ = p.advance()
@@ -195,6 +233,9 @@ pub fn parse_cfg(src : String) -> TlaConfig raise TlaError {
     constants,
     overrides,
     symmetry,
+    constraints,
+    action_constraints,
+    view,
     check_deadlock,
   }
 }
@@ -207,6 +248,9 @@ pub fn default_config(
   invariants~ : Array[String] = [],
   properties~ : Array[String] = [],
   constants~ : Array[(String, CfgValue)] = [],
+  constraints~ : Array[String] = [],
+  action_constraints~ : Array[String] = [],
+  view~ : String? = None,
   check_deadlock~ : Bool = true,
 ) -> TlaConfig {
   {
@@ -218,6 +262,9 @@ pub fn default_config(
     constants,
     overrides: [],
     symmetry: None,
+    constraints,
+    action_constraints,
+    view,
     check_deadlock,
   }
 }

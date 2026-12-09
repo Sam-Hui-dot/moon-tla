@@ -141,6 +141,9 @@ pub(all) enum BinOp {
   Cross
   MapTo
   MergeFunc
+  BagAdd
+  BagSubtract
+  BagSubset
 }
 
 ///|
@@ -169,6 +172,7 @@ pub extend FairnessKind with Eq::{not_equal, equal}
 pub(all) struct OpDef {
   name : String
   params : Array[String]
+  operator_params : Array[(String, Int32)]
   body : Expr
   is_local : Bool
 }
@@ -192,6 +196,7 @@ pub(all) enum Expr {
   NextVarSlot(Int32)
   At
   Call(String, Array[Expr])
+  Lambda(Array[String], Expr)
   Unary(UnaryOp, Expr)
   Bin(BinOp, Expr, Expr)
   ConjList(Array[Expr])
@@ -247,6 +252,7 @@ pub(all) struct TlaModule {
   name : String
   extends : Array[String]
   constants : Array[String]
+  operator_constants : Array[(String, Int32)]
   variables : Array[String]
   assumes : Array[Expr]
   instances : Array[InstanceDecl]
@@ -299,6 +305,9 @@ pub(all) struct TlaConfig {
   constants : Array[(String, CfgValue)]
   overrides : Array[(String, String)]
   symmetry : String?
+  constraints : Array[String]
+  action_constraints : Array[String]
+  view : String?
   check_deadlock : Bool
 }
 

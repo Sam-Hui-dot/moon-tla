@@ -34,6 +34,9 @@ fn val_tag(v : TlaVal) -> Int32 {
 ///|
 /// Deterministic total order over all canonical `TlaVal` values.
 pub fn compare_val(a : TlaVal, b : TlaVal) -> Int32 {
+  if physical_equal(a, b) {
+    return 0
+  }
   let ta = val_tag(a)
   let tb = val_tag(b)
   if ta != tb {
@@ -107,18 +110,29 @@ pub extend TlaVal with Compare::{op_lt, op_le, op_ge, compare, op_gt}
 ///|
 /// Build a canonical sorted, deduplicated TLA+ set.
 pub fn make_set(items : Array[TlaVal]) -> TlaVal {
-  if items.is_empty() {
-    return Set([])
+  normalize_set(items.copy())
+}
+
+///|
+/// Normalize an owned array without copying its values.
+fn normalize_set(items : Array[TlaVal]) -> TlaVal {
+  if items.length() < 2 {
+    return Set(items)
   }
-  let sorted = items.copy()
-  sorted.sort_by(compare_val)
-  let dedup : Array[TlaVal] = [sorted[0]]
-  for i = 1; i < sorted.length(); i = i + 1 {
-    if compare_val(sorted[i], dedup[dedup.length() - 1]) != 0 {
-      dedup.push(sorted[i])
+  items.sort_by(compare_val)
+  let mut unique = 1
+  for i = 1; i < items.length(); i = i + 1 {
+    if compare_val(items[i], items[unique - 1]) != 0 {
+      if unique != i {
+        items[unique] = items[i]
+      }
+      unique += 1
     }
   }
-  Set(dedup)
+  while items.length() > unique {
+    ignore(items.pop())
+  }
+  Set(items)
 }
 
 ///|
@@ -243,6 +257,25 @@ pub fn set_contains(elems : Array[TlaVal], target : TlaVal) -> Bool {
 }
 
 ///|
+fn func_entry_index(entries : Array[(TlaVal, TlaVal)], key : TlaVal) -> Int32 {
+  let mut lo = 0
+  let mut hi = entries.length() - 1
+  while lo <= hi {
+    let mid = lo + (hi - lo) / 2
+    let c = compare_val(entries[mid].0, key)
+    if c == 0 {
+      return mid
+    }
+    if c < 0 {
+      lo = mid + 1
+    } else {
+      hi = mid - 1
+    }
+  }
+  -1
+}
+
+///|
 /// Look up a key in a `Tuple` or `Func`.
 pub fn func_lookup(f : TlaVal, key : TlaVal) -> TlaVal? {
   match f {
@@ -257,20 +290,12 @@ pub fn func_lookup(f : TlaVal, key : TlaVal) -> TlaVal? {
         _ => None
       }
     Func(entries) => {
-      let mut lo = 0
-      let mut hi = entries.length() - 1
-      while lo <= hi {
-        let mid = lo + (hi - lo) / 2
-        let c = compare_val(entries[mid].0, key)
-        if c == 0 {
-          return Some(entries[mid].1)
-        } else if c < 0 {
-          lo = mid + 1
-        } else {
-          hi = mid - 1
-        }
+      let i = func_entry_index(entries, key)
+      if i >= 0 {
+        Some(entries[i].1)
+      } else {
+        None
       }
-      None
     }
     _ => None
   }
@@ -427,9 +452,23 @@ fn Hasher128::mix_u64(self : Hasher128, x : UInt64) -> Unit {
 
 ///|
 fn Hasher128::mix_str(self : Hasher128, s : String) -> Unit {
-  self.mix_u64(s.length().to_uint64())
-  for ch in s {
-    self.mix_u64(ch.to_int().to_uint64())
+  let len = s.length()
+  self.mix_u64(len.to_uint64())
+  let mut i = 0
+  while i < len {
+    let hi = s.code_unit_at(i).to_int()
+    i += 1
+    if hi >= 0xD800 && hi <= 0xDBFF && i < len {
+      let lo = s.code_unit_at(i).to_int()
+      if lo >= 0xDC00 && lo <= 0xDFFF {
+        self.mix_u64(
+          (0x10000 + ((hi - 0xD800) << 10) + lo - 0xDC00).to_uint64(),
+        )
+        i += 1
+        continue
+      }
+    }
+    self.mix_u64(hi.to_uint64())
   }
 }
 
@@ -496,6 +535,63 @@ pub fn fingerprint_state(
   for i = 0; i < values.length(); i = i + 1 {
     h.mix_u64(i.to_uint64())
     h.mix_val(values[i])
+  }
+  (h.h1, h.h2)
+}
+
+///|
+fn has_components(v : TlaVal) -> Bool {
+  v is Set(_) || v is Tuple(_) || v is Func(_)
+}
+
+///|
+priv struct StateFingerprints {
+  values : Array[TlaVal]
+  fingerprints : Array[(UInt64, UInt64)]
+}
+
+///|
+fn cache_state_components(values : Array[TlaVal]) -> StateFingerprints? {
+  let mut fingerprints : Array[(UInt64, UInt64)]? = None
+  for i, value in values {
+    if has_components(value) {
+      let cache = match fingerprints {
+        Some(items) => items
+        None => {
+          let items = Array::make(values.length(), (0UL, 0UL))
+          fingerprints = Some(items)
+          items
+        }
+      }
+      cache[i] = fingerprint_val(value)
+    }
+  }
+  fingerprints.map(items => { values, fingerprints: items, })
+}
+
+///|
+/// Hash nested values independently so unchanged subtrees can reuse the
+/// dequeued state's component hashes across all of its successors.
+fn search_fingerprint(
+  values : Array[TlaVal],
+  previous : StateFingerprints?,
+) -> (UInt64, UInt64) {
+  let h = Hasher128::new()
+  h.mix_u64(values.length().to_uint64())
+  for i, value in values {
+    h.mix_u64(i.to_uint64())
+    if has_components(value) {
+      let (a, b) = match previous {
+        Some(cache) if physical_equal(cache.values[i], value) =>
+          cache.fingerprints[i]
+        _ => fingerprint_val(value)
+      }
+      h.mix_u64(8UL)
+      h.mix_u64(a)
+      h.mix_u64(b)
+    } else {
+      h.mix_val(value)
+    }
   }
   (h.h1, h.h2)
 }

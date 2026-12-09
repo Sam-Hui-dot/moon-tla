@@ -47,24 +47,29 @@ fn parent_dir_prefix(path : String) -> String {
 }
 
 ///|
-async fn load_tla_with_instances(tla_path : String) -> @moon-tla.TlaModule {
+async fn load_tla_with_modules(tla_path : String) -> @moon-tla.TlaModule {
   let tla_src = @fs.read_file(tla_path).text()
   let mods = @moon-tla.parse_modules(tla_src)
   let main_raw = mods[0]
-  if main_raw.instances.is_empty() {
-    return main_raw
-  }
   let lib_mods : Map[String, @moon-tla.TlaModule] = Map([])
-  for m in mods {
-    lib_mods[m.name] = m
-  }
-  let dir = parent_dir_prefix(tla_path)
   let pending : Array[String] = []
-  for inst in main_raw.instances {
-    if !lib_mods.contains(inst.module_name) {
-      pending.push(inst.module_name)
+  fn add_module(m : @moon-tla.TlaModule) -> Unit {
+    lib_mods[m.name] = m
+    for name in m.extends {
+      if !@moon-tla.is_standard_module(name) {
+        pending.push(name)
+      }
+    }
+    for inst in m.instances {
+      if !@moon-tla.is_standard_module(inst.module_name) {
+        pending.push(inst.module_name)
+      }
     }
   }
+  for m in mods {
+    add_module(m)
+  }
+  let dir = parent_dir_prefix(tla_path)
   let mut idx = 0
   while idx < pending.length() {
     let mname = pending[idx]
@@ -73,14 +78,19 @@ async fn load_tla_with_instances(tla_path : String) -> @moon-tla.TlaModule {
       continue
     }
     let dep_path = "\{dir}\{mname}.tla"
-    let dep_src = @fs.read_file(dep_path).text()
+    let dep_src = @fs.read_file(dep_path).text() catch {
+      err =>
+        raise @moon-tla.TlaError::CheckError(
+          "cannot load module '\{mname}' from '\{dep_path}': \{@moon-tla.error_message(err)}",
+        )
+    }
     for dm in @moon-tla.parse_modules(dep_src) {
-      lib_mods[dm.name] = dm
-      for sub_inst in dm.instances {
-        if !lib_mods.contains(sub_inst.module_name) {
-          pending.push(sub_inst.module_name)
-        }
-      }
+      add_module(dm)
+    }
+    if !lib_mods.contains(mname) {
+      raise @moon-tla.TlaError::CheckError(
+        "'\{dep_path}' does not declare module '\{mname}'",
+      )
     }
   }
   @moon-tla.expand_instances(main_raw, lib_mods)
@@ -170,7 +180,7 @@ async fn cmd_check(args : Array[String]) -> Int32 {
     }
   }
 
-  let tla_mod = load_tla_with_instances(tla_path)
+  let tla_mod = load_tla_with_modules(tla_path)
 
   let base_cfg = match cfg_path {
     Some(cp) => @moon-tla.parse_cfg(@fs.read_file(cp).text())
@@ -185,7 +195,7 @@ async fn cmd_check(args : Array[String]) -> Int32 {
     props.push(prop)
   }
   let cfg : @moon-tla.TlaConfig = {
-    specification: base_cfg.specification,
+    ..base_cfg,
     init: match init_ov {
       Some(v) => Some(v)
       None => base_cfg.init
@@ -196,9 +206,6 @@ async fn cmd_check(args : Array[String]) -> Int32 {
     },
     invariants: invs,
     properties: props,
-    constants: base_cfg.constants,
-    overrides: base_cfg.overrides,
-    symmetry: base_cfg.symmetry,
     check_deadlock: if no_deadlock {
       false
     } else {
@@ -243,7 +250,7 @@ async fn cmd_parse(args : Array[String]) -> Int32 {
         raise @moon-tla.TlaError::InvalidInput("unknown option: \{other}")
     }
   }
-  let tla_mod = load_tla_with_instances(tla_path)
+  let tla_mod = load_tla_with_modules(tla_path)
   let def_names : Array[String] = []
   for d in tla_mod.defs {
     def_names.push(d.name)

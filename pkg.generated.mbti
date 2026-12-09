@@ -15,13 +15,17 @@ pub fn check_options(max_states? : Int32, max_graph_nodes? : Int32, check_deadlo
 
 pub fn check_spec_sources(String, String, options? : CheckOptions) -> CheckResult raise TlaError
 
+pub fn check_spec_sources_with_modules(String, String, Array[String], options? : CheckOptions) -> CheckResult raise TlaError
+
 pub fn compare_val(TlaVal, TlaVal) -> Int32
 
-pub fn default_config(init? : String, next? : String, invariants? : Array[String], properties? : Array[String], constants? : Array[(String, CfgValue)], check_deadlock? : Bool) -> TlaConfig
+pub fn default_config(init? : String, next? : String, invariants? : Array[String], properties? : Array[String], constants? : Array[(String, CfgValue)], constraints? : Array[String], action_constraints? : Array[String], view? : String?, check_deadlock? : Bool) -> TlaConfig
 
 pub fn error_message(Error) -> String
 
 pub fn eval_expr_standalone(Expr, constants? : Array[(String, TlaVal)]) -> TlaVal raise TlaError
+
+pub fn expand_instances(TlaModule, Map[String, TlaModule]) -> TlaModule raise TlaError
 
 pub fn fingerprint_state(Array[String], Array[TlaVal]) -> (UInt64, UInt64)
 
@@ -33,6 +37,8 @@ pub fn func_domain(TlaVal) -> TlaVal raise TlaError
 
 pub fn func_lookup(TlaVal, TlaVal) -> TlaVal?
 
+pub fn is_standard_module(String) -> Bool
+
 pub fn make_func(Array[(TlaVal, TlaVal)]) -> TlaVal
 
 pub fn make_set(Array[TlaVal]) -> TlaVal
@@ -42,6 +48,8 @@ pub fn parse_cfg(String) -> TlaConfig raise TlaError
 pub fn parse_expr_str(String) -> Expr raise TlaError
 
 pub fn parse_module(String) -> TlaModule raise TlaError
+
+pub fn parse_modules(String) -> Array[TlaModule] raise TlaError
 
 pub fn render_result_markdown(CheckResult) -> String
 
@@ -101,6 +109,9 @@ pub(all) enum BinOp {
   Cross
   MapTo
   MergeFunc
+  BagAdd
+  BagSubtract
+  BagSubset
 }
 pub fn BinOp::equal(Self, Self) -> Bool
 pub fn BinOp::not_equal(Self, Self) -> Bool
@@ -208,8 +219,11 @@ pub(all) enum Expr {
   StrLit(String)
   BuiltinSet(String)
   Ident(String)
+  VarSlot(Int32)
+  NextVarSlot(Int32)
   At
   Call(String, Array[Expr])
+  Lambda(Array[String], Expr)
   Unary(UnaryOp, Expr)
   Bin(BinOp, Expr, Expr)
   ConjList(Array[Expr])
@@ -275,9 +289,22 @@ pub fn GraphNode::to_json(Self) -> @json.Json
 pub fn GraphNode::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct InstanceDecl {
+  alias_name : String?
+  params : Array[String]
+  module_name : String
+  subst : Array[(String, Expr)]
+  is_local : Bool
+}
+pub fn InstanceDecl::equal(Self, Self) -> Bool
+pub fn InstanceDecl::not_equal(Self, Self) -> Bool
+pub fn InstanceDecl::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct OpDef {
   name : String
   params : Array[String]
+  operator_params : Array[(String, Int32)]
   body : Expr
   is_local : Bool
 }
@@ -295,6 +322,9 @@ pub(all) struct TlaConfig {
   constants : Array[(String, CfgValue)]
   overrides : Array[(String, String)]
   symmetry : String?
+  constraints : Array[String]
+  action_constraints : Array[String]
+  view : String?
   check_deadlock : Bool
 }
 pub fn TlaConfig::equal(Self, Self) -> Bool
@@ -306,8 +336,10 @@ pub(all) struct TlaModule {
   name : String
   extends : Array[String]
   constants : Array[String]
+  operator_constants : Array[(String, Int32)]
   variables : Array[String]
   assumes : Array[Expr]
+  instances : Array[InstanceDecl]
   defs : Array[OpDef]
 }
 pub fn TlaModule::equal(Self, Self) -> Bool
