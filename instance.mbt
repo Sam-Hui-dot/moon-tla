@@ -687,7 +687,7 @@ pub fn is_standard_module(name : String) -> Bool {
     | "Bags"
     | "TLAPS"
     | "FiniteSetTheorems" => true
-    _ => false
+    _ => is_extension_module(name)
   }
 }
 
@@ -717,7 +717,8 @@ fn expand_instances_path(
   let expanded_defs : Array[OpDef] = []
   let inherited_defs : Map[String, OpDef] = Map([])
   for name in main_mod.extends {
-    if is_standard_module(name) {
+    if is_standard_module(name) &&
+      (!is_extension_module(name) || !library_mods.contains(name)) {
       if !extends.contains(name) {
         extends.push(name)
       }
@@ -817,6 +818,10 @@ fn expand_instances_path(
 
   for inst in main_mod.instances {
     if is_standard_module(inst.module_name) &&
+      (
+        !is_extension_module(inst.module_name) ||
+        !library_mods.contains(inst.module_name)
+      ) &&
       inst.alias_name is None &&
       inst.subst.is_empty() {
       continue

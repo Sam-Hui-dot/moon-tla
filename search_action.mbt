@@ -9,7 +9,7 @@ priv enum SearchOperation {
 priv enum SearchAction {
   Direct(String, Array[SearchOperation])
   ProfiledDirect(Int32, String, Array[SearchOperation])
-  Solve(ActionLabel, LocalEnv, Expr)
+  Solve(ActionLabel, LocalEnv, Expr, Array[SearchPredicate])
 }
 
 ///|
@@ -160,22 +160,24 @@ fn prepare_search_actions(
   ctx : EvalCtx,
   expr : Expr,
   slots : Int32,
+  compile_guards~ : Bool = false,
 ) -> Array[SearchAction]? {
   let root = if expr is Ident(name) { name } else { "" }
   let actions = []
-  let mut direct = false
+  let mut optimized = false
   fn compile(
     scope : EvalCtx,
     expr : Expr,
     action : ActionLabel,
     level : Int32,
     row : Int32,
+    guards : Array[SearchPredicate],
   ) -> Bool {
     if level > 32 || actions.length() >= 256 {
       return false
     }
     match expr {
-      ProfileBranch(id, body) => compile(scope, body, action, level, id)
+      ProfileBranch(id, body) => compile(scope, body, action, level, id, guards)
       Ident(name) if scope.lookup_op(name) is Some(op) &&
         op.params.is_empty() &&
         !scope.locals.contains(name) &&
@@ -186,7 +188,7 @@ fn prepare_search_actions(
         } else {
           action
         }
-        compile(scope, op.body, action, level + 1, row)
+        compile(scope, op.body, action, level + 1, row, guards)
       }
       Call(name, args) if scope.lookup_op(name) is Some(op) &&
         op.operator_params.is_empty() &&
@@ -203,7 +205,7 @@ fn prepare_search_actions(
         } else {
           action
         }
-        compile(bound, op.body, action, level + 1, row)
+        compile(bound, op.body, action, level + 1, row, guards)
       }
       Exists(groups, body) => {
         // Specialize only small statically bound domains.
@@ -214,21 +216,59 @@ fn prepare_search_actions(
           return false
         }
         combinations.all(combo => {
-          compile(scope.with_locals(combo.0), body, action, level + 1, row)
+          compile(
+            scope.with_locals(combo.0),
+            body,
+            action,
+            level + 1,
+            row,
+            guards,
+          )
         })
       }
       DisjList(items) =>
-        items.all(item => compile(scope, item, action, level + 1, row))
+        items.all(item => compile(scope, item, action, level + 1, row, guards))
       Bin(Or, left, right) =>
-        compile(scope, left, action, level + 1, row) &&
-        compile(scope, right, action, level + 1, row)
+        compile(scope, left, action, level + 1, row, guards) &&
+        compile(scope, right, action, level + 1, row, guards)
+      Bin(And, lhs, rhs) if compile_guards &&
+        compile_search_predicate(scope, lhs, "action guard", { val: 64, })
+        is Some(check_guard) &&
+        search_reads_current(scope, lhs) => {
+        let guarded = guards.copy()
+        guarded.push(check_guard)
+        compile(scope, rhs, action, level + 1, row, guarded)
+      }
       _ => {
         let writes = FixedArray::make(slots, false)
-        let operations = []
+        let operations = guards.map(check_guard => {
+          SearchOperation::Guard(check_guard)
+        })
         if !search_operations(scope, expr, writes, operations) ||
           !writes.iter().all(x => x) {
           let body = if row < 0 { expr } else { ProfileBranch(row, expr) }
-          actions.push(Solve(action, scope.locals, body))
+          let tests = guards.copy()
+          // A pure leading guard can reject this branch before allocating
+          // the solver's partial state or evaluating any assignments.
+          if compile_guards {
+            let prefix = match expr {
+              ConjList(items) => items
+              Bin(And, first, _) => [first]
+              _ => []
+            }
+            for item in prefix {
+              guard search_reads_current(scope, item) &&
+                compile_search_predicate(scope, item, "action guard", {
+                  val: 64,
+                })
+                is Some(check_guard) else {
+                break
+              }
+              tests.push(check_guard)
+            }
+          }
+          optimized = optimized || !tests.is_empty()
+          actions.push(Solve(action, scope.locals, body, tests))
           return true
         }
         let label = match action {
@@ -241,12 +281,12 @@ fn prepare_search_actions(
         } else {
           actions.push(ProfiledDirect(row, label, operations))
         }
-        direct = true
+        optimized = true
         true
       }
     }
   }
-  if compile(ctx, expr, Unnamed, 0, -1) && direct {
+  if compile(ctx, expr, Unnamed, 0, -1, []) && optimized {
     Some(actions)
   } else {
     None
@@ -286,7 +326,17 @@ fn visit_search_actions(
           return
         }
       }
-      Solve(action, locals, body) => {
+      Solve(action, locals, body, guards) => {
+        let mut enabled = true
+        for check_guard in guards {
+          if !check_guard(curr) {
+            enabled = false
+            break
+          }
+        }
+        if !enabled {
+          continue
+        }
         let solver : StateSolver = {
           var_names: names,
           is_init: false,

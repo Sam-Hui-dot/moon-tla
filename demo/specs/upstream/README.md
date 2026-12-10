@@ -1,6 +1,6 @@
 # Upstream TLA+ Examples
 
-The 96 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+The 103 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
 
 | Local model | Path under upstream `specifications/` | Configuration |
 | --- | --- | --- |
@@ -72,13 +72,27 @@ The 96 example `.tla` files in this directory are byte-for-byte copies from [tla
 
 T5 adds 12 verbatim TLA+ files and 8 verbatim upstream configurations. The other 25 configurations vary parameters while keeping the original operators under test. Use the two FlashProtocol upstream configurations for the original parameter bounds. The new models are checked against Java TLC v1.7.4 for verdict, distinct states, generated states and depth.
 
-The verifier runs both checkers on 218 configurations across 55 upstream models. It compares full assignments, initial states and directed edges for the 82 T4 configurations. Local `.cfg` files select and bound operators without rewriting example sources.
+The verifier runs both checkers on 264 configurations across 62 upstream models. It compares full assignments, initial states and directed edges for the 82 T4 configurations. Local `.cfg` files select and bound operators without rewriting example sources.
 
 The `_libraries` directory supplies pinned CommunityModules source and the proof library modules used by Java SANY. The runnable EWD998 directories include the relevant CommunityModules source alongside the example modules. [Library origins and licenses](../../../THIRD_PARTY_NOTICES.md#3-conformance-library-sources)
 
+## T6 additions
+
+| Local model | Path under upstream specifications | Configurations | Checks and bounds |
+| --- | --- | ---: | --- |
+| `MCBinarySearch` | `LoopInvariance/{MCBinarySearch,BinarySearch}.tla` | 16 | Four value-domain sizes by four sequence-length bounds, with the original result, type and inductive invariants and termination property. |
+| `MCDistributedReplicatedLog` | `FiniteMonotonic/{MCDistributedReplicatedLog,DistributedReplicatedLog}.tla` | 12 | Two or three servers, one or two values, lag one through three. Checks the original type and bounded-lag invariants and prefix-removing view. |
+| `MCtcp` | `tcp/{MCtcp,tcp}.tla` | 1 | Verbatim TLC configuration including type, inductive and temporal checks, the retransmission state constraint and the active-open action constraint. |
+| `Queens` | `N-Queens/Queens.tla` | 7 | Board sizes one through four for safety and fair termination, plus three `NoSolutions` cases. |
+| `MCEcho` | `echo/{MCEcho,Echo,Relation}.tla` | 2 | Verbatim upstream complete-graph configuration and a local configuration using the original `R2` connected-graph choice. |
+| `EWD687aPlusCal` | `ewd687a/EWD687aPlusCal.tla` | 4 | Queue bounds one through four, with the original predicates and liveness property. |
+| `Slush` | `SlushProtocol/Slush.tla` | 4 | One through four iterations of the original two-node model, with the type invariant. |
+
+The seven additional `.tla` files and the TCP and Echo upstream configurations are byte-for-byte copies. Echo, EWD687aPlusCal and Slush also run through the fresh translation oracle. Echo compares moon-tla’s built-in relation operators against the original MIT-licensed `Relation.tla` used by Java TLC. TLC reads the pinned MIT-licensed `SequencesExt` and `FiniteSetsExt` sources in `_libraries`. The replicated-log configs focus on safety because the original `AllExtending` property embeds a primed action in a temporal formula. The original BinarySearch configuration can enumerate more than 50,000 functions.
+
 ## Fresh PlusCal translations
 
-`demo/verify_tlc.py` removes the vendored translation from the algorithm module before compiling with Java `pcal.trans` and MoonBit. It compares both translations with the vendored Java baseline and runs the MoonBit translation through the native checker. The PlusCal suite adds 16 configurations across eight source algorithms.
+`demo/verify_tlc.py` removes the vendored translation from the algorithm module before compiling with Java `pcal.trans` and MoonBit. It compares both translations with the vendored Java baseline and runs the MoonBit translation through the native checker. The PlusCal suite runs 39 configurations across nine source algorithms.
 
 | PlusCal source | Path under upstream `specifications/` | Configurations |
 | --- | --- | --- |
@@ -86,7 +100,8 @@ The `_libraries` directory supplies pinned CommunityModules source and the proof
 | `DijkstraMutex` | `dijkstra-mutex/DijkstraMutex.tla` | The existing two-process mutual exclusion case. |
 | `DiningPhilosophersPCal` | `DiningPhilosophers/DiningPhilosophersPCal.tla` | The original five-philosopher configuration and the existing 2, 3, 4, 6 and 7 variants. |
 | `QueensPluscal` | `N-Queens/QueensPluscal.tla` | Local 4-queens safety and termination checks using upstream `LiveSpec`, plus `NoSolutions` and unfair-termination counterexamples. |
-| `Echo` | `echo/{Echo,MCEcho,Relation}.tla` | Local configuration uses the original three-node complete graph and invariants, entering through `Spec`. |
-| `EWD687aPlusCal` | `ewd687a/EWD687aPlusCal.tla` | Local two-node termination detection with the original state constraint, invariants and liveness property. |
+| `Echo` | `echo/{Echo,MCEcho,Relation}.tla` | The original complete graph and local `R2` connected-graph model, with the original invariants. |
+| `EWD687aPlusCal` | `ewd687a/EWD687aPlusCal.tla` | Two nodes and queue bounds one through four, with the original state constraint, invariants and liveness property. |
 | `2PCwithBTM` | `transaction_commit/2PCwithBTM.{tla,cfg}` | Original three-resource-manager failure model with type and consistency invariants. |
-| `Slush` | `SlushProtocol/Slush.tla` | Local two-node model with one iteration, sample size and flip threshold of one, and the upstream type invariant. |
+| `Slush` | `SlushProtocol/Slush.tla` | Two nodes, one through four iterations, sample size and flip threshold of one, with the upstream type invariant. |
+| `BinarySearch` | `LoopInvariance/{BinarySearch,MCBinarySearch}.tla` | Sixteen finite sequence configurations with the original correctness and termination checks. |

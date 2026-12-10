@@ -25,6 +25,24 @@ async (page) => {
   await assertText("#kpi-verdict", "VIOLATION");
   await page.locator("#output-body svg.moon-tla-trace").waitFor();
 
+  const checkerItf = page.waitForEvent("download");
+  await page.click("#dl-itf-btn");
+  if (!(await checkerItf).suggestedFilename().endsWith("-trace.itf.json")) {
+    throw new Error("Checker ITF download missing");
+  }
+  await page.getByText("Trace Replay", { exact: true }).click();
+  await page.click("#replay-use-trace");
+  const counterexample = JSON.parse(await page.inputValue("#replay-source"));
+  if (!counterexample["#meta"] || counterexample.states.length < 2 ||
+      !counterexample.vars.length) {
+    throw new Error("Missing ITF metadata, variables or states");
+  }
+  await page.click("#replay-run");
+  await assertText("#replay-status", "FAIL at step " + (counterexample.states.length - 1));
+  await assertText("#replay-status", "INVARIANT ElectionSafety");
+  await page.locator("#replay-steps li.k-err").waitFor();
+  await page.locator("#replay-svg svg.moon-tla-replay").waitFor();
+
   await page.selectOption("#spec-select", "QueensPluscal");
   await page.click("#run-btn");
   await assertText("#kpi-verdict", "PASS");
@@ -65,6 +83,37 @@ async (page) => {
   if (!(await download).suggestedFilename().endsWith("-simulation.svg")) {
     throw new Error("Simulation SVG download missing");
   }
+  const debuggerItf = page.waitForEvent("download");
+  await page.click("#debug-itf");
+  if (!(await debuggerItf).suggestedFilename().endsWith("-simulation.itf.json")) {
+    throw new Error("Debugger ITF download missing");
+  }
+  const external = (values) => JSON.stringify({
+    vars: ["x"],
+    states: values.map(value => ({ x: { "#bigint": String(value) } })),
+  });
+  await page.fill("#replay-source", external([0, 0, 1]));
+  await page.click("#replay-run");
+  await assertText("#replay-status", "FAIL at step 1");
+  await page.check("#replay-stutter");
+  await page.click("#replay-run");
+  await assertText("#replay-status", "PASS");
+  await assertText("#replay-steps", "Stuttering");
+  await assertText("#replay-steps", "Advance");
+  const replaySvg = page.waitForEvent("download");
+  await page.click("#replay-svg-download");
+  if (!(await replaySvg).suggestedFilename().endsWith("-replay.svg")) {
+    throw new Error("Replay SVG download missing");
+  }
+  await page.locator("#replay-file").setInputFiles({
+    name: "external.itf.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(external([0, 3])),
+  });
+  await page.click("#replay-run");
+  await assertText("#replay-status", "FAIL at step 1");
+  await assertText("#replay-svg", "expected 1, observed 3");
+
   await page.click("#debug-back");
   await assertText("#debug-state", "Safe · Holds");
   await page.fill("#cfg-editor", "INVARIANT Safe\nALIAS Display");
@@ -102,5 +151,5 @@ async (page) => {
   if (errors.length || warnings.length || pageErrors.length) {
     throw new Error([...errors, ...warnings, ...pageErrors].join("\n"));
   }
-  return "STUDIO_BROWSER_OK: checker, counterexample, PlusCal, step/back/jump, invariant, ALIAS display, SVG download, action coverage, lint; 0 console errors, 0 console warnings, 0 page errors";
+  return "STUDIO_BROWSER_OK: checker, counterexample, PlusCal, step/back/jump, invariant, ALIAS display, ITF downloads, replay paste/upload and SVG, action coverage, lint; 0 console errors, 0 console warnings, 0 page errors";
 }

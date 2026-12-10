@@ -1,8 +1,9 @@
-globalThis.createStudioDebugger = function (container, downloadSvg) {
+globalThis.createStudioDebugger = function (container, downloadSvg, downloadItf) {
   const initial = container.querySelector("#debug-initial");
   const position = container.querySelector("#debug-position");
   const back = container.querySelector("#debug-back");
   const exportButton = container.querySelector("#debug-export");
+  const exportItf = container.querySelector("#debug-itf");
   const state = container.querySelector("#debug-state");
   const choices = container.querySelector("#debug-choices");
   const status = container.querySelector("#debug-status");
@@ -23,13 +24,13 @@ globalThis.createStudioDebugger = function (container, downloadSvg) {
     choices.replaceChildren();
     if (!result.ok) {
       status.textContent = result.error;
-      exportButton.disabled = true;
+      exportButton.disabled = exportItf.disabled = true;
       return;
     }
     const current = result.history[result.position];
     const changed = new Map(current.diffs.map((diff) => [diff.name, diff]));
     back.disabled = result.position === 0;
-    position.disabled = exportButton.disabled = false;
+    position.disabled = exportButton.disabled = exportItf.disabled = false;
     position.replaceChildren(...result.history.map((step, i) =>
       new Option(step.step + ". " + step.action, i)));
     position.value = result.position;
@@ -69,6 +70,12 @@ globalThis.createStudioDebugger = function (container, downloadSvg) {
     }
   });
 
+  exportItf.addEventListener("click", () => {
+    const result = session("itf");
+    if (result.ok) downloadItf(result.itf, "simulation");
+    else status.textContent = result.error;
+  });
+
   return (source, config, options) => {
     session = globalThis.MoonTla.startDebugger(source, config, options);
     const result = session("initials");
@@ -78,7 +85,7 @@ globalThis.createStudioDebugger = function (container, downloadSvg) {
     choices.replaceChildren();
     preview.replaceChildren();
     position.replaceChildren();
-    position.disabled = back.disabled = exportButton.disabled = true;
+    position.disabled = back.disabled = exportButton.disabled = exportItf.disabled = true;
     status.textContent = result.ok ? result.initials.length + " initial states" : result.error;
     if (result.ok) {
       for (const [i, values] of result.initials.entries()) {

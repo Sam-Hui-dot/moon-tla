@@ -4,7 +4,8 @@ Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples an
 
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
-- **Verified against official Java TLC `v1.7.4`** across **265 configurations**, including 249 TLA+ checks and 16 fresh-translation cases across eight upstream PlusCal algorithms. The 82 T4 additions also compare complete state graphs.
+- **Replay production and simulation traces** from ITF JSON against the same TLA+ or PlusCal model used for checking. Export checker counterexamples with typed state values and replay full traces or selected variables.
+- **Verified against official Java TLC `v1.7.4`** across **334 configurations**, including 295 TLA+ checks and 39 fresh-translation cases across nine upstream PlusCal algorithms. The 82 T4 additions also compare complete state graphs.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and one-line protocol defects (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 ## Counterexample Visualization Preview
@@ -15,7 +16,7 @@ Running `moon-tla` on `demo/specs/RaftSplitBrainBuggy.tla` (3-node Raft election
 
 ## Official Java TLC `v1.7.4` Differential Oracle
 
-Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the primary configuration for each of the 55 upstream models in the 249-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
+Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the primary configuration for each of the 62 upstream models in the 295-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
 
 | Upstream model | Matched configurations | Primary verdict | Distinct states | Generated states | Depth | Witness states |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
@@ -74,13 +75,53 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay both s
 | MCTwoPhase | 1/1 | OK | 4 | 5 | 4 | — |
 | MCFlashWithMutex | 12/12 | OK | 2,024 | 7,552 | 21 | — |
 | MCFindHighest | 5/5 | OK | 742 | 1,523 | 5 | — |
-| **Total** | **218/218** | | | | | |
+| MCBinarySearch | 16/16 | OK | 1,055 | 1,331 | 5 | — |
+| MCDistributedReplicatedLog | 12/12 | OK | 37 | 271 | 4 | — |
+| MCtcp | 1/1 | OK | 1,182 | 6,322 | 14 | — |
+| Queens | 7/7 | OK | 785 | 2,970 | 16 | — |
+| MCEcho | 2/2 | OK | 75 | 116 | 16 | — |
+| EWD687aPlusCal | 4/4 | OK | 157 | 664 | 15 | — |
+| Slush | 4/4 | OK | 2,498 | 9,369 | 26 | — |
+| **Total** | **264/264** | | | | | |
 
 Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` case matches on verdict, four witness states and the loop anchor. The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
 
-The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. The 249 TLA+ configurations match on verdict and search counters. All 82 T4 configurations additionally match complete state valuations, initial states and directed edges. Two full runs produced 260 and 261 exact matches of verdicts, counters, and witness lengths and loop anchors where applicable. Java TLC chose different valid lassos for StarvationBuggy across runs. The other supplemental regressions cover lasso differences in StabilityBuggy, ComplexLtlBuggy and QueensPluscal UnfairTermination, plus the different search prefixes through the same shortest witness length for QueensPluscal NoSolutions.
+The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All 295 TLA+ configurations match verdicts and search counters. The 82 T4 cases also match complete state assignments, initial states and directed edges. The T6 run recorded 329 exact matches and five supplemental counterexample checks that accept alternative valid lassos or an alternative search prefix through an equally short safety counterexample.
 
-The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 16-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
+The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 39-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
+
+## ITF trace export and replay
+
+Export a counterexample, or replace `check` with `step` or `simulate` to export a debugger trace. Replay an external trace by pointing the same command at its `.itf.json` file.
+
+```sh
+moon-tla check demo/specs/RaftSplitBrainBuggy.tla \
+  --cfg demo/specs/RaftSplitBrainBuggy.cfg --format itf --out raft.itf.json --exit-zero
+
+moon-tla replay demo/specs/RaftSplitBrainBuggy.tla --trace raft.itf.json \
+  --cfg demo/specs/RaftSplitBrainBuggy.cfg --format svg --out replay.svg
+```
+
+Replay checks `Init` at index 0, then matches each edge to an enabled `Next` action. It applies `CONSTRAINT`, `ACTION_CONSTRAINT`, and `INVARIANT` from the optional configuration. `--allow-stutter` permits unchanged states even without a matching `Next` action. Use `--pluscal` for a source that needs translation. Exit codes are `0` for a valid trace, `1` for the first observed rule violation, and `2` for input or evaluation errors. Text is the default. JSON includes actions, state diffs, and candidate successor diffs. SVG shows the prefix and highlights the first failure.
+
+An instrumented system can emit all variables or list only observable ones in `vars`. The latter succeeds when a single concrete hidden-state path explains the whole sequence. For a lasso, the final state must return to the same concrete state at the zero-based `loop` index. Replay validates the transition and state predicates of that witness. Temporal `PROPERTY` and WF/SF obligations remain checker responsibilities.
+
+For a counter instrumented as `x`, an execution that observes two states can use the following input. Every row includes each name in `vars`.
+
+```json
+{
+  "#meta": { "source": "counter integration test" },
+  "vars": ["x"],
+  "states": [
+    { "x": { "#bigint": "0" } },
+    { "x": { "#bigint": "1" } }
+  ]
+}
+```
+
+Library callers can use `export_trace_itf_json(result)`, `Simulation::trace_itf_json()`, `parse_trace_itf_json(json)`, and `validate_trace_sources(tla, json, cfg_source=cfg)`. In the browser studio, download ITF from the checker or debugger. Open **Trace Replay** to upload a file, paste JSON or use the current checker trace. The panel uses the TLA+ and cfg editors and keeps the data in the browser.
+
+The encoder preserves raw values with `#bigint`, `#set`, `#tup` and `#map`, including under `ALIAS`. The decoder also accepts ordinary ITF sequences and records, optional `params` and metadata. The TLA+ runtime accepts signed 64-bit integers. Producer-supplied strings remain strings by default. moon-tla records its TLC model values in per-state metadata. Apalache's typed import additionally needs producer-supplied `varTypes`. [Apalache ITF ADR](https://apalache-mc.org/docs/adr/015adr-trace.html)
 
 ## Deterministic Differential Harness
 
@@ -138,10 +179,25 @@ An alternating-order native-only rerun checks the timing variance on both large 
 | Fair SCC, 24,000 states | 294.6 ms | 68.6 ms | 4.29× |
 | Generalized Büchi product, 24,000 states | 863.5 ms | 138.9 ms | 6.22× |
 
+### Sprint T6 same-host benchmarks
+
+Each native result is the median of five release runs on the same machine against the preserved `ba405ef` binary. The liveness script alternates engine order. The safety figures below come from an additional alternating-order native-only run after the full three-engine benchmark.
+
+| Workload | Distinct / generated / depth | ba405ef | T6 | Peak RSS ba405ef / T6 |
+| --- | --- | ---: | ---: | ---: |
+| FlashProtocol fair liveness | 22,716 / 91,680 / 21 | 2,531.5 ms | 1,239.7 ms | — |
+| Fair SCC, 8,000 groups | 24,000 / 32,000 / 2 | 72.9 ms | 62.0 ms | — |
+| Generalized Büchi, 8,000 groups | 24,000 / 32,000 / 2 | 142.3 ms | 130.3 ms | — |
+| Grid 1M | 1,000,000 / 2,000,001 / 1,999 | 892.5 ms | 852.1 ms | 86.8 / 86.8 MiB |
+| Raft 337K | 337,069 / 1,950,310 / 32 | 2,055.3 ms | 2,094.2 ms | 45.7 / 45.7 MiB |
+
+FlashProtocol is **2.04×** faster end to end. In the instrumented phase comparison, fairness preparation fell from **1,351.1 ms to 407.4 ms (3.32×)**. The full three-engine benchmark and native-only follow-up matched verdicts and counts. Raft wall time varied in both directions across runs. The final paired run was 1.9% slower in wall time with median process CPU time of 2,062.5 → 2,046.9 ms. [Phase timings and safety measurements](docs/conformance.md#10-t6-同机性能)
+
 ## Supported TLA+ & TLC Features
 
 See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic conformance matrix and known gaps. Highlights include
 - **Custom modules and higher-order operators**: `EXTENDS` loads sibling or supplied modules transitively and preserves `LOCAL` scope. Finite models can use named operator arguments, `LAMBDA`, `SortSeq`, recursive finite function definitions, and additional bag operators.
+- **Community extension operators** in `SequencesExt`, `FiniteSetsExt`, `Functions` and `Relation`, including `BoundedSeq`, `LongestCommonPrefix`, `Min`, `Max`, `Range` and finite relation closure. Supplied module sources can extend or replace the built-in subset.
 - **TLC state and action constraints and views**: `CONSTRAINT(S)` and `ACTION_CONSTRAINT(S)` restrict explored states and edges. `VIEW` projects the fingerprint while keeping concrete search values. `ALIAS` projects counterexample and debugger display fields. `POSTCONDITION` runs after a completed successful search and can read final counters through `TLCGet`.
 - **`INSTANCE ModName [WITH ...]` & Refinement Mapping (`instance.mbt`, `v0.4.1`)**: Named (`TC == INSTANCE TCommit WITH rmState <- rmState`), unnamed, and parameterized module instantiation with same-file multi-module parsing, sibling `.tla` CLI auto-loading, capture-avoiding substitution with `Prime` distribution, and `[][Action]_vars` step-refinement verification (`TwoPhaseRefinement`).
 - **General LTL via GPVW Generalized Büchi Automaton (`buchi.mbt`, `v0.4.1`)**: Arbitrary nested propositional LTL (`[]`, `<>`, `~>`, `/\`, `\/`, `=>`, `~`) compiled to NNF and on-the-fly GPVW GBA product graph with Emerson-Lei fair SCC pruning and shortest fair lasso reconstruction (`ComplexLtlNested`, `ComplexLtlBuggy`).
@@ -270,11 +326,11 @@ done
 # Build and V8 smoke-test the zero-upload browser studio
 python3 demo/build_web.py
 
-# Compare the 249 TLA+ and 16 freshly translated PlusCal configurations
+# Compare the 295 TLA+ and 39 freshly translated PlusCal configurations
 python3 demo/verify_tlc.py
 ```
 
-For the headless browser check, serve `docs/` with `python -m http.server 18763 --bind 127.0.0.1 --directory docs`. With Playwright CLI installed, run the following from the repository root to exercise the checker, PlusCal translation, and debugger over HTTP.
+For the headless browser check, serve `docs/` with `python -m http.server 18763 --bind 127.0.0.1 --directory docs`. With Playwright CLI installed, run the following from the repository root to exercise the checker, PlusCal translation, debugger, ITF downloads and the Trace Replay panel over HTTP.
 
 ```bash
 playwright-cli -s=moon-tla open http://127.0.0.1:18763/index.html --browser msedge

@@ -29,6 +29,8 @@ pub fn eval_expr_standalone(Expr, constants? : Array[(String, TlaVal)]) -> TlaVa
 
 pub fn expand_instances(TlaModule, Map[String, TlaModule]) -> TlaModule raise TlaError
 
+pub fn export_trace_itf_json(CheckResult) -> String
+
 pub fn fingerprint_state(Array[String], Array[TlaVal]) -> (UInt64, UInt64)
 
 pub fn fingerprint_val(TlaVal) -> (UInt64, UInt64)
@@ -38,6 +40,8 @@ pub fn format_val(TlaVal) -> String
 pub fn func_domain(TlaVal) -> TlaVal raise TlaError
 
 pub fn func_lookup(TlaVal, TlaVal) -> TlaVal?
+
+pub fn is_extension_module(String) -> Bool
 
 pub fn is_standard_module(String) -> Bool
 
@@ -57,13 +61,21 @@ pub fn parse_module(String) -> TlaModule raise TlaError
 
 pub fn parse_modules(String) -> Array[TlaModule] raise TlaError
 
+pub fn parse_trace_itf_json(String) -> ItfTrace raise TlaError
+
 pub fn render_result_markdown(CheckResult) -> String
 
 pub fn render_result_text(CheckResult) -> String
 
 pub fn render_state_graph_svg(CheckResult) -> String
 
+pub fn render_trace_itf_json(ItfTrace) -> String
+
 pub fn render_trace_svg(CheckResult) -> String
+
+pub fn render_trace_validation_svg(TraceValidation) -> String
+
+pub fn render_trace_validation_text(TraceValidation) -> String
 
 pub fn set_contains(Array[TlaVal], TlaVal) -> Bool
 
@@ -72,6 +84,10 @@ pub fn set_union_sorted(Array[TlaVal], Array[TlaVal]) -> TlaVal
 pub fn simulation_from_sources(String, String, pluscal? : Bool, extra_module_sources? : Array[String], max_choices? : Int32) -> Simulation raise TlaError
 
 pub fn translate_pluscal(String) -> String raise TlaError
+
+pub fn validate_trace(TlaModule, ItfTrace, config? : TlaConfig, allow_stutter? : Bool, max_candidates? : Int32) -> TraceValidation raise TlaError
+
+pub fn validate_trace_sources(String, String, cfg_source? : String, pluscal? : Bool, extra_module_sources? : Array[String], allow_stutter? : Bool, max_candidates? : Int32) -> TraceValidation raise TlaError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -339,6 +355,15 @@ pub struct InvariantResult {
   holds : Bool
 }
 
+pub(all) struct ItfTrace {
+  vars : Array[String]
+  states : Array[Array[TlaVal]]
+  params : Array[(String, TlaVal)]
+  loop_start : Int32?
+  meta : Map[String, @json.Json]
+  state_meta : Array[Map[String, @json.Json]]
+}
+
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct LintDiagnostic {
   code : String
@@ -361,6 +386,20 @@ pub(all) struct OpDef {
 pub fn OpDef::equal(Self, Self) -> Bool
 pub fn OpDef::not_equal(Self, Self) -> Bool
 pub fn OpDef::to_repr(Self) -> @debug.Repr
+
+#derive(@json.ToJson)
+pub struct ReplayCandidate {
+  action : String
+  differences : Array[VarDiff]
+}
+
+#derive(@json.ToJson)
+pub struct ReplayFailure {
+  step : Int32
+  loop_target : Int32?
+  reason : String
+  candidates : Array[ReplayCandidate]
+}
 
 pub struct Simulation {
   module_name : String
@@ -388,6 +427,7 @@ pub fn Simulation::position(Self) -> Int32
 pub fn Simulation::select_initial(Self, Int32) -> Unit raise TlaError
 pub fn Simulation::simulate(Self, Int32, Int32) -> Unit raise TlaError
 pub fn Simulation::trace(Self) -> Array[TraceStep] raise TlaError
+pub fn Simulation::trace_itf_json(Self) -> String raise TlaError
 pub fn Simulation::trace_svg(Self) -> String raise TlaError
 
 pub struct SimulationStep {
@@ -433,7 +473,7 @@ pub fn TlaModule::find_def(Self, String) -> OpDef?
 pub fn TlaModule::not_equal(Self, Self) -> Bool
 pub fn TlaModule::to_repr(Self) -> @debug.Repr
 
-#derive(@debug.Debug)
+#derive(Hash, @debug.Debug)
 pub(all) enum TlaVal {
   Bool(Bool)
   Int(Int64)
@@ -454,18 +494,29 @@ pub fn TlaVal::to_repr(Self) -> @debug.Repr
 pub impl Compare for TlaVal
 pub impl Eq for TlaVal
 
-#derive(Eq, @debug.Debug, @json.ToJson)
+#derive(Eq, @debug.Debug)
 pub(all) struct TraceStep {
   step : Int32
   action : String
   state_id : Int32
   bindings : Array[VarBinding]
   diffs : Array[VarDiff]
+  values : Array[TlaVal]
 }
 pub fn TraceStep::equal(Self, Self) -> Bool
 pub fn TraceStep::not_equal(Self, Self) -> Bool
 pub fn TraceStep::to_json(Self) -> @json.Json
 pub fn TraceStep::to_repr(Self) -> @debug.Repr
+pub impl @json.ToJson for TraceStep
+
+#derive(@json.ToJson)
+pub struct TraceValidation {
+  module_name : String
+  valid : Bool
+  projected : Bool
+  steps : Array[TraceStep]
+  failure : ReplayFailure?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UnaryOp {

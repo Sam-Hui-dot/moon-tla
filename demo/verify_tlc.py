@@ -99,7 +99,11 @@ T5_MODELS = (
     "Simple", "SimpleRegular", "Lock", "Peterson", "MCTwoPhase",
     "MCFlashWithMutex", "MCFindHighest",
 )
-UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS))
+T6_MODELS = (
+    "MCBinarySearch", "MCDistributedReplicatedLog", "MCtcp", "Queens", "MCEcho",
+    "EWD687aPlusCal", "Slush",
+)
+UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS, *T6_MODELS))
 UPSTREAM_DIR = SPECS_DIR / "upstream"
 TLC_LIBRARY = UPSTREAM_DIR / "_libraries"
 # ALIAS is a trace-only directive that TLC 1.7.4 predates.
@@ -169,6 +173,20 @@ def run_moon_tla(
     bin_path: Path, tla: Path, cfg: Path, *, runner=subprocess.run, graph_nodes=80,
     pluscal=False, max_states=None, coverage=False,
 ) -> tuple[dict, float]:
+    # Exercise moon-tla's Relation built-ins against the original Relation
+    # source used by SANY and TLC. Keep all protocol sources and CFG verbatim.
+    if tla.name == "MCEcho.tla" and (tla.parent / "Relation.tla").is_file():
+        with tempfile.TemporaryDirectory(prefix="moon_echo_") as tmp:
+            stage = Path(tmp)
+            for module in tla.parent.glob("*.tla"):
+                if module.name != "Relation.tla":
+                    shutil.copyfile(module, stage / module.name)
+            shutil.copyfile(cfg, stage / cfg.name)
+            return run_moon_tla(
+                bin_path, stage / tla.name, stage / cfg.name,
+                runner=runner, graph_nodes=graph_nodes, pluscal=pluscal,
+                max_states=max_states, coverage=coverage,
+            )
     t0 = time.perf_counter()
     proc = runner(
         [
@@ -480,8 +498,8 @@ def main() -> None:
         )
 
     exact, supplemental = exact_oracle_matches(rows, pcal_rows)
-    if exact < 260:
-        raise AssertionError(f"Expected at least 260 exact matches, got {exact}; supplemental: {supplemental}")
+    if exact < 300:
+        raise AssertionError(f"Expected at least 300 exact matches, got {exact}; supplemental: {supplemental}")
     upstream_configs = sum(row["name"].startswith("upstream/") for row in rows)
     agg_speedup = total_tlc_ms / total_moon_ms if total_moon_ms > 0 else 0.0
     md_lines = [

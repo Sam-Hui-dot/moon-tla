@@ -64,6 +64,11 @@ pub fn check_spec_json(
     @json.Json::object({
       "ok": @json.ToJson::to_json(true),
       "result": @json.ToJson::to_json(result),
+      "trace_itf": if result.trace.is_empty() {
+        Json::null()
+      } else {
+        @json.ToJson::to_json(@moon-tla.export_trace_itf_json(result))
+      },
       "trace_svg": @json.ToJson::to_json(trace_svg),
       "graph_svg": @json.ToJson::to_json(graph_svg),
       "text": @json.ToJson::to_json(text),
@@ -123,14 +128,45 @@ pub fn lint_spec_json(
 }
 
 ///|
+pub fn replay_trace_json(
+  tla : String,
+  cfg : String,
+  trace : String,
+  pluscal : Int32,
+  stutter : Int32,
+  limit : Int32,
+) -> String {
+  try {
+    let report = @moon-tla.validate_trace_sources(
+      tla,
+      trace,
+      cfg_source=cfg,
+      pluscal=pluscal != 0,
+      allow_stutter=stutter != 0,
+      max_candidates=limit,
+    )
+    Json::object({
+      "ok": @json.ToJson::to_json(true),
+      "result": @json.ToJson::to_json(report),
+      "svg": @json.ToJson::to_json(
+        @moon-tla.render_trace_validation_svg(report),
+      ),
+    }).stringify()
+  } catch {
+    err => json_err(err)
+  }
+}
+
+///|
 extern "js" fn register_browser_api(
   check_fn : (String, String, Int32, Int32, Int32, Int32, Int32, Int32) -> String,
   parse_fn : (String) -> String,
   eval_fn : (String) -> String,
   translate_fn : (String) -> String,
   lint_fn : (String, String, Int32) -> String,
+  replay_fn : (String, String, String, Int32, Int32, Int32) -> String,
 ) -> Unit =
-  #|(checkFn, parseFn, evalFn, translateFn, lintFn) => {
+  #|(checkFn, parseFn, evalFn, translateFn, lintFn, replayFn) => {
   #|  const check = (tla, cfg, opts = {}, pluscal = 0) => {
   #|    const dl = typeof opts.checkDeadlock === "boolean" ? (opts.checkDeadlock ? 1 : 0) : -1;
   #|    const sym = opts.useSymmetry === false ? 0 : 1;
@@ -147,6 +183,7 @@ extern "js" fn register_browser_api(
   #|      return { ...check(translated_tla, cfg, opts, 1), translated_tla };
   #|    },
   #|    lintSpec: (tla, cfg = "", opts = {}) => JSON.parse(lintFn(tla, cfg, opts.pluscal ? 1 : 0)),
+  #|    replayTrace: (tla, cfg, trace, opts = {}) => JSON.parse(replayFn(tla, cfg, trace, opts.pluscal ? 1 : 0, opts.allowStutter ? 1 : 0, opts.maxCandidates || 100000)),
   #|    parseModule: (tla) => JSON.parse(parseFn(tla)),
   #|    evalExpr: (expr) => JSON.parse(evalFn(expr)),
   #|  };
@@ -156,6 +193,7 @@ extern "js" fn register_browser_api(
 fn main {
   register_browser_api(
     check_spec_json, parse_module_json, eval_expr_json, translate_pluscal_json, lint_spec_json,
+    replay_trace_json,
   )
   register_debugger(start_debugger)
 }

@@ -1,0 +1,333 @@
+///|
+pub fn is_extension_module(name : String) -> Bool {
+  match name {
+    "SequencesExt" | "FiniteSetsExt" | "Functions" | "Relation" => true
+    _ => false
+  }
+}
+
+///|
+fn extension_arity(name : String) -> Int32? {
+  match name {
+    "ToSet"
+    | "Reverse"
+    | "Front"
+    | "Last"
+    | "Prefixes"
+    | "LongestCommonPrefix"
+    | "Min"
+    | "Max"
+    | "SumSet"
+    | "ProductSet"
+    | "Range"
+    | "IsInjective" => Some(1)
+    "BoundedSeq"
+    | "SeqOf"
+    | "TupleOf"
+    | "Contains"
+    | "Cons"
+    | "Snoc"
+    | "IsPrefix"
+    | "IsStrictPrefix"
+    | "IsSuffix"
+    | "IsStrictSuffix"
+    | "SymDiff"
+    | "Restrict"
+    | "IsRestriction"
+    | "IsReflexive"
+    | "IsIrreflexive"
+    | "IsSymmetric"
+    | "IsAsymmetric"
+    | "IsTransitive"
+    | "IsConnected"
+    | "TransitiveClosure"
+    | "ReflexiveTransitiveClosure" => Some(2)
+    _ => None
+  }
+}
+
+///|
+fn eval_extension_call(
+  ctx : EvalCtx,
+  name : String,
+  args : Array[Expr],
+) -> TlaVal? raise TlaError {
+  guard extension_arity(name) == Some(args.length()) else { return None }
+  let first = eval_expr(ctx, args[0])
+  let result = match name {
+    "ToSet" => make_set(expect_tuple(first, name))
+    "Reverse" => Tuple(expect_tuple(first, name).rev())
+    "Front" | "Last" | "Prefixes" => {
+      let seq = expect_tuple(first, name)
+      match name {
+        "Last" => {
+          guard seq.last() is Some(value) else {
+            raise EvalError("Last applied to empty sequence")
+          }
+          value
+        }
+        "Front" => Tuple(seq[:Int32::max(0, seq.length() - 1)].to_owned())
+        _ =>
+          make_set(
+            Array::makei(seq.length() + 1, n => Tuple(seq[:n].to_owned())),
+          )
+      }
+    }
+    "LongestCommonPrefix" => {
+      let sequences = expect_set(first, name)
+      guard sequences.get(0) is Some(initial) else {
+        raise EvalError("LongestCommonPrefix applied to empty set")
+      }
+      let sequence = expect_tuple(initial, name)
+      let mut common = sequence.length()
+      for element in sequences {
+        let other = expect_tuple(element, name)
+        common = Int32::min(common, other.length())
+        let mut i = 0
+        while i < common && sequence[i] == other[i] {
+          i += 1
+        }
+        common = i
+      }
+      Tuple(sequence[:common].to_owned())
+    }
+    "Contains" => {
+      let seq = expect_tuple(first, name)
+      let element = eval_expr(ctx, args[1])
+      Bool(seq.contains(element))
+    }
+    "Cons" | "Snoc" => {
+      let seq = expect_tuple(eval_expr(ctx, args[1]), name)
+      if name == "Cons" {
+        Tuple([first, ..seq])
+      } else {
+        Tuple([..seq, first])
+      }
+    }
+    "IsPrefix" | "IsStrictPrefix" | "IsSuffix" | "IsStrictSuffix" => {
+      let prefix = expect_tuple(first, name)
+      let seq = expect_tuple(eval_expr(ctx, args[1]), name)
+      let delta = seq.length() - prefix.length()
+      let strict = name == "IsStrictPrefix" || name == "IsStrictSuffix"
+      let offset = if name == "IsSuffix" || name == "IsStrictSuffix" {
+        delta
+      } else {
+        0
+      }
+      if delta < 0 || (strict && delta == 0) {
+        return Some(Bool(false))
+      }
+      for i, item in prefix {
+        if item != seq[i + offset] {
+          return Some(Bool(false))
+        }
+      }
+      Bool(true)
+    }
+    "BoundedSeq" | "SeqOf" | "TupleOf" =>
+      bounded_sequences(
+        expect_set(first, name),
+        expect_int(eval_expr(ctx, args[1]), name),
+        exact=name == "TupleOf",
+      )
+    "Min" | "Max" | "SumSet" | "ProductSet" => {
+      let items = expect_set(first, name)
+      if name == "Min" || name == "Max" {
+        guard !items.is_empty() else {
+          raise EvalError("\{name} applied to empty set")
+        }
+        for item in items {
+          ignore(expect_int(item, name))
+        }
+        if name == "Min" {
+          items[0]
+        } else {
+          items[items.length() - 1]
+        }
+      } else {
+        let mut result = if name == "SumSet" { 0L } else { 1L }
+        for item in items {
+          let n = expect_int(item, name)
+          result = if name == "SumSet" { result + n } else { result * n }
+        }
+        Int(result)
+      }
+    }
+    "SymDiff" => {
+      let left = expect_set(first, name)
+      let right = expect_set(eval_expr(ctx, args[1]), name)
+      normalize_set(
+        [
+          ..left.filter(v => !set_contains(right, v)),
+          ..right.filter(v => !set_contains(left, v)),
+        ],
+      )
+    }
+    "Range" | "IsInjective" => {
+      let entries = val_to_func_entries(first, name)
+      let range = normalize_set(entries.map(pair => pair.1))
+      if name == "Range" {
+        range
+      } else {
+        Bool(expect_set(range, name).length() == entries.length())
+      }
+    }
+    "Restrict" => {
+      let domain = expect_set(eval_expr(ctx, args[1]), name)
+      let entries = []
+      for key in domain {
+        guard func_lookup(first, key) is Some(value) else {
+          raise EvalError(
+            "Restrict key \{format_val(key)} outside function domain",
+          )
+        }
+        entries.push((key, value))
+      }
+      make_func(entries)
+    }
+    "IsRestriction" => {
+      let wide = eval_expr(ctx, args[1])
+      ignore(val_to_func_entries(wide, name))
+      Bool(
+        val_to_func_entries(first, name)
+        .iter()
+        .all(pair => func_lookup(wide, pair.0) == Some(pair.1)),
+      )
+    }
+    _ => eval_relation(name, first, expect_set(eval_expr(ctx, args[1]), name))
+  }
+  Some(result)
+}
+
+///|
+fn bounded_sequences(
+  items : Array[TlaVal],
+  bound : Int64,
+  exact~ : Bool,
+) -> TlaVal raise TlaError {
+  if bound < 0L {
+    return if exact { Set([Tuple([])]) } else { Set([]) }
+  }
+  if items.is_empty() {
+    return if !exact || bound == 0L { Set([Tuple([])]) } else { Set([]) }
+  }
+  // Each generated tuple materializes its complete sequence. Bound both the
+  // cardinality and the total number of elements, including singleton bases.
+  guard bound <= 50000L else {
+    raise EvalError("bounded sequence domain too large")
+  }
+  let mut layer_size = 1L
+  let mut entries = 0L
+  for length in 1..<(bound.to_int() + 1) {
+    layer_size *= items.length().to_int64()
+    if !exact || length.to_int64() == bound {
+      entries += layer_size * length.to_int64()
+    }
+    guard layer_size <= 50000L && entries <= 1000000L else {
+      raise EvalError("bounded sequence domain too large")
+    }
+  }
+  if exact && items.length() == 1 {
+    return Set([Tuple(Array::make(bound.to_int(), items[0]))])
+  }
+  let mut layer : Array[Array[TlaVal]] = [[]]
+  let all : Array[TlaVal] = if exact && bound != 0L { [] } else { [Tuple([])] }
+  for length in 1..<(bound.to_int() + 1) {
+    let next = []
+    for prefix in layer {
+      for item in items {
+        let sequence = [..prefix, item]
+        next.push(sequence)
+        if !exact || length.to_int64() == bound {
+          all.push(Tuple(sequence))
+        }
+      }
+    }
+    layer = next
+  }
+  normalize_set(all)
+}
+
+///|
+fn eval_relation(
+  name : String,
+  relation : TlaVal,
+  nodes : Array[TlaVal],
+) -> TlaVal raise TlaError {
+  fn edge(from : TlaVal, to : TlaVal) -> Bool raise TlaError {
+    guard func_lookup(relation, Tuple([from, to])) is Some(value) else {
+      raise EvalError("\{name} requires a Boolean function on the node pairs")
+    }
+    expect_bool(value, name)
+  }
+  match name {
+    "IsReflexive" | "IsIrreflexive" => {
+      for node in nodes {
+        if edge(node, node) != (name == "IsReflexive") {
+          return Bool(false)
+        }
+      }
+      return Bool(true)
+    }
+    "IsSymmetric" | "IsAsymmetric" | "IsTransitive" => {
+      for a in nodes {
+        for b in nodes {
+          let ab = edge(a, b)
+          match name {
+            "IsSymmetric" => if ab != edge(b, a) { return Bool(false) }
+            "IsAsymmetric" => if ab && edge(b, a) { return Bool(false) }
+            _ =>
+              if ab {
+                for c in nodes {
+                  if edge(b, c) && !edge(a, c) {
+                    return Bool(false)
+                  }
+                }
+              }
+          }
+        }
+      }
+      return Bool(true)
+    }
+    _ => ()
+  }
+  let n = nodes.length()
+  guard n <= 368 else { raise EvalError("relation closure exceeds 368 nodes") }
+  let reachable = Array::makei(n, _ => FixedArray::make(n, false))
+  for i in 0..<n {
+    for j in 0..<n {
+      reachable[i][j] = edge(nodes[i], nodes[j])
+    }
+    if name != "TransitiveClosure" {
+      reachable[i][i] = true
+    }
+  }
+  for k in 0..<n {
+    for i in 0..<n {
+      if reachable[i][k] {
+        for j in 0..<n {
+          if reachable[k][j] {
+            reachable[i][j] = true
+          }
+        }
+      }
+    }
+  }
+  if name == "IsConnected" {
+    for row in reachable {
+      if !row.iter().all(value => value) {
+        return Bool(false)
+      }
+    }
+    return Bool(true)
+  }
+  let entries = []
+  for i in 0..<n {
+    for j in 0..<n {
+      entries.push(
+        (TlaVal::Tuple([nodes[i], nodes[j]]), TlaVal::Bool(reachable[i][j])),
+      )
+    }
+  }
+  make_func(entries)
+}

@@ -60,6 +60,7 @@ async fn cmd_simulate(args : Array[String], random : Bool) -> Int32 {
   let enabled = session.next_steps(state)
   let output = match format {
     "svg" | "trace-svg" => session.trace_svg()
+    "itf" => session.trace_itf_json()
     "json" =>
       @json.Json::object({
         "trace": @json.ToJson::to_json(trace),

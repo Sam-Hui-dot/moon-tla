@@ -1,11 +1,12 @@
 ///|
 let usage : String =
-  #|moon-tla check <SPEC.tla> [--pluscal] [--cfg <FILE.cfg>] [--init INIT] [--next NEXT] [--inv INV]... [--prop PROP]... [--no-deadlock] [--coverage] [--max-states N] [--max-graph-nodes N] [--format text|json|md|trace-svg|graph-svg] [--out FILE] [--exit-zero]
+  #|moon-tla check <SPEC.tla> [--pluscal] [--cfg <FILE.cfg>] [--init INIT] [--next NEXT] [--inv INV]... [--prop PROP]... [--no-deadlock] [--coverage] [--max-states N] [--max-graph-nodes N] [--format text|json|md|trace-svg|graph-svg|itf] [--out FILE] [--exit-zero]
+  #|moon-tla replay <SPEC.tla> --trace <TRACE.itf.json> [--cfg FILE] [--pluscal] [--allow-stutter] [--format text|json|svg] [--out FILE]
   #|moon-tla lint <SPEC.tla> [--cfg FILE] [--pluscal] [--format text|json] [--out FILE] [--exit-zero]
   #|moon-tla translate <SPEC.tla> [--out FILE]
   #|moon-tla parse <SPEC.tla> [--format text|json]
-  #|moon-tla step <SPEC.tla> [--pluscal] [--cfg FILE] [--initial N] [--choose N]... [--format text|json|svg] [--out FILE]
-  #|moon-tla simulate <SPEC.tla> [--pluscal] [--cfg FILE] [--seed N] [--steps K] [--format text|json|svg] [--out FILE]
+  #|moon-tla step <SPEC.tla> [--pluscal] [--cfg FILE] [--initial N] [--choose N]... [--format text|json|svg|itf] [--out FILE]
+  #|moon-tla simulate <SPEC.tla> [--pluscal] [--cfg FILE] [--seed N] [--steps K] [--format text|json|svg|itf] [--out FILE]
   #|moon-tla eval <EXPR>
 
 ///|
@@ -77,12 +78,14 @@ async fn load_module_dependencies(
   fn add_module(m : @moon-tla.TlaModule) -> Unit {
     lib_mods[m.name] = m
     for name in m.extends {
-      if !@moon-tla.is_standard_module(name) {
+      if !@moon-tla.is_standard_module(name) ||
+        @moon-tla.is_extension_module(name) {
         pending.push(name)
       }
     }
     for inst in m.instances {
-      if !@moon-tla.is_standard_module(inst.module_name) {
+      if !@moon-tla.is_standard_module(inst.module_name) ||
+        @moon-tla.is_extension_module(inst.module_name) {
         pending.push(inst.module_name)
       }
     }
@@ -99,6 +102,9 @@ async fn load_module_dependencies(
       continue
     }
     let dep_path = "\{dir}\{mname}.tla"
+    if @moon-tla.is_extension_module(mname) && !@fs.exists(dep_path) {
+      continue
+    }
     let dep_src = @fs.read_file(dep_path).text() catch {
       err =>
         raise @moon-tla.TlaError::CheckError(
@@ -263,6 +269,7 @@ async fn cmd_check(args : Array[String]) -> Int32 {
     "md" | "markdown" => @moon-tla.render_result_markdown(result)
     "trace-svg" | "svg" => @moon-tla.render_trace_svg(result)
     "graph-svg" => @moon-tla.render_state_graph_svg(result)
+    "itf" => @moon-tla.export_trace_itf_json(result)
     _ =>
       raise @moon-tla.TlaError::InvalidInput("unsupported --format: \{format}")
   }
@@ -427,6 +434,7 @@ async fn run(args : Array[String]) -> Int32 {
     Some("step") => cmd_simulate(args, false)
     Some("simulate") => cmd_simulate(args, true)
     Some("check") => cmd_check(args)
+    Some("replay") => cmd_replay(args)
     Some("lint") => cmd_lint(args)
     Some("translate") => {
       guard args.length() == 2 ||

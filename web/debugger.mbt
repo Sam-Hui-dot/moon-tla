@@ -25,6 +25,11 @@ fn start_debugger(
           "next" => session.advance(choice)
           "back" => session.back()
           "jump" => session.jump(choice)
+          "itf" =>
+            return Json::object({
+              "ok": @json.ToJson::to_json(true),
+              "itf": @json.ToJson::to_json(session.trace_itf_json()),
+            }).stringify()
           "svg" =>
             return @json.Json::object({
               "ok": @json.ToJson::to_json(true),

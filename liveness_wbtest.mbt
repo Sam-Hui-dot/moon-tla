@@ -26,3 +26,22 @@ test "fairness edge lookup handles sparse and high-fanout rows" {
   assert_true(edges.took(1, 5))
   assert_false(edges.took(2, 5))
 }
+
+///|
+test "fairness remains enabled when an action constraint excludes its successor" {
+  let source =
+    #|---- MODULE ConstrainedFairness ----
+    #|VARIABLE x
+    #|Init == x = 0
+    #|Stay == UNCHANGED x
+    #|Change == x = 0 /\ x' = 1
+    #|Next == Stay \/ Change
+    #|Spec == Init /\ [][Next]_x /\ WF_x(Change)
+    #|ForbidChange == UNCHANGED x
+    #|Reach == <>(x = 1)
+    #|====
+  let config = "SPECIFICATION Spec\nPROPERTY Reach\nACTION_CONSTRAINT ForbidChange"
+  let result = check_spec_sources(source, config)
+  assert_eq(result.status, Ok)
+  assert_eq(result.distinct_states, 1)
+}

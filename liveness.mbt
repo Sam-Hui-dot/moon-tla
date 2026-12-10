@@ -166,66 +166,107 @@ fn prepare_fairness(
   fp_to_id : SearchIndex,
   sym_spec : SymmetrySpec,
   view : Expr?,
+  adj : Array[Array[(Int32, String)]],
   constraints : Array[Expr],
   action_constraints : Array[Expr],
   fairness : Array[FairnessClause],
 ) -> Array[PreparedFairness] raise TlaError {
   let n = states.length()
   let prepared : Array[PreparedFairness] = []
+  let plans = []
+  let concrete = view is None && sym_spec.groups.is_empty()
   for fc in fairness {
-    let fctx = if fc.bindings.is_empty() {
-      ctx
-    } else {
-      ctx.with_locals(fc.bindings)
+    let fctx = ctx.with_locals(fc.bindings)
+    let slots = []
+    let projection = try {
+      collect_unchanged_vars(fctx, fc.vars_expr, slots, pure_value=true)
+      Some(slots)
+    } catch {
+      _ => None
     }
-    let enabled : Array[Bool] = Array::make(n, false)
-    let taken_edges : Array[Array[Int32]?] = Array::make(n, None)
-    let plan = prepare_search_actions(fctx, fc.action_expr, var_names.length())
-    for u = 0; u < n; u = u + 1 {
-      let curr = states[u].vals
-      let mut previous : StateFingerprints? = None
-      let mut projection : TlaVal? = None
+    let plan = prepare_search_actions(
+      fctx,
+      fc.action_expr,
+      var_names.length(),
+      compile_guards=true,
+    )
+    plans.push((fc, fctx, projection, plan))
+    prepared.push({
+      kind: fc.kind,
+      enabled: Array::make(n, false),
+      taken_edges: Array::make(n, None),
+    })
+  }
+  if plans.is_empty() {
+    return prepared
+  }
+  for u in 0..<n {
+    let curr = states[u].vals
+    let mut previous : StateFingerprints? = None
+    for i, (fc, fctx, slots, plan) in plans {
+      let obligation = prepared[i]
+      let mut projection = None
       visit_search_actions(plan, fctx, curr, fc.action_expr, var_names, (
         _,
         next_vals,
       ) => {
-        let v_u = match projection {
-          Some(value) => value
+        let takes = match slots {
+          Some(slots) => slots.iter().any(slot => curr[slot] != next_vals[slot])
           None => {
-            let value = eval_vars_val(fctx, curr, fc.vars_expr)
-            projection = Some(value)
-            if view is None && sym_spec.groups.is_empty() {
-              previous = cache_state_components(curr)
+            let before = match projection {
+              Some(value) => value
+              None => {
+                let value = eval_vars_val(fctx, curr, fc.vars_expr)
+                projection = Some(value)
+                value
+              }
             }
-            value
+            before != eval_vars_val(fctx, next_vals, fc.vars_expr)
           }
         }
-        if compare_val(v_u, eval_vars_val(fctx, next_vals, fc.vars_expr)) != 0 {
-          enabled[u] = true
+        if takes {
+          obligation.enabled[u] = true
           if constraints_hold(ctx, next_vals, constraints) &&
             action_constraints_hold(ctx, curr, next_vals, action_constraints) {
-            let fp = model_fingerprint(
-              ctx,
-              next_vals,
-              sym_spec,
-              view,
-              previous?,
-            )
-            if fp_to_id.get(fp) is Some(w) {
-              match taken_edges[u] {
+            let target = if concrete && adj[u].length() <= 12 {
+              // Only taken edges of the actual Next graph are queried by
+              // either SCC engine. Check sparse rows with concrete values and
+              // retain enabledness even when A can leave the reachable graph.
+              let mut found = None
+              for (w, _) in adj[u] {
+                if states[w].vals == next_vals {
+                  found = Some(w)
+                  break
+                }
+              }
+              found
+            } else {
+              if concrete && previous is None {
+                previous = cache_state_components(curr)
+              }
+              let fp = model_fingerprint(
+                ctx,
+                next_vals,
+                sym_spec,
+                view,
+                previous?,
+              )
+              fp_to_id.get(fp)
+            }
+            if target is Some(w) {
+              match obligation.taken_edges[u] {
                 Some(targets) => targets.push(w)
-                None => taken_edges[u] = Some([w])
+                None => obligation.taken_edges[u] = Some([w])
               }
             }
           }
         }
         true
       })
-      if taken_edges[u] is Some(targets) && targets.length() > 16 {
+      if obligation.taken_edges[u] is Some(targets) && targets.length() > 16 {
         targets.sort()
       }
     }
-    prepared.push({ kind: fc.kind, enabled, taken_edges, })
   }
   prepared
 }
@@ -1052,7 +1093,7 @@ fn check_liveness_properties(
     }
   }
   let prepared = prepare_fairness(
-    ctx, states, var_names, fp_to_id, sym_spec, view, constraints, action_constraints,
+    ctx, states, var_names, fp_to_id, sym_spec, view, adj, constraints, action_constraints,
     fairness,
   )
 

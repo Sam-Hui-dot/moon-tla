@@ -56,13 +56,14 @@ pub extend VarDiff with @json.ToJson::{to_json}
 
 ///|
 /// One step in a shortest safety, deadlock, or lasso liveness counterexample trace.
-#derive(Debug, Eq, ToJson)
+#derive(Debug, Eq)
 pub(all) struct TraceStep {
   step : Int32
   action : String
   state_id : Int32
   bindings : Array[VarBinding]
   diffs : Array[VarDiff]
+  values : Array[TlaVal]
 }
 
 ///|
@@ -70,6 +71,17 @@ pub extend TraceStep with @debug.Debug::{to_repr}
 
 ///|
 pub extend TraceStep with Eq::{not_equal, equal}
+
+///|
+pub impl @json.ToJson for TraceStep with fn to_json(self) {
+  @json.Json::object({
+    "step": @json.ToJson::to_json(self.step),
+    "action": @json.ToJson::to_json(self.action),
+    "state_id": @json.ToJson::to_json(self.state_id),
+    "bindings": @json.ToJson::to_json(self.bindings),
+    "diffs": @json.ToJson::to_json(self.diffs),
+  })
+}
 
 ///|
 pub extend TraceStep with @json.ToJson::{to_json}
@@ -231,12 +243,17 @@ fn collect_unchanged_vars(
   ctx : EvalCtx,
   target : Expr,
   out : Array[Int32],
+  pure_value~ : Bool = false,
 ) -> Unit raise TlaError {
   let aliases : Set[String] = Set([])
   fn visit(expr : Expr) -> Unit raise TlaError {
     match expr {
       VarSlot(idx) => out.push(idx)
-      Ident(name) =>
+      Ident(name) => {
+        if pure_value &&
+          (ctx.consts.contains(name) || ctx.locals.contains(name)) {
+          raise CheckError("shadowed variable-tuple operator")
+        }
         match ctx.var_index.get(name) {
           Some(idx) => out.push(idx)
           None =>
@@ -257,6 +274,7 @@ fn collect_unchanged_vars(
                 )
             }
         }
+      }
       TupleLit(items) =>
         for item in items {
           visit(item)
@@ -1252,6 +1270,7 @@ fn resolve_expr_slots(
 fn build_eval_ctx(
   tla_mod : TlaModule,
   cfg : TlaConfig,
+  trace_params~ : Array[(String, TlaVal)] = [],
 ) -> EvalCtx raise TlaError {
   let var_index : Map[String, Int32] = Map([])
   for i = 0; i < tla_mod.variables.length(); i = i + 1 {
@@ -1305,6 +1324,17 @@ fn build_eval_ctx(
   let consts : Map[String, TlaVal] = Map([])
   for pair in cfg.constants {
     consts.set(pair.0, cfg_value_to_val(pair.1))
+  }
+  for (name, value) in trace_params {
+    guard tla_mod.constants.contains(name) && !defs.contains(name) else {
+      raise CfgError(
+        "ITF parameter '\{name}' must name a value constant without an operator override",
+      )
+    }
+    if consts.get(name) is Some(configured) && configured != value {
+      raise CfgError("ITF parameter '\{name}' conflicts with CONSTANT in .cfg")
+    }
+    consts[name] = value
   }
   for c in tla_mod.constants {
     if !consts.contains(c) && !defs.contains(c) {
@@ -1516,7 +1546,14 @@ fn build_trace(
         }
       }
     }
-    steps.push({ step: idx + 1, action: act, state_id: sid, bindings, diffs, })
+    steps.push({
+      step: idx + 1,
+      action: act,
+      state_id: sid,
+      bindings,
+      diffs,
+      values: vals,
+    })
   }
   steps
 }
@@ -1990,6 +2027,7 @@ pub fn check_module(
     next_ctx,
     next_expr,
     tla_mod.variables.length(),
+    compile_guards=!graph_properties.is_empty() && profile is None,
   )
   let mut states_generated = 0
   let mut transitions = 0

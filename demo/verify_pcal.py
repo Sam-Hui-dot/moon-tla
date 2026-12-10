@@ -15,6 +15,7 @@ PLUSCAL_MODELS = (
     ("EWD687aPlusCal", "EWD687aPlusCal"),
     ("2PCwithBTM", "2PCwithBTM"),
     ("Slush", "Slush"),
+    ("MCBinarySearch", "BinarySearch"),
 )
 EXPECTED_FAILURES = {
     ("MCChangRoberts", "Termination"): "LIVENESS:Termination",

@@ -316,7 +316,7 @@ fn builtin_arity(name : String) -> Int32? {
     | "SortSeq"
     | "$InfixAdd" => Some(2)
     "SubSeq" => Some(3)
-    _ => None
+    _ => extension_arity(name)
   }
 }
 
@@ -1205,7 +1205,7 @@ fn eval_builtin_call(
       }
       Some(normalize_set(funcs))
     }
-    _ => None
+    _ => eval_extension_call(ctx, name, args)
   }
 }
 
@@ -1475,8 +1475,8 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       }
       normalize_set(out)
     }
-    Unary(Unchanged, _) =>
-      raise EvalError("UNCHANGED evaluated outside action context")
+    Unary(Unchanged, target) =>
+      Bool(eval_expr(ctx, target) == eval_expr(ctx, Unary(Prime, target)))
     Unary(Enabled, act) =>
       match ctx.curr {
         Some(st) => {
@@ -1965,8 +1965,13 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       }
       cur
     }
-    StutterAction(_, _) | Fairness(_, _, _) =>
-      raise EvalError("temporal action wrapper cannot be evaluated as a value")
+    StutterAction(action, target) =>
+      Bool(
+        expect_bool(eval_expr(ctx, action), "[action]_vars") ||
+        eval_expr(ctx, target) == eval_expr(ctx, Unary(Prime, target)),
+      )
+    Fairness(_, _, _) =>
+      raise EvalError("fairness cannot be evaluated as a state or action value")
   }
 }
 

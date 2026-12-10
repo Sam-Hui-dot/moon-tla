@@ -4,7 +4,7 @@
 /// - `Tuple` represents sequences and 1..n-indexed functions (including empty `<<>>`).
 /// - `Func` represents general functions and records (with sorted unique keys);
 ///   any function whose domain is exact `1..n` is normalized to `Tuple`.
-#derive(Debug)
+#derive(Debug, Hash)
 pub(all) enum TlaVal {
   Bool(Bool)
   Int(Int64)

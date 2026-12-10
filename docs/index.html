@@ -336,6 +336,10 @@
     }
     footer a { color: var(--accent); text-decoration: none; }
     footer a:hover { text-decoration: underline; }
+    #replay-panel { min-height: 0; flex: none; margin-top: 12px; }
+    #replay-panel summary { cursor: pointer; }
+    #replay-source { width: 100%; min-height: 120px; }
+    #replay-svg { overflow: auto; }
   </style>
 </head>
 <body>
@@ -426,6 +430,7 @@
           <button class="tab-btn" data-tab="translation">Generated TLA+</button>
         </div>
         <div class="tab-actions">
+          <button id="dl-itf-btn" disabled>Download ITF</button>
           <button id="dl-svg-btn">Download SVG</button>
           <button id="copy-md-btn">Copy Markdown</button>
         </div>
@@ -438,12 +443,28 @@
           <button id="debug-back" disabled>Back</button>
           <label>Trace step <select id="debug-position" disabled></select></label>
           <button id="debug-export" disabled>Export trace SVG</button>
+          <button id="debug-itf" disabled>Download ITF</button>
         </div>
         <p id="debug-status" role="status"></p>
         <div id="debug-state"></div>
         <ul id="debug-choices" aria-label="Enabled actions"></ul>
         <div id="debug-svg" class="svg-wrap"></div>
       </div>
+      <details class="output-body" id="replay-panel">
+        <summary>Trace Replay</summary>
+        <label for="replay-source" class="editor-label">ITF JSON trace</label>
+        <textarea id="replay-source" rows="8" spellcheck="false"></textarea>
+        <div class="debug-controls">
+          <label>Open ITF file <input id="replay-file" type="file" accept=".json,application/json"></label>
+          <button id="replay-use-trace" disabled>Use current trace</button>
+          <label><input id="replay-stutter" type="checkbox"> Allow stutter</label>
+          <button id="replay-run" class="primary">Validate trace</button>
+          <button id="replay-svg-download" disabled>Download replay SVG</button>
+        </div>
+        <p id="replay-status" role="status"></p>
+        <ol id="replay-steps" start="0" aria-label="Replay steps"></ol>
+        <div id="replay-svg" class="svg-wrap"></div>
+      </details>
     </section>
   </main>
 
@@ -487,7 +508,15 @@
       const copyMdBtn = document.getElementById("copy-md-btn");
       const mode = document.getElementById("studio-mode");
       const debugBody = document.getElementById("debug-body");
-      const startDebug = globalThis.createStudioDebugger(debugBody, downloadSvg);
+      const startDebug = globalThis.createStudioDebugger(debugBody, downloadSvg, downloadItf);
+      const dlItfBtn = document.getElementById("dl-itf-btn");
+      const replaySource = document.getElementById("replay-source");
+      const replayStatus = document.getElementById("replay-status");
+      const replaySteps = document.getElementById("replay-steps");
+      const replaySvg = document.getElementById("replay-svg");
+      const replayDownload = document.getElementById("replay-svg-download");
+      const reuseTrace = document.getElementById("replay-use-trace");
+      let replayImage = "";
 
       const kpiVerdict = document.getElementById("kpi-verdict");
       const kpiStates = document.getElementById("kpi-states");
@@ -616,6 +645,8 @@
           outputBody.firstElementChild.textContent = lastResponse.translated_tla;
           return;
         }
+        dlItfBtn.disabled = !lastResponse.trace_itf;
+        reuseTrace.disabled = dlItfBtn.disabled;
         if (!lastResponse.ok) {
           outputBody.innerHTML = `<div class="err-box">${escHtml(lastResponse.error)}</div>`;
           return;
@@ -735,6 +766,7 @@
         document.getElementById("coverage-option").hidden = debugging;
         outputBody.hidden = debugging;
         debugBody.hidden = !debugging;
+        reuseTrace.disabled = debugging || !lastResponse?.trace_itf;
         updateRunLabel();
         runCheck();
       });
@@ -753,14 +785,72 @@
       });
 
       function downloadSvg(svg, suffix) {
-        const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+        downloadFile(svg, "image/svg+xml;charset=utf-8", suffix + ".svg");
+      }
+
+      function downloadItf(itf, suffix) {
+        downloadFile(itf, "application/json;charset=utf-8", suffix + ".itf.json");
+      }
+
+      function downloadFile(content, type, filename) {
+        const blob = new Blob([content], { type });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `${currentSpecId || "moon-tla"}-${suffix}.svg`;
+        a.download = `${currentSpecId || "moon-tla"}-${filename}`;
         a.click();
         URL.revokeObjectURL(url);
       }
+
+      dlItfBtn.addEventListener("click", () => downloadItf(lastResponse.trace_itf, "trace"));
+      reuseTrace.addEventListener("click", () => {
+        replaySource.value = JSON.stringify(JSON.parse(lastResponse.trace_itf), null, 2);
+      });
+      document.getElementById("replay-file").addEventListener("change", async ({ target }) => {
+        if (!target.files.length) return;
+        try {
+          replaySource.value = await target.files[0].text();
+          replayStatus.textContent = "";
+        } catch (error) {
+          replayStatus.textContent = error.message;
+        }
+      });
+      replayDownload.addEventListener("click", () => downloadSvg(replayImage, "replay"));
+      document.getElementById("replay-run").addEventListener("click", () => {
+        const response = globalThis.MoonTla.replayTrace(tlaEditor.value, cfgEditor.value, replaySource.value, {
+          pluscal: chkPlusCal.checked,
+          allowStutter: document.getElementById("replay-stutter").checked,
+          maxCandidates: Number(maxStatesInput.value),
+        });
+        replaySteps.replaceChildren();
+        replaySvg.replaceChildren();
+        replayDownload.disabled = !response.ok;
+        if (!response.ok) {
+          replayStatus.className = "k-err";
+          replayStatus.textContent = response.error;
+          return;
+        }
+        const { steps, failure, valid, projected } = response.result;
+        replayStatus.className = valid ? "k-ok" : "k-err";
+        replayStatus.textContent = valid
+          ? (projected ? "PASS · consistent projected trace" : "PASS · valid trace")
+          : "FAIL at step " + failure.step + " · " + failure.reason;
+        for (const [index, step] of steps.entries()) {
+          const row = document.createElement("li");
+          row.textContent = step.action;
+          row.title = step.diffs.map(d => d.name + " " + d.before + " → " + d.after).join(", ");
+          if (failure?.step === index) row.className = "k-err";
+          replaySteps.append(row);
+        }
+        if (failure && failure.step >= steps.length) {
+          const row = document.createElement("li");
+          row.className = "k-err";
+          row.textContent = failure.reason;
+          replaySteps.append(row);
+        }
+        replayImage = response.svg;
+        replaySvg.innerHTML = replayImage;
+      });
 
       copyMdBtn.addEventListener("click", async () => {
         if (!lastResponse || !lastResponse.ok) return;

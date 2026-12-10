@@ -265,7 +265,8 @@ fn parse_located_module(
         let _ = p.advance()
         let _ = p.advance()
       }
-      if !p.is_kw("ASSUME") {
+      let assume_proof = p.is_kw("ASSUME")
+      if !assume_proof {
         let _ = p.parse_expr(0)
       }
       if p.peek().kind is ProofStep ||
@@ -273,7 +274,7 @@ fn parse_located_module(
         p.is_kw("BY") ||
         p.is_kw("OBVIOUS") ||
         p.is_kw("OMITTED") ||
-        (p.is_kw("ASSUME") && p.peek().line == heading.line) {
+        assume_proof {
         let _ = p.advance()
         while !(p.peek().kind is (Eof | EqLine | DashLine)) {
           let tok = p.peek()
@@ -927,7 +928,14 @@ fn Parser::parse_atom(self : Parser) -> Expr raise TlaError {
         }
       }
       self.expect_kind(RAngle, "'>>'")
-      TupleLit(items)
+      if items.length() == 1 &&
+        self.peek().kind is Ident(subscript) &&
+        subscript.has_prefix("_") {
+        let vars = self.parse_action_subscript()
+        ConjList([items[0], Bin(Neq, Unary(Prime, vars), vars)])
+      } else {
+        TupleLit(items)
+      }
     }
     LBrace => self.parse_brace()
     LBracket => self.parse_bracket()
@@ -1181,12 +1189,16 @@ fn Parser::parse_bracket(self : Parser) -> Expr raise TlaError {
   }
 
   self.expect_kind(RBracket, "']'")
+  StutterAction(first, self.parse_action_subscript())
+}
+
+///|
+fn Parser::parse_action_subscript(self : Parser) -> Expr raise TlaError {
   match self.peek().kind {
     Ident(s) if s.has_prefix("_") => {
       let _ = self.advance()
       if s == "_" {
-        let vars_expr = self.parse_atom()
-        StutterAction(first, vars_expr)
+        self.parse_atom()
       } else {
         let subscript = StringBuilder()
         subscript.write_string(s[1:].to_owned())
@@ -1195,13 +1207,13 @@ fn Parser::parse_bracket(self : Parser) -> Expr raise TlaError {
           subscript.write_char('!')
           subscript.write_string(self.expect_ident())
         }
-        StutterAction(first, Ident(subscript.to_string()))
+        Ident(subscript.to_string())
       }
     }
     _ => {
       let tok = self.peek()
       raise ParseError(
-        "expected subscript '_vars' after '[action]' at line \{tok.line}:\{tok.col}",
+        "expected action subscript '_vars' at line \{tok.line}:\{tok.col}",
       )
     }
   }
