@@ -82,6 +82,7 @@ fn extend_bound(base : Set[String], extra : Array[String]) -> Set[String] {
 /// Distribute TLA+ prime (`'`) over an arbitrary expression (used when `WITH v <- e` substitutes `v'`).
 fn prime_expr(expr : Expr, bound : Set[String]) -> Expr {
   match expr {
+    ProfileBranch(id, e) => ProfileBranch(id, prime_expr(e, bound))
     BoolLit(_) | IntLit(_) | StrLit(_) | BuiltinSet(_) | At | NextVarSlot(_) =>
       expr
     VarSlot(idx) => NextVarSlot(idx)
@@ -280,6 +281,13 @@ fn subst_instance_expr(
     (renamed, nested)
   }
   match expr {
+    ProfileBranch(id, e) =>
+      ProfileBranch(
+        id,
+        subst_instance_expr(
+          e, subst_map, op_rename, inst_param_exprs, bound, fresh,
+        ),
+      )
     BoolLit(_)
     | IntLit(_)
     | StrLit(_)

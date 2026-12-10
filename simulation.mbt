@@ -111,6 +111,7 @@ fn Simulation::initial(
     is_init: true,
     top_next_name: "",
     action_labels: None,
+    profile_cursor: None,
   }
   let seen = SearchIndex::new()
   let mut candidates = 0
@@ -386,6 +387,7 @@ pub fn Simulation::trace_svg(self : Simulation) -> String raise TlaError {
     lasso_loop_start: None,
     graph_nodes: [],
     graph_edges: [],
+    coverage: None,
   }
   render_timeline_svg(result, ("TRACE", "#38bdf8", "#0c4a6e"))
 }

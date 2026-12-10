@@ -1,6 +1,6 @@
 # Upstream TLA+ Examples
 
-The 84 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+The 96 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
 
 | Local model | Path under upstream `specifications/` | Configuration |
 | --- | --- | --- |
@@ -58,7 +58,21 @@ The 84 example `.tla` files in this directory are byte-for-byte copies from [tla
 | `FastPaxos` | `SimplifiedFastPaxos/{FastPaxos,Paxos}.tla` | 5 | Replica and value domains checking type, nontriviality and consistency. |
 | `PaxosCommit` | `transaction_commit/{PaxosCommit,TCommit,TwoPhase}.tla` | 2 | One and two resource managers with a one-acceptor majority and two ballots. |
 
-The verifier runs both checkers on 185 configurations across 48 upstream models. It compares full assignments, initial states and directed edges for the 82 T4 configurations. Local `.cfg` files select and bound operators without rewriting example sources.
+## T5 additions
+
+| Local model | Path under upstream specifications | Configurations | Checks and bounds |
+| --- | --- | ---: | --- |
+| Simple | TeachingConcurrency/Simple.tla | 5 | N from 1 through 5, with the original correctness, type and inductive invariants. |
+| SimpleRegular | TeachingConcurrency/SimpleRegular.tla | 8 | N from 1 through 8, with the original regular-register invariants. N=8 uses a 400,000-state CLI limit and reaches 277,726 states. |
+| Lock | locks_auxiliary_vars/Lock.tla | 1 | Original abstract mutual-exclusion lock and its state invariants. |
+| Peterson | locks_auxiliary_vars/{Peterson,Lock}.tla | 1 | Original safety, induction and auxiliary-variable refinement configuration. |
+| MCTwoPhase | TwoPhase/{MCTwoPhase,TwoPhase,Alternate}.tla | 1 | Original small two-phase commit/alternation refinement model and invariant. |
+| MCFlashWithMutex | FlashProtocol/{MCFlashWithMutex,FlashWithMutex}.tla | 12 | Original symmetry-enabled safety and fair liveness configurations, plus five node/data bounds for each. |
+| MCFindHighest | LearnProofs/{MCFindHighest,FindHighest}.tla | 5 | Original search and induction checks with finite sequence lengths and values. |
+
+T5 adds 12 verbatim TLA+ files and 8 verbatim upstream configurations. The other 25 configurations vary parameters while keeping the original operators under test. Use the two FlashProtocol upstream configurations for the original parameter bounds. The new models are checked against Java TLC v1.7.4 for verdict, distinct states, generated states and depth.
+
+The verifier runs both checkers on 218 configurations across 55 upstream models. It compares full assignments, initial states and directed edges for the 82 T4 configurations. Local `.cfg` files select and bound operators without rewriting example sources.
 
 The `_libraries` directory supplies pinned CommunityModules source and the proof library modules used by Java SANY. The runnable EWD998 directories include the relevant CommunityModules source alongside the example modules. [Library origins and licenses](../../../THIRD_PARTY_NOTICES.md#3-conformance-library-sources)
 

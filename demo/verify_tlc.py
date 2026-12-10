@@ -95,7 +95,11 @@ T4_MODELS = (
     "SyncTerminationDetection", "AsyncTerminationDetection", "EWD998", "EWD998PCal",
     "KeyValueStore", "Prisoner", "Prisoners", "FastPaxos", "PaxosCommit",
 )
-UPSTREAM_MODELS.extend(T4_MODELS)
+T5_MODELS = (
+    "Simple", "SimpleRegular", "Lock", "Peterson", "MCTwoPhase",
+    "MCFlashWithMutex", "MCFindHighest",
+)
+UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS))
 UPSTREAM_DIR = SPECS_DIR / "upstream"
 TLC_LIBRARY = UPSTREAM_DIR / "_libraries"
 # ALIAS is a trace-only directive that TLC 1.7.4 predates.
@@ -163,7 +167,7 @@ def find_moon_tla_bin() -> Path:
 
 def run_moon_tla(
     bin_path: Path, tla: Path, cfg: Path, *, runner=subprocess.run, graph_nodes=80,
-    pluscal=False, max_states=None,
+    pluscal=False, max_states=None, coverage=False,
 ) -> tuple[dict, float]:
     t0 = time.perf_counter()
     proc = runner(
@@ -179,6 +183,7 @@ def run_moon_tla(
             "--max-graph-nodes",
             str(graph_nodes),
             *(["--pluscal"] if pluscal else []),
+            *(["--coverage"] if coverage else []),
             *(["--max-states", str(max_states)] if max_states else []),
         ],
         cwd=ROOT,
@@ -300,6 +305,22 @@ def run_java_tlc(
     }, elapsed_ms
 
 
+
+def exact_oracle_matches(rows, pcal_rows):
+    """Report cases with equal counters and witness length/anchor across all runs."""
+    supplemental = [
+        row["name"] for row in rows
+        if (row["moon_witness_states"], row["moon_loop_start"])
+        != (row["tlc_trace_len"], row["tlc_loop_start"])
+    ]
+    supplemental += [
+        f"PlusCal/{row['name']}" for row in pcal_rows
+        if any(stats != row["stats"][0] for stats in row["stats"])
+        or any(witness != row["witnesses"][0] for witness in row["witnesses"])
+    ]
+    return len(rows) + len(pcal_rows) - len(supplemental), supplemental
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Differential oracle against official Java TLC v1.7.4")
     parser.add_argument("--tlc-jar", default=None, help="Path to pre-downloaded tla2tools.jar")
@@ -328,6 +349,8 @@ def main() -> None:
     total_tlc_ms = 0.0
 
     for name, tla, cfg, strict_witness in oracle_cases():
+        # The verbatim eight-process SimpleRegular configuration exceeds the CLI default.
+        max_states = 400000 if tla.stem == "SimpleRegular" and cfg.stem == "SimpleRegular" else None
         if tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS:
             # Run ordinary search for timing, then export both complete graphs.
             m_res, m_ms = run_moon_tla(bin_path, tla, cfg, graph_nodes=0)
@@ -340,7 +363,7 @@ def main() -> None:
                 graph = verify_graph(checked, dot, name)
                 print(f"GRAPH_OK {name} {graph}")
         else:
-            m_res, m_ms = run_moon_tla(bin_path, tla, cfg)
+            m_res, m_ms = run_moon_tla(bin_path, tla, cfg, max_states=max_states)
             t_res, t_ms = run_java_tlc(jar, tla, cfg)
             graph = None
         if name == "upstream/TokenRing":
@@ -456,12 +479,19 @@ def main() -> None:
             check=True,
         )
 
+    exact, supplemental = exact_oracle_matches(rows, pcal_rows)
+    if exact < 260:
+        raise AssertionError(f"Expected at least 260 exact matches, got {exact}; supplemental: {supplemental}")
     upstream_configs = sum(row["name"].startswith("upstream/") for row in rows)
     agg_speedup = total_tlc_ms / total_moon_ms if total_moon_ms > 0 else 0.0
     md_lines = [
         "## Official Java TLC v1.7.4 Differential Oracle Summary",
         "",
         f"Verified **{len(rows)}/{len(rows)}** model configurations against official `tlaplus/tlaplus v1.7.4` (single worker). All configurations matched on verdict and search counters. Upstream liveness counterexamples also matched on witness length and loop anchor. Safety failures stop exploration at the first violation.",
+        "",
+        f"**{exact} exact matches** including PlusCal, with {len(supplemental)} additional counterexample "
+        f"regressions: {', '.join(supplemental)}. The additional runs allow differences in a valid "
+        "lasso or the exploration prefix through the first safety violation.",
         "",
         f"Complete graph comparison passed for {sum(row['graph'] is not None for row in rows)} T4 configurations.",
         "",
@@ -488,6 +518,7 @@ def main() -> None:
     )
     total = len(rows) + len(pcal_rows)
     print(f"\nALL {total}/{total} CONFIGURATIONS PASSED THE JAVA TLC v1.7.4 ORACLE")
+    print(f"Exact counters and witness metrics: {exact}; supplemental witness regressions: {len(supplemental)}")
     print(f"TLA+: {len(rows)}/{len(rows)} configurations")
     print(f"Upstream: {len(UPSTREAM_MODELS)} models, {upstream_configs}/{upstream_configs} configurations")
     print(f"Aggregate: Native moon-tla {total_moon_ms:.1f} ms vs JVM TLC {total_tlc_ms:.1f} ms (TLC/native {agg_speedup:.1f}x)")

@@ -1310,6 +1310,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     raise EvalError("maximum evaluation recursion depth (256) exceeded")
   }
   match expr {
+    ProfileBranch(_, body) => eval_expr(ctx, body)
     BoolLit(b) => Bool(b)
     IntLit(n) => Int(n)
     StrLit(s) => Str(s)

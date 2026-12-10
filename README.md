@@ -4,7 +4,7 @@ Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples an
 
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
-- **Verified against official Java TLC `v1.7.4`** across **232 configurations**, including 216 TLA+ checks and 16 fresh-translation cases across eight upstream PlusCal algorithms. The 82 T4 additions also compare complete state graphs.
+- **Verified against official Java TLC `v1.7.4`** across **265 configurations**, including 249 TLA+ checks and 16 fresh-translation cases across eight upstream PlusCal algorithms. The 82 T4 additions also compare complete state graphs.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and one-line protocol defects (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 ## Counterexample Visualization Preview
@@ -15,7 +15,7 @@ Running `moon-tla` on `demo/specs/RaftSplitBrainBuggy.tla` (3-node Raft election
 
 ## Official Java TLC `v1.7.4` Differential Oracle
 
-Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the primary configuration for each of the 48 upstream models in the 216-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
+Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the primary configuration for each of the 55 upstream models in the 249-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
 
 | Upstream model | Matched configurations | Primary verdict | Distinct states | Generated states | Depth | Witness states |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
@@ -67,17 +67,39 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay both s
 | `Prisoners` | 6/6 | `OK` | 22 | 48 | 6 | — |
 | `FastPaxos` | 5/5 | `OK` | 4 | 8 | 4 | — |
 | `PaxosCommit` | 2/2 | `OK` | 45 | 167 | 9 | — |
-| **Total** | **185/185** | | | | | |
+| Simple | 5/5 | OK | 723 | 1,842 | 11 | — |
+| SimpleRegular | 8/8 | OK | 277,726 | 1,454,776 | 25 | — |
+| Lock | 1/1 | OK | 12 | 21 | 5 | — |
+| Peterson | 1/1 | OK | 42 | 77 | 11 | — |
+| MCTwoPhase | 1/1 | OK | 4 | 5 | 4 | — |
+| MCFlashWithMutex | 12/12 | OK | 2,024 | 7,552 | 21 | — |
+| MCFindHighest | 5/5 | OK | 742 | 1,523 | 5 | — |
+| **Total** | **218/218** | | | | | |
 
 Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` case matches on verdict, four witness states and the loop anchor. The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
 
-The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. The 216 TLA+ configurations match on verdict and search counters. All 82 new configurations additionally match complete state valuations, initial states and directed edges. Some local liveness cases can produce valid lassos of different lengths.
+The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. The 249 TLA+ configurations match on verdict and search counters. All 82 T4 configurations additionally match complete state valuations, initial states and directed edges. Two full runs produced 260 and 261 exact matches of verdicts, counters, and witness lengths and loop anchors where applicable. Java TLC chose different valid lassos for StarvationBuggy across runs. The other supplemental regressions cover lasso differences in StabilityBuggy, ComplexLtlBuggy and QueensPluscal UnfairTermination, plus the different search prefixes through the same shortest witness length for QueensPluscal NoSolutions.
 
 The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 16-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
 
 ## Deterministic Differential Harness
 
 Run `python -u demo/verify_fuzz_tlc.py` to compare 324 expression results and 108 finite state machines against the same Java TLC release with seed `0x4d4f4f4e`. The harness compares complete graphs on successful searches and shortest witnesses on the generated safety failures. It writes results and preserves reproducible failures under `demo/out/`. [Coverage and regression cases](docs/conformance.md#6-确定性差分-harness)
+
+## Action coverage and lint
+
+```sh
+moon-tla check demo/specs/TwoPhase.tla --cfg demo/specs/TwoPhase.cfg --coverage --format md
+moon-tla lint demo/specs/TwoPhase.tla --cfg demo/specs/TwoPhase.cfg --format json
+```
+
+Coverage is opt-in. The report lists the initial predicate and the outer alternatives of Init and Next. Named actions group their argument bindings, and branch numbers distinguish repeated names or inline alternatives. A hit means the action yielded at least one candidate from a source state. Init uses one synthetic source. Generated counts include duplicates and candidates rejected by model constraints. Distinct counts belong to the branch that first inserted the state after deduplication, including VIEW and symmetry. The two percentages use the run’s totals as denominators. Zero-hit actions are marked DEAD after a complete BFS. An early violation, deadlock or state limit yields a partial report with inconclusive zero rows.
+
+The MoonBit API uses `check_options(coverage=true)` and `result.coverage`. The CLI supports plain text, Markdown and JSON, where `coverage.actions` contains the rows and the share fields are fractions from zero to one. Studio has an **Action coverage** checkbox and a results tab that highlights zero hits.
+
+`lint` and `lint_spec_sources` check next-state assignments and UNCHANGED, unassigned primed reads, unused declarations and LOCAL operators, duplicate declarations, missing entry points and configuration targets, constant actions, unreachable branches and select unsupported syntax. The diagnostics include a code, severity, source, line, column and fix suggestion. Pass `--pluscal` to analyze a fresh translation. Locations inside the translation are marked `generated-tla`. The Studio **Lint** tab checks the current editors independently of model checking. The CLI exits with 0 for no findings, 1 for warnings, and 2 for errors. Use `--exit-zero` when collecting structured findings in bulk.
+
+Run `python -u demo/verify_diagnostics.py` to compare coverage on and off across the TLC corpus and collect lint diagnostics. See [conformance scope and limits](docs/conformance.md).
 
 ## Performance and Peak Memory
 
@@ -98,6 +120,23 @@ Each engine cell gives wall time, generated states per second and peak working s
 | **RaftLogScale (4 terms, 5 entries)** | 337,069 | 1,950,310 | 32 | 8,170.3 ms / 238,709 / 47.3 MiB | 2,032.3 ms / 959,651 / 45.7 MiB | 4,195.5 ms / 464,855 / 1302.7 MiB |
 
 The large Raft run is 75.1% faster by wall time than d5e4954 and uses 48.4% of Java TLC’s wall time. The 29K Raft run reduces wall time by 72.8%. The 1M grid reduces wall time by 13.5% and retains the native throughput advantage.
+
+### Sprint T5 performance
+
+Five same-host runs compare the T5 release with the T4 release at e908fb5. Coverage is disabled in both BFS benchmarks. Each run must reproduce the expected verdict, counts and depth.
+
+| Workload | T4 median | T5 median | Java TLC v1.7.4 | Peak RSS T4 / T5 |
+| --- | ---: | ---: | ---: | ---: |
+| Grid 1M states | 712.6 ms | 738.0 ms | 1,424.2 ms | 85.8 / 85.8 MiB |
+| Raft 337K states | 1,951.7 ms | 1,909.8 ms | 3,983.0 ms | 45.6 / 45.6 MiB |
+
+An alternating-order native-only rerun checks the timing variance on both large workloads. [Measurements and method](docs/conformance.md#t5-实测)
+
+| Liveness workload | T4 median | T5 median | Speedup |
+| --- | ---: | ---: | ---: |
+| FlashProtocol, 22,716 states | 2,376.0 ms | 2,303.6 ms | 1.03× |
+| Fair SCC, 24,000 states | 294.6 ms | 68.6 ms | 4.29× |
+| Generalized Büchi product, 24,000 states | 863.5 ms | 138.9 ms | 6.22× |
 
 ## Supported TLA+ & TLC Features
 
@@ -231,7 +270,7 @@ done
 # Build and V8 smoke-test the zero-upload browser studio
 python3 demo/build_web.py
 
-# Compare the 134 TLA+ and 16 freshly translated PlusCal configurations
+# Compare the 249 TLA+ and 16 freshly translated PlusCal configurations
 python3 demo/verify_tlc.py
 ```
 
@@ -247,7 +286,7 @@ playwright-cli -s=moon-tla close
 
 - `--max-states` (default 200,000) limits complete `Init` candidates before deduplication and distinct states during BFS. `Init` streams branches and selected finite product domains. Predicates that reject candidates can still require scanning the domain, and expressions outside those streaming paths can still materialize finite sets.
 - The checker uses single-worker in-memory BFS. Pure safety search retains the frontier and graph prefix, then replays predecessor choices to reconstruct the shortest counterexample. Temporal graph checks retain concrete states and edges. The benchmark uses one TLC worker.
-- Proof scripts, temporal quantification, and TLC trace aliases remain outside the checker. TLA+ expressions in a generated module are subject to the checker's existing evaluation limits. [Conformance matrix](docs/conformance.md)
+- The checker has limited proof-script parsing and excludes temporal quantification. TLA+ expressions in a generated module are subject to the checker's existing evaluation limits. [Conformance matrix](docs/conformance.md)
 
 ## License
 

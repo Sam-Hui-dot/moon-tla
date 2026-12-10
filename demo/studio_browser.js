@@ -2,15 +2,19 @@
 async (page) => {
   const errors = [];
   const warnings = [];
+  const pageErrors = [];
   page.on("console", message => {
     if (message.type() === "error") errors.push(message.text());
     if (message.type() === "warning") warnings.push(message.text());
   });
-  page.on("pageerror", error => errors.push(error.message));
+  page.on("pageerror", error => pageErrors.push(error.message));
   await page.reload({ waitUntil: "load" });
   const assertText = async (selector, expected) => {
     const actual = await page.locator(selector).innerText();
-    if (!actual.includes(expected)) throw new Error(selector + " expected " + expected + ", got " + actual);
+    if (!actual.includes(expected)) {
+      const detail = await page.locator(".err-box").allTextContents();
+      throw new Error(selector + " expected " + expected + ", got " + actual + " " + detail.join(" "));
+    }
   };
 
   await page.selectOption("#spec-select", "RaftElection");
@@ -69,6 +73,34 @@ async (page) => {
   await assertText("#debug-state", "counter = 11");
   await page.getByRole("button", { name: /Advance/ }).click();
   await assertText("#debug-state mark", "counter = 12");
-  if (errors.length || warnings.length) throw new Error([...errors, ...warnings].join("\n"));
-  return "STUDIO_BROWSER_OK: checker, counterexample, PlusCal, step/back/jump, invariant, ALIAS display, SVG download; 0 console errors, 0 console warnings, 0 page errors";
+  await page.selectOption("#studio-mode", "check");
+  await page.check("#chk-coverage");
+  await page.fill("#tla-editor", [
+    "---- MODULE Diagnostics ----", "EXTENDS Naturals", "VARIABLE x", "CONSTANT Unused",
+    "Init == x = 0",
+    "Advance == x < 2 /\\ x' = x + 1",
+    "Dead == FALSE /\\ UNCHANGED x",
+    "Stay == UNCHANGED x",
+    "Next == Advance \\/ Dead \\/ Stay",
+    "====",
+  ].join("\n"));
+  await page.fill("#cfg-editor", "CONSTANT Unused = 0");
+  await page.click("#run-btn");
+  await assertText("#kpi-verdict", "PASS");
+  await page.click('[data-tab="coverage"]');
+  await assertText('table[aria-label="Action coverage"]', "Init");
+  const dead = page.locator("tr.zero-hits");
+  if (await dead.count() !== 1) throw new Error("Expected one zero-hit action");
+  await assertText("tr.zero-hits", "Dead");
+  await assertText("tr.zero-hits", "DEAD");
+  await page.fill("#cfg-editor", "CONSTANT Unused = 0\nALIAS Missing");
+  await page.click('[data-tab="lint"]');
+  await assertText('[aria-label="Lint diagnostics"]', "[unused-constant]");
+  await assertText('[aria-label="Lint diagnostics"]', "[dead-action]");
+  await assertText('[aria-label="Lint diagnostics"]', "[undefined-config-operator]");
+  await assertText('[aria-label="Lint diagnostics"]', "ALIAS refers to undefined operator 'Missing'");
+  if (errors.length || warnings.length || pageErrors.length) {
+    throw new Error([...errors, ...warnings, ...pageErrors].join("\n"));
+  }
+  return "STUDIO_BROWSER_OK: checker, counterexample, PlusCal, step/back/jump, invariant, ALIAS display, SVG download, action coverage, lint; 0 console errors, 0 console warnings, 0 page errors";
 }

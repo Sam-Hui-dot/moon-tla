@@ -481,33 +481,53 @@ fn check_general_ltl_gba(
   }
 
   // Build reachable product graph via BFS from (s_init, q_init)
-  let pair_to_pid : Map[(Int32, Int32), Int32] = Map([])
+  // Keep the common small-tableau case on integer indexing. A sparse map
+  // bounds index memory when the Cartesian product is large.
+  let dense_index = if n <= 4_000_000 / gba.num_states {
+    FixedArray::make(n * gba.num_states, -1)
+  } else {
+    FixedArray::make(0, -1)
+  }
+  let sparse_index : Map[(Int32, Int32), Int32] = Map([])
   let pid_to_s : Array[Int32] = []
   let pid_to_q : Array[Int32] = []
   let prod_adj : Array[Array[(Int32, String)]] = []
   let prod_inits : Array[Int32] = []
-  let queue : Array[Int32] = []
+  fn intern(s : Int32, q : Int32) -> (Int32, Bool) {
+    let pid = pid_to_s.length()
+    if dense_index.length() > 0 {
+      let slot = q * n + s
+      if dense_index[slot] >= 0 {
+        return (dense_index[slot], false)
+      }
+      dense_index[slot] = pid
+    } else {
+      let key = (s, q)
+      if sparse_index.get(key) is Some(existing) {
+        return (existing, false)
+      }
+      sparse_index[key] = pid
+    }
+    pid_to_s.push(s)
+    pid_to_q.push(q)
+    prod_adj.push([])
+    (pid, true)
+  }
 
   for s in init_ids {
     for q in gba.init_states {
       if gba_state_matches_kripke(gba, q, s, atom_vals) {
-        let key = (s, q)
-        if !pair_to_pid.contains(key) {
-          let pid = pid_to_s.length()
-          pair_to_pid[key] = pid
-          pid_to_s.push(s)
-          pid_to_q.push(q)
-          prod_adj.push([])
+        let (pid, fresh) = intern(s, q)
+        if fresh {
           prod_inits.push(pid)
-          queue.push(pid)
         }
       }
     }
   }
 
   let mut head = 0
-  while head < queue.length() {
-    let pid = queue[head]
+  while head < pid_to_s.length() {
+    let pid = head
     head += 1
     let s = pid_to_s[pid]
     let q = pid_to_q[pid]
@@ -519,19 +539,7 @@ fn check_general_ltl_gba(
       let act = edge.1
       for q2 in next_qs {
         if gba_state_matches_kripke(gba, q2, s2, atom_vals) {
-          let key = (s2, q2)
-          let pid2 = match pair_to_pid.get(key) {
-            Some(id) => id
-            None => {
-              let id = pid_to_s.length()
-              pair_to_pid[key] = id
-              pid_to_s.push(s2)
-              pid_to_q.push(q2)
-              prod_adj.push([])
-              queue.push(id)
-              id
-            }
-          }
+          let (pid2, _) = intern(s2, q2)
           prod_adj[pid].push((pid2, act))
         }
       }
@@ -539,19 +547,7 @@ fn check_general_ltl_gba(
     // TLA+ stuttering step (s -> s)
     for q2 in next_qs {
       if gba_state_matches_kripke(gba, q2, s, atom_vals) {
-        let key = (s, q2)
-        let pid2 = match pair_to_pid.get(key) {
-          Some(id) => id
-          None => {
-            let id = pid_to_s.length()
-            pair_to_pid[key] = id
-            pid_to_s.push(s)
-            pid_to_q.push(q2)
-            prod_adj.push([])
-            queue.push(id)
-            id
-          }
-        }
+        let (pid2, _) = intern(s, q2)
         prod_adj[pid].push((pid2, "Stuttering"))
       }
     }
@@ -564,17 +560,17 @@ fn check_general_ltl_gba(
 
   // Emerson-Lei iterative fair & accepting SCC search on the product graph
   let all_allowed = Array::make(p_len, true)
-  let worklist : Array[Array[Bool]] = [all_allowed]
+  let worklist = [Array::makei(p_len, i => i)]
+  let search = SccSearch::new(p_len)
+  let component_of = FixedArray::make(p_len, 0)
+  let removed = FixedArray::make(p_len, 0)
+  let mut tag = 0
   let mut witness_comp : Array[Int32]? = None
 
   while !worklist.is_empty() && witness_comp is None {
     let mask = worklist.unsafe_pop()
-    let sccs = tarjan_scc_masked(p_len, prod_adj, mask)
+    let sccs = search.components(prod_adj, mask)
     for comp in sccs {
-      let in_comp = Array::make(p_len, false)
-      for p in comp {
-        in_comp[p] = true
-      }
 
       // Check non-triviality (must have at least 1 edge inside comp)
       let mut has_edge = comp.length() >= 2
@@ -613,14 +609,17 @@ fn check_general_ltl_gba(
       // 2. Check all WF / SF fairness obligations on projected Kripke states/edges
       let mut rejected = false
       let mut pruned = false
-      let next_mask = in_comp.copy()
+      tag += 1
+      for p in comp {
+        component_of[p] = tag
+      }
       for fc in fairness {
         let mut taken = false
         for u_p in comp {
           let su = pid_to_s[u_p]
           for e in prod_adj[u_p] {
             let v_p = e.0
-            if in_comp[v_p] && fc.taken_edges.contains((su, pid_to_s[v_p])) {
+            if component_of[v_p] == tag && fc.took(su, pid_to_s[v_p]) {
               taken = true
               break
             }
@@ -650,7 +649,7 @@ fn check_general_ltl_gba(
             let mut any_en = false
             for p in comp {
               if fc.enabled[pid_to_s[p]] {
-                next_mask[p] = false
+                removed[p] = tag
                 any_en = true
               }
             }
@@ -665,14 +664,9 @@ fn check_general_ltl_gba(
         continue
       }
       if pruned {
-        let mut rem = 0
-        for p in comp {
-          if next_mask[p] {
-            rem += 1
-          }
-        }
-        if rem > 0 {
-          worklist.push(next_mask)
+        let remaining = remaining_scc(comp, removed, tag)
+        if !remaining.is_empty() {
+          worklist.push(remaining)
         }
       } else {
         witness_comp = Some(comp)
@@ -728,8 +722,7 @@ fn check_general_ltl_gba(
         disabled = Some(u)
       }
       for edge in prod_adj[u] {
-        if in_comp[edge.0] &&
-          fc.taken_edges.contains((pid_to_s[u], pid_to_s[edge.0])) {
+        if in_comp[edge.0] && fc.took(pid_to_s[u], pid_to_s[edge.0]) {
           required_edge = Some((u, edge.0, edge.1))
           break
         }
@@ -792,7 +785,7 @@ fn check_general_ltl_gba(
     }
   }
   for fc in fairness {
-    let taken = periodic_edges.iter().any(edge => fc.taken_edges.contains(edge))
+    let taken = periodic_edges.iter().any(edge => fc.took(edge.0, edge.1))
     let requires_action = match fc.kind {
       Weak => visited.iter().all(node => fc.enabled[pid_to_s[node]])
       Strong => visited.iter().any(node => fc.enabled[pid_to_s[node]])

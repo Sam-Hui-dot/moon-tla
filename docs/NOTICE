@@ -185,7 +185,8 @@ License. The sources in `demo/specs/upstream/` are pinned to revision
 efba04f0a2b0bafea3959d7564c0a3d4019b1cea. This includes the PlusCal source
 modules used by the differential oracle and the QueensPluscal source included
 in `docs/samples.js`, as well as the original Paxos, voting, bakery, termination
-detection and transaction protocols. The inventory and configuration provenance are in
+detection and transaction protocols, together with the T5 lock, regular-register,
+cache coherence, two-phase commit and FindHighest modules. The inventory and configuration provenance are in
 `demo/specs/upstream/README.md`:
 
 Copyright (c) 2016: The TLA+ project and other contributors:

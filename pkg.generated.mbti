@@ -11,7 +11,7 @@ pub fn cfg_value_to_val(CfgValue) -> TlaVal
 
 pub fn check_module(TlaModule, TlaConfig, options? : CheckOptions) -> CheckResult raise TlaError
 
-pub fn check_options(max_states? : Int32, max_graph_nodes? : Int32, check_deadlock? : Bool?, use_symmetry? : Bool) -> CheckOptions
+pub fn check_options(max_states? : Int32, max_graph_nodes? : Int32, check_deadlock? : Bool?, use_symmetry? : Bool, coverage? : Bool) -> CheckOptions
 
 pub fn check_pluscal_spec(String, String, options? : CheckOptions) -> CheckResult raise TlaError
 
@@ -40,6 +40,8 @@ pub fn func_domain(TlaVal) -> TlaVal raise TlaError
 pub fn func_lookup(TlaVal, TlaVal) -> TlaVal?
 
 pub fn is_standard_module(String) -> Bool
+
+pub fn lint_spec_sources(String, cfg_src? : String, extra_module_sources? : Array[String], pluscal? : Bool) -> Array[LintDiagnostic]
 
 pub fn make_func(Array[(TlaVal, TlaVal)]) -> TlaVal
 
@@ -86,6 +88,25 @@ pub fn TlaError::not_equal(Self, Self) -> Bool
 pub fn TlaError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ActionCoverage {
+  complete : Bool
+  actions : Array[ActionCoverageRow]
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ActionCoverageRow {
+  phase : String
+  action : String
+  branch : Int32
+  hits : Int32
+  generated : Int32
+  distinct : Int32
+  generated_share : Double
+  distinct_share : Double
+  dead : Bool
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum BinOp {
   And
@@ -161,6 +182,7 @@ pub(all) struct CheckOptions {
   max_graph_nodes : Int32
   check_deadlock : Bool?
   use_symmetry : Bool
+  coverage : Bool
 }
 pub fn CheckOptions::equal(Self, Self) -> Bool
 pub fn CheckOptions::not_equal(Self, Self) -> Bool
@@ -183,6 +205,7 @@ pub(all) struct CheckResult {
   lasso_loop_start : Int32?
   graph_nodes : Array[GraphNode]
   graph_edges : Array[GraphEdge]
+  coverage : ActionCoverage?
 }
 pub fn CheckResult::equal(Self, Self) -> Bool
 pub fn CheckResult::not_equal(Self, Self) -> Bool
@@ -256,6 +279,7 @@ pub(all) enum Expr {
   Except(Expr, Array[ExceptClause])
   StutterAction(Expr, Expr)
   Fairness(FairnessKind, Expr, Expr)
+  ProfileBranch(Int32, Expr)
 }
 pub fn Expr::equal(Self, Self) -> Bool
 pub fn Expr::not_equal(Self, Self) -> Bool
@@ -313,6 +337,17 @@ pub fn InstanceDecl::to_repr(Self) -> @debug.Repr
 pub struct InvariantResult {
   name : String
   holds : Bool
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct LintDiagnostic {
+  code : String
+  severity : String
+  source : String
+  line : Int32
+  column : Int32
+  message : String
+  suggestion : String
 }
 
 #derive(Eq, @debug.Debug)

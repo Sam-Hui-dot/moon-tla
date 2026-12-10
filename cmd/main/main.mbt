@@ -1,6 +1,7 @@
 ///|
 let usage : String =
-  #|moon-tla check <SPEC.tla> [--pluscal] [--cfg <FILE.cfg>] [--init INIT] [--next NEXT] [--inv INV]... [--prop PROP]... [--no-deadlock] [--max-states N] [--max-graph-nodes N] [--format text|json|md|trace-svg|graph-svg] [--out FILE] [--exit-zero]
+  #|moon-tla check <SPEC.tla> [--pluscal] [--cfg <FILE.cfg>] [--init INIT] [--next NEXT] [--inv INV]... [--prop PROP]... [--no-deadlock] [--coverage] [--max-states N] [--max-graph-nodes N] [--format text|json|md|trace-svg|graph-svg] [--out FILE] [--exit-zero]
+  #|moon-tla lint <SPEC.tla> [--cfg FILE] [--pluscal] [--format text|json] [--out FILE] [--exit-zero]
   #|moon-tla translate <SPEC.tla> [--out FILE]
   #|moon-tla parse <SPEC.tla> [--format text|json]
   #|moon-tla step <SPEC.tla> [--pluscal] [--cfg FILE] [--initial N] [--choose N]... [--format text|json|svg] [--out FILE]
@@ -61,7 +62,16 @@ async fn load_tla_with_modules(
     tla_src
   }
   let mods = @moon-tla.parse_modules(tla_src)
-  let main_raw = mods[0]
+  let (lib_mods, _) = load_module_dependencies(mods, tla_path)
+  @moon-tla.expand_instances(mods[0], lib_mods)
+}
+
+///|
+async fn load_module_dependencies(
+  mods : Array[@moon-tla.TlaModule],
+  tla_path : String,
+) -> (Map[String, @moon-tla.TlaModule], Array[String]) {
+  let sources = []
   let lib_mods : Map[String, @moon-tla.TlaModule] = Map([])
   let pending : Array[String] = []
   fn add_module(m : @moon-tla.TlaModule) -> Unit {
@@ -95,6 +105,7 @@ async fn load_tla_with_modules(
           "cannot load module '\{mname}' from '\{dep_path}': \{@moon-tla.error_message(err)}",
         )
     }
+    sources.push(dep_src)
     for dm in @moon-tla.parse_modules(dep_src) {
       add_module(dm)
     }
@@ -104,7 +115,7 @@ async fn load_tla_with_modules(
       )
     }
   }
-  @moon-tla.expand_instances(main_raw, lib_mods)
+  (lib_mods, sources)
 }
 
 ///|
@@ -133,12 +144,17 @@ async fn cmd_check(args : Array[String]) -> Int32 {
   let mut out_path : String? = None
   let mut exit_zero = false
   let mut pluscal = false
+  let mut coverage = false
 
   let mut i = 2
   while i < args.length() {
     match args[i] {
       "--pluscal" => {
         pluscal = true
+        i += 1
+      }
+      "--coverage" => {
+        coverage = true
         i += 1
       }
       "--cfg" => {
@@ -239,7 +255,7 @@ async fn cmd_check(args : Array[String]) -> Int32 {
     },
   }
 
-  let opts = @moon-tla.check_options(max_states~, max_graph_nodes~)
+  let opts = @moon-tla.check_options(max_states~, max_graph_nodes~, coverage~)
   let result = @moon-tla.check_module(tla_mod, cfg, options=opts)
   let rendered = match format {
     "text" => @moon-tla.render_result_text(result)
@@ -253,6 +269,93 @@ async fn cmd_check(args : Array[String]) -> Int32 {
   emit_text(rendered, out_path)
   if exit_zero || result.status == Ok {
     0
+  } else {
+    1
+  }
+}
+
+///|
+async fn cmd_lint(args : Array[String]) -> Int32 {
+  guard args.length() >= 2 else {
+    raise @moon-tla.TlaError::InvalidInput(usage)
+  }
+  let tla_path = args[1]
+  let mut cfg_path : String? = None
+  let mut fmt = "text"
+  let mut out : String? = None
+  let mut pluscal = false
+  let mut exit_zero = false
+  let mut i = 2
+  while i < args.length() {
+    match args[i] {
+      "--cfg" => {
+        cfg_path = Some(next_flag_value(args, i, "--cfg"))
+        i += 2
+      }
+      "--format" => {
+        fmt = next_flag_value(args, i, "--format")
+        i += 2
+      }
+      "--out" | "-o" => {
+        out = Some(next_flag_value(args, i, args[i]))
+        i += 2
+      }
+      "--pluscal" => {
+        pluscal = true
+        i += 1
+      }
+      "--exit-zero" => {
+        exit_zero = true
+        i += 1
+      }
+      other =>
+        raise @moon-tla.TlaError::InvalidInput("unknown option: \{other}")
+    }
+  }
+  let tla = @fs.read_file(tla_path).text()
+  let cfg = match cfg_path {
+    Some(path) => @fs.read_file(path).text()
+    None => ""
+  }
+  let extra = try {
+    let (_, sources) = load_module_dependencies(
+      @moon-tla.parse_modules(tla),
+      tla_path,
+    )
+    sources
+  } catch {
+    _ => []
+  }
+  let diagnostics = @moon-tla.lint_spec_sources(
+    tla,
+    cfg_src=cfg,
+    extra_module_sources=extra,
+    pluscal~,
+  )
+  let rendered = match fmt {
+    "json" => @json.ToJson::to_json(diagnostics).stringify()
+    "text" => {
+      let lines = diagnostics.map(d => {
+        let file = match d.source {
+          "cfg" => cfg_path.unwrap_or(".cfg")
+          "generated-tla" => tla_path + " (generated TLA+)"
+          _ => tla_path
+        }
+        "\{file}:\{d.line}:\{d.column} \{d.severity} [\{d.code}] \{d.message}\n  \{d.suggestion}"
+      })
+      if lines.is_empty() {
+        "No lint diagnostics."
+      } else {
+        lines.join("\n")
+      }
+    }
+    _ => raise @moon-tla.TlaError::InvalidInput("unsupported --format: \{fmt}")
+  }
+  emit_text(rendered, out)
+  if exit_zero || diagnostics.is_empty() {
+    0
+  } else if diagnostics.iter().any(d => d.severity == "error") {
+    2
   } else {
     1
   }
@@ -324,6 +427,7 @@ async fn run(args : Array[String]) -> Int32 {
     Some("step") => cmd_simulate(args, false)
     Some("simulate") => cmd_simulate(args, true)
     Some("check") => cmd_check(args)
+    Some("lint") => cmd_lint(args)
     Some("translate") => {
       guard args.length() == 2 ||
         (args.length() == 4 && (args[2] == "--out" || args[2] == "-o")) else {

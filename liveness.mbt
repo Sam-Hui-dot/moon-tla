@@ -1,59 +1,105 @@
 ///|
-/// Tarjan strongly connected components over a boolean-masked subgraph of states.
-fn tarjan_scc_masked(
-  n : Int32,
-  adj : Array[Array[(Int32, String)]],
-  allowed : Array[Bool],
-) -> Array[Array[Int32]] {
-  let index_of : Array[Int32] = Array::make(n, -1)
-  let lowlink : Array[Int32] = Array::make(n, 0)
-  let on_stack : Array[Bool] = Array::make(n, false)
-  let stack : Array[Int32] = []
-  let sccs : Array[Array[Int32]] = []
-  let mut cur_index = 0
+// Reuse the traversal workspace across strong-fairness pruning rounds.
+priv struct SccSearch {
+  indices : FixedArray[Int32]
+  lowlink : FixedArray[Int32]
+  membership : FixedArray[Int32]
+  on_stack : FixedArray[Bool]
+  mut epoch : Int32
+}
 
-  fn strongconnect(v : Int32) -> Unit {
-    index_of[v] = cur_index
-    lowlink[v] = cur_index
-    cur_index += 1
+///|
+fn SccSearch::new(n : Int32) -> SccSearch {
+  {
+    indices: FixedArray::make(n, -1),
+    lowlink: FixedArray::make(n, 0),
+    membership: FixedArray::make(n, 0),
+    on_stack: FixedArray::make(n, false),
+    epoch: 0,
+  }
+}
+
+///|
+fn SccSearch::components(
+  self : SccSearch,
+  adj : Array[Array[(Int32, String)]],
+  allowed : Array[Int32],
+) -> Array[Array[Int32]] {
+  self.epoch += 1
+  let epoch = self.epoch
+  for v in allowed {
+    self.membership[v] = epoch
+    self.indices[v] = -1
+  }
+  let stack : Array[Int32] = []
+  let path : Array[Int32] = []
+  let offsets : Array[Int32] = []
+  let sccs : Array[Array[Int32]] = []
+  let mut index = 0
+  fn enter(v : Int32) -> Unit {
+    self.indices[v] = index
+    self.lowlink[v] = index
+    index += 1
     stack.push(v)
-    on_stack[v] = true
-    for pair in adj[v] {
-      let w = pair.0
-      if !allowed[w] {
+    self.on_stack[v] = true
+    path.push(v)
+    offsets.push(0)
+  }
+  for root in allowed {
+    if self.indices[root] != -1 {
+      continue
+    }
+    enter(root)
+    while !path.is_empty() {
+      let frame = path.length() - 1
+      let v = path[frame]
+      let edges = adj[v]
+      let offset = offsets[frame]
+      if offset < edges.length() {
+        offsets[frame] = offset + 1
+        let w = edges[offset].0
+        if self.membership[w] == epoch {
+          if self.indices[w] == -1 {
+            enter(w)
+          } else if self.on_stack[w] {
+            self.lowlink[v] = self.lowlink[v].min(self.indices[w])
+          }
+        }
         continue
       }
-      if index_of[w] == -1 {
-        strongconnect(w)
-        if lowlink[w] < lowlink[v] {
-          lowlink[v] = lowlink[w]
-        }
-      } else if on_stack[w] {
-        if index_of[w] < lowlink[v] {
-          lowlink[v] = index_of[w]
-        }
+      ignore(path.unsafe_pop())
+      ignore(offsets.unsafe_pop())
+      if frame > 0 {
+        let parent = path[frame - 1]
+        self.lowlink[parent] = self.lowlink[parent].min(self.lowlink[v])
       }
-    }
-    if lowlink[v] == index_of[v] {
-      let comp : Array[Int32] = []
-      while true {
-        let w = stack.unsafe_pop()
-        on_stack[w] = false
-        comp.push(w)
-        if w == v {
-          break
+      if self.lowlink[v] == self.indices[v] {
+        let component = []
+        while true {
+          let w = stack.unsafe_pop()
+          self.on_stack[w] = false
+          component.push(w)
+          if w == v {
+            break
+          }
         }
+        sccs.push(component)
       }
-      sccs.push(comp)
-    }
-  }
-
-  for v = 0; v < n; v = v + 1 {
-    if allowed[v] && index_of[v] == -1 {
-      strongconnect(v)
     }
   }
   sccs
+}
+
+///|
+fn remaining_scc(
+  comp : Array[Int32],
+  removed : FixedArray[Int32],
+  tag : Int32,
+) -> Array[Int32] {
+  let remaining = comp.filter(v => removed[v] != tag)
+  // Match the original graph-index order for lasso selection.
+  remaining.sort()
+  remaining
 }
 
 ///|
@@ -61,7 +107,34 @@ fn tarjan_scc_masked(
 priv struct PreparedFairness {
   kind : FairnessKind
   enabled : Array[Bool]
-  taken_edges : Map[(Int32, Int32), Bool]
+  taken_edges : Array[Array[Int32]?]
+}
+
+///|
+fn PreparedFairness::took(
+  self : PreparedFairness,
+  u : Int32,
+  v : Int32,
+) -> Bool {
+  guard self.taken_edges[u] is Some(targets) else { return false }
+  if targets.length() <= 16 {
+    return targets.contains(v)
+  }
+  let mut low = 0
+  let mut high = targets.length()
+  while low < high {
+    let mid = low + (high - low) / 2
+    let target = targets[mid]
+    if target == v {
+      return true
+    }
+    if target < v {
+      low = mid + 1
+    } else {
+      high = mid
+    }
+  }
+  false
 }
 
 ///|
@@ -89,6 +162,7 @@ fn eval_vars_val(
 fn prepare_fairness(
   ctx : EvalCtx,
   states : Array[StoredState],
+  var_names : Array[String],
   fp_to_id : SearchIndex,
   sym_spec : SymmetrySpec,
   view : Expr?,
@@ -105,33 +179,50 @@ fn prepare_fairness(
       ctx.with_locals(fc.bindings)
     }
     let enabled : Array[Bool] = Array::make(n, false)
-    let taken_edges : Map[(Int32, Int32), Bool] = Map([])
+    let taken_edges : Array[Array[Int32]?] = Array::make(n, None)
+    let plan = prepare_search_actions(fctx, fc.action_expr, var_names.length())
     for u = 0; u < n; u = u + 1 {
-      let succs = eval_action_states(fctx, states[u].vals, fc.action_expr)
-      if succs.is_empty() {
-        continue
-      }
-      let v_u = eval_vars_val(fctx, states[u].vals, fc.vars_expr)
-      for pair in succs {
-        let next_vals = pair.1
-        let v_next = eval_vars_val(fctx, next_vals, fc.vars_expr)
-        if compare_val(v_u, v_next) != 0 {
-          enabled[u] = true
-          if !constraints_hold(ctx, next_vals, constraints) ||
-            !action_constraints_hold(
-              ctx,
-              states[u].vals,
-              next_vals,
-              action_constraints,
-            ) {
-            continue
-          }
-          let fp = model_fingerprint(ctx, next_vals, sym_spec, view)
-          match fp_to_id.get(fp) {
-            Some(w) => taken_edges.set((u, w), true)
-            None => ()
+      let curr = states[u].vals
+      let mut previous : StateFingerprints? = None
+      let mut projection : TlaVal? = None
+      visit_search_actions(plan, fctx, curr, fc.action_expr, var_names, (
+        _,
+        next_vals,
+      ) => {
+        let v_u = match projection {
+          Some(value) => value
+          None => {
+            let value = eval_vars_val(fctx, curr, fc.vars_expr)
+            projection = Some(value)
+            if view is None && sym_spec.groups.is_empty() {
+              previous = cache_state_components(curr)
+            }
+            value
           }
         }
+        if compare_val(v_u, eval_vars_val(fctx, next_vals, fc.vars_expr)) != 0 {
+          enabled[u] = true
+          if constraints_hold(ctx, next_vals, constraints) &&
+            action_constraints_hold(ctx, curr, next_vals, action_constraints) {
+            let fp = model_fingerprint(
+              ctx,
+              next_vals,
+              sym_spec,
+              view,
+              previous?,
+            )
+            if fp_to_id.get(fp) is Some(w) {
+              match taken_edges[u] {
+                Some(targets) => targets.push(w)
+                None => taken_edges[u] = Some([w])
+              }
+            }
+          }
+        }
+        true
+      })
+      if taken_edges[u] is Some(targets) && targets.length() > 16 {
+        targets.sort()
       }
     }
     prepared.push({ kind: fc.kind, enabled, taken_edges, })
@@ -143,13 +234,14 @@ fn prepare_fairness(
 fn has_taken_edge_in_comp(
   adj : Array[Array[(Int32, String)]],
   comp : Array[Int32],
-  in_comp : Array[Bool],
-  taken_edges : Map[(Int32, Int32), Bool],
+  in_comp : FixedArray[Int32],
+  tag : Int32,
+  fairness : PreparedFairness,
 ) -> Bool {
   for u in comp {
     for pair in adj[u] {
       let w = pair.0
-      if in_comp[w] && taken_edges.contains((u, w)) {
+      if in_comp[w] == tag && fairness.took(u, w) {
         return true
       }
     }
@@ -168,11 +260,21 @@ fn find_fair_sccs(
   fairness : Array[PreparedFairness],
 ) -> Array[Array[Int32]] {
   let fair_sccs : Array[Array[Int32]] = []
-  let worklist : Array[Array[Bool]] = [allowed.copy()]
+  let seeds = []
+  for v, yes in allowed {
+    if yes {
+      seeds.push(v)
+    }
+  }
+  let worklist = [seeds]
+  let search = SccSearch::new(n)
+  let in_comp = FixedArray::make(n, 0)
+  let removed = FixedArray::make(n, 0)
+  let mut tag = 0
 
   while !worklist.is_empty() {
     let mask = worklist.unsafe_pop()
-    let sccs = tarjan_scc_masked(n, adj, mask)
+    let sccs = search.components(adj, mask)
     for comp in sccs {
       if comp.length() == 1 {
         let v = comp[0]
@@ -191,17 +293,16 @@ fn find_fair_sccs(
       }
 
       // Multi-state SCC (|C| >= 2)
-      let in_comp : Array[Bool] = Array::make(n, false)
+      tag += 1
       for v in comp {
-        in_comp[v] = true
+        in_comp[v] = tag
       }
 
       let mut rejected = false
       let mut pruned = false
-      let next_mask = in_comp.copy()
 
       for fc in fairness {
-        if has_taken_edge_in_comp(adj, comp, in_comp, fc.taken_edges) {
+        if has_taken_edge_in_comp(adj, comp, in_comp, tag, fc) {
           continue
         }
         match fc.kind {
@@ -225,7 +326,7 @@ fn find_fair_sccs(
             let mut any_enabled = false
             for v in comp {
               if fc.enabled[v] {
-                next_mask[v] = false
+                removed[v] = tag
                 any_enabled = true
               }
             }
@@ -240,14 +341,9 @@ fn find_fair_sccs(
         continue
       }
       if pruned {
-        let mut remaining = 0
-        for v in comp {
-          if next_mask[v] {
-            remaining += 1
-          }
-        }
-        if remaining > 0 {
-          worklist.push(next_mask)
+        let remaining = remaining_scc(comp, removed, tag)
+        if !remaining.is_empty() {
+          worklist.push(remaining)
         }
       } else {
         fair_sccs.push(comp)
@@ -398,7 +494,7 @@ fn find_fair_cycle_in_scc(
     for u in comp {
       for pair in adj[u] {
         let w = pair.0
-        if in_scc[w] && fc.taken_edges.contains((u, w)) {
+        if in_scc[w] && fc.took(u, w) {
           picked = Some((u, w, pair.1))
           break
         }
@@ -956,7 +1052,8 @@ fn check_liveness_properties(
     }
   }
   let prepared = prepare_fairness(
-    ctx, states, fp_to_id, sym_spec, view, constraints, action_constraints, fairness,
+    ctx, states, var_names, fp_to_id, sym_spec, view, constraints, action_constraints,
+    fairness,
   )
 
   for prop_name in properties {

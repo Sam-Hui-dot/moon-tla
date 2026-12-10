@@ -41,6 +41,9 @@ pub fn render_result_text(result : CheckResult) -> String {
       None => ()
     }
   }
+  if result.coverage is Some(coverage) {
+    append_coverage(sb, coverage, false)
+  }
   sb.to_string()
 }
 
@@ -99,5 +102,65 @@ pub fn render_result_markdown(result : CheckResult) -> String {
       None => ()
     }
   }
+  if result.coverage is Some(coverage) {
+    append_coverage(sb, coverage, true)
+  }
   sb.to_string()
+}
+
+///|
+fn append_coverage(
+  sb : StringBuilder,
+  coverage : ActionCoverage,
+  markdown : Bool,
+) -> Unit {
+  sb.write_string(
+    if markdown {
+      "\n## Action Coverage\n\n"
+    } else {
+      "\nAction Coverage\n"
+    },
+  )
+  if !coverage.complete {
+    sb.write_string("Partial exploration. Zero hits are inconclusive.\n\n")
+  }
+  let sep = if markdown { " | " } else { "\t" }
+  let border = if markdown { "| " } else { "" }
+  let end = if markdown { " |" } else { "" }
+  fn line(values : Array[String]) -> Unit {
+    sb.write_string(border + values.join(sep) + end + "\n")
+  }
+  line([
+    "Phase", "Branch", "Action", "Hits", "Generated", "Distinct", "% generated",
+    "% distinct", "Status",
+  ])
+  if markdown {
+    line(["---", "---:", "---", "---:", "---:", "---:", "---:", "---:", "---"])
+  }
+  for row in coverage.actions {
+    let status = if row.dead {
+      "DEAD"
+    } else if row.hits == 0 {
+      "0 hits"
+    } else {
+      ""
+    }
+    line([
+      row.phase,
+      row.branch.to_string(),
+      row.action,
+      row.hits.to_string(),
+      row.generated.to_string(),
+      row.distinct.to_string(),
+      coverage_percent(row.generated_share),
+      coverage_percent(row.distinct_share),
+      status,
+    ])
+  }
+}
+
+///|
+fn coverage_percent(share : Double) -> String {
+  let tenths = (share * 1000.0 + 0.5).to_int()
+  "\{tenths / 10}.\{tenths % 10}%"
 }

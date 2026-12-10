@@ -11,6 +11,11 @@
     .debug-controls label { min-width: 0; }
     .debug-controls select { max-width: 100%; }
     #debug-choices { display: grid; gap: 6px; padding: 0; list-style: none; }
+    .diff-table tr.zero-hits { background: rgba(251, 191, 36, 0.14); }
+    .diagnostics-list { padding-left: 1.3rem; }
+    .diagnostics-list li { margin: 0 0 .8rem; }
+    .lint-error { color: #fca5a5; }
+    .lint-warning { color: #fcd34d; }
     #debug-choices button { width: 100%; text-align: left; white-space: normal; }
     #debug-choices small { display: block; color: var(--muted); overflow-wrap: anywhere; }
     #debug-state { overflow-wrap: anywhere; }
@@ -361,6 +366,10 @@
         <input id="chk-pluscal" type="checkbox" />
         PlusCal
       </label>
+      <label class="chk" id="coverage-option">
+        <input id="chk-coverage" type="checkbox" />
+        Action coverage
+      </label>
       <button id="run-btn" class="primary">Run Checker (Ctrl+Enter)</button>
     </div>
   </header>
@@ -412,6 +421,8 @@
           <button class="tab-btn" data-tab="graph">State-Space Graph (SVG)</button>
           <button class="tab-btn" data-tab="diff">Step Diff Table</button>
           <button class="tab-btn" data-tab="report">Report (Text / MD / JSON)</button>
+          <button class="tab-btn" data-tab="coverage">Action Coverage</button>
+          <button class="tab-btn" data-tab="lint">Lint</button>
           <button class="tab-btn" data-tab="translation">Generated TLA+</button>
         </div>
         <div class="tab-actions">
@@ -468,6 +479,7 @@
       const maxStatesInput = document.getElementById("max-states");
       const chkDeadlock = document.getElementById("chk-deadlock");
       const chkSymmetry = document.getElementById("chk-symmetry");
+      const chkCoverage = document.getElementById("chk-coverage");
       const chkPlusCal = document.getElementById("chk-pluscal");
       const runBtn = document.getElementById("run-btn");
       const outputBody = document.getElementById("output-body");
@@ -553,7 +565,51 @@
         return ["VIOLATION", "k-err"];
       }
 
+      function renderCoverage(coverage) {
+        if (!coverage) {
+          outputBody.textContent = "Enable Action coverage and run the checker.";
+          return;
+        }
+        const pct = fraction => (fraction * 100).toFixed(1) + "%";
+        const rows = coverage.actions.map(row => `
+          <tr class="${row.hits === 0 ? "zero-hits" : ""}">
+            <td>${escHtml(row.phase)}</td><td>${row.branch}</td><td>${escHtml(row.action)}</td>
+            <td>${row.hits}</td><td>${row.generated}</td><td>${row.distinct}</td>
+            <td>${pct(row.generated_share)}</td><td>${pct(row.distinct_share)}</td>
+            <td>${row.dead ? "DEAD" : row.hits === 0 ? "0 hits" : ""}</td>
+          </tr>`).join("");
+        outputBody.innerHTML = `
+          ${coverage.complete ? "" : "<p>Partial exploration. Zero hits are inconclusive.</p>"}
+          <table class="diff-table" aria-label="Action coverage">
+            <thead><tr><th>Phase</th><th>Branch</th><th>Action</th><th>Hits</th>
+              <th>Generated</th><th>Distinct</th><th>% generated</th><th>% distinct</th><th>Status</th>
+            </tr></thead><tbody>${rows}</tbody>
+          </table>`;
+      }
+
+      function renderLint() {
+        const diagnoses = globalThis.MoonTla.lintSpec(tlaEditor.value, cfgEditor.value, {
+          pluscal: chkPlusCal.checked,
+        });
+        if (!diagnoses.length) {
+          outputBody.textContent = "No lint diagnostics.";
+          return;
+        }
+        outputBody.innerHTML = `<ul class="diagnostics-list" aria-label="Lint diagnostics">${diagnoses.map(d => {
+          const filename = d.source === "cfg" ? cfgFilename.textContent
+            : d.source === "generated-tla" ? "Generated TLA+" : tlaFilename.textContent;
+          const cssClass = d.severity === "error" ? "lint-error" : "lint-warning";
+          return `<li><strong class="${cssClass}">${escHtml(d.severity)} [${escHtml(d.code)}]</strong>
+            <code>${escHtml(filename)}:${d.line}:${d.column}</code>
+            <div>${escHtml(d.message)}</div><div>${escHtml(d.suggestion)}</div></li>`;
+        }).join("")}</ul>`;
+      }
+
       function renderActiveTab() {
+        if (activeTab === "lint") {
+          renderLint();
+          return;
+        }
         if (!lastResponse) return;
         if (activeTab === "translation" && lastResponse.translated_tla) {
           outputBody.innerHTML = '<pre class="report-pre"></pre>';
@@ -565,7 +621,9 @@
           return;
         }
         const res = lastResponse.result;
-        if (activeTab === "trace") {
+        if (activeTab === "coverage") {
+          renderCoverage(res.coverage);
+        } else if (activeTab === "trace") {
           outputBody.innerHTML = `<div class="svg-wrap">${lastResponse.trace_svg}</div>`;
         } else if (activeTab === "graph") {
           outputBody.innerHTML = `<div class="svg-wrap">${lastResponse.graph_svg}</div>`;
@@ -632,6 +690,7 @@
           maxGraphNodes: 80,
           checkDeadlock: chkDeadlock.checked,
           useSymmetry: chkSymmetry.checked,
+          coverage: chkCoverage.checked,
         });
         const elapsed = performance.now() - t0;
         kpiTime.textContent = `${elapsed.toFixed(1)} ms`;
@@ -673,6 +732,7 @@
         const debugging = mode.value === "debug";
         document.getElementById("check-metrics").hidden = debugging;
         document.getElementById("check-tabs").hidden = debugging;
+        document.getElementById("coverage-option").hidden = debugging;
         outputBody.hidden = debugging;
         debugBody.hidden = !debugging;
         updateRunLabel();

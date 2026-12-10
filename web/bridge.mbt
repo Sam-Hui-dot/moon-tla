@@ -31,6 +31,7 @@ pub fn check_spec_json(
   deadlock_mode : Int32,
   symmetry_mode : Int32,
   pluscal_mode : Int32,
+  coverage_mode : Int32,
 ) -> String {
   try {
     let dl_ov : Bool? = if deadlock_mode < 0 {
@@ -43,6 +44,7 @@ pub fn check_spec_json(
       max_graph_nodes~,
       check_deadlock=dl_ov,
       use_symmetry=symmetry_mode != 0,
+      coverage=coverage_mode != 0,
     )
     let cfg_src = if pluscal_mode != 0 {
       let cfg = @moon-tla.parse_cfg(cfg_src)
@@ -110,17 +112,29 @@ pub fn eval_expr_json(expr_src : String) -> String {
 }
 
 ///|
+pub fn lint_spec_json(
+  tla_src : String,
+  cfg_src : String,
+  pluscal : Int32,
+) -> String {
+  @json.ToJson::to_json(
+    @moon-tla.lint_spec_sources(tla_src, cfg_src~, pluscal=pluscal != 0),
+  ).stringify()
+}
+
+///|
 extern "js" fn register_browser_api(
-  check_fn : (String, String, Int32, Int32, Int32, Int32, Int32) -> String,
+  check_fn : (String, String, Int32, Int32, Int32, Int32, Int32, Int32) -> String,
   parse_fn : (String) -> String,
   eval_fn : (String) -> String,
   translate_fn : (String) -> String,
+  lint_fn : (String, String, Int32) -> String,
 ) -> Unit =
-  #|(checkFn, parseFn, evalFn, translateFn) => {
+  #|(checkFn, parseFn, evalFn, translateFn, lintFn) => {
   #|  const check = (tla, cfg, opts = {}, pluscal = 0) => {
   #|    const dl = typeof opts.checkDeadlock === "boolean" ? (opts.checkDeadlock ? 1 : 0) : -1;
   #|    const sym = opts.useSymmetry === false ? 0 : 1;
-  #|    return JSON.parse(checkFn(tla, cfg, opts.maxStates || 100000, opts.maxGraphNodes || 80, dl, sym, pluscal));
+  #|    return JSON.parse(checkFn(tla, cfg, opts.maxStates || 100000, opts.maxGraphNodes || 80, dl, sym, pluscal, opts.coverage ? 1 : 0));
   #|  };
   #|  const translatePlusCal = (tla) => JSON.parse(translateFn(tla));
   #|  globalThis.MoonTla = {
@@ -132,6 +146,7 @@ extern "js" fn register_browser_api(
   #|      const translated_tla = translation.translated_tla;
   #|      return { ...check(translated_tla, cfg, opts, 1), translated_tla };
   #|    },
+  #|    lintSpec: (tla, cfg = "", opts = {}) => JSON.parse(lintFn(tla, cfg, opts.pluscal ? 1 : 0)),
   #|    parseModule: (tla) => JSON.parse(parseFn(tla)),
   #|    evalExpr: (expr) => JSON.parse(evalFn(expr)),
   #|  };
@@ -140,7 +155,7 @@ extern "js" fn register_browser_api(
 ///|
 fn main {
   register_browser_api(
-    check_spec_json, parse_module_json, eval_expr_json, translate_pluscal_json,
+    check_spec_json, parse_module_json, eval_expr_json, translate_pluscal_json, lint_spec_json,
   )
   register_debugger(start_debugger)
 }

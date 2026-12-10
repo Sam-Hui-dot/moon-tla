@@ -8,6 +8,7 @@ priv enum SearchOperation {
 ///|
 priv enum SearchAction {
   Direct(String, Array[SearchOperation])
+  ProfiledDirect(Int32, String, Array[SearchOperation])
   Solve(ActionLabel, LocalEnv, Expr)
 }
 
@@ -168,11 +169,13 @@ fn prepare_search_actions(
     expr : Expr,
     action : ActionLabel,
     level : Int32,
+    row : Int32,
   ) -> Bool {
     if level > 32 || actions.length() >= 256 {
       return false
     }
     match expr {
+      ProfileBranch(id, body) => compile(scope, body, action, level, id)
       Ident(name) if scope.lookup_op(name) is Some(op) &&
         op.params.is_empty() &&
         !scope.locals.contains(name) &&
@@ -183,7 +186,7 @@ fn prepare_search_actions(
         } else {
           action
         }
-        compile(scope, op.body, action, level + 1)
+        compile(scope, op.body, action, level + 1, row)
       }
       Call(name, args) if scope.lookup_op(name) is Some(op) &&
         op.operator_params.is_empty() &&
@@ -200,7 +203,7 @@ fn prepare_search_actions(
         } else {
           action
         }
-        compile(bound, op.body, action, level + 1)
+        compile(bound, op.body, action, level + 1, row)
       }
       Exists(groups, body) => {
         // Specialize only small statically bound domains.
@@ -211,20 +214,21 @@ fn prepare_search_actions(
           return false
         }
         combinations.all(combo => {
-          compile(scope.with_locals(combo.0), body, action, level + 1)
+          compile(scope.with_locals(combo.0), body, action, level + 1, row)
         })
       }
       DisjList(items) =>
-        items.all(item => compile(scope, item, action, level + 1))
+        items.all(item => compile(scope, item, action, level + 1, row))
       Bin(Or, left, right) =>
-        compile(scope, left, action, level + 1) &&
-        compile(scope, right, action, level + 1)
+        compile(scope, left, action, level + 1, row) &&
+        compile(scope, right, action, level + 1, row)
       _ => {
         let writes = FixedArray::make(slots, false)
         let operations = []
         if !search_operations(scope, expr, writes, operations) ||
           !writes.iter().all(x => x) {
-          actions.push(Solve(action, scope.locals, expr))
+          let body = if row < 0 { expr } else { ProfileBranch(row, expr) }
+          actions.push(Solve(action, scope.locals, body))
           return true
         }
         let label = match action {
@@ -232,13 +236,17 @@ fn prepare_search_actions(
           Named(name) => name
           Parameterized(name, values) => format_action_call(name, values)
         }
-        actions.push(Direct(label, operations))
+        if row < 0 {
+          actions.push(Direct(label, operations))
+        } else {
+          actions.push(ProfiledDirect(row, label, operations))
+        }
         direct = true
         true
       }
     }
   }
-  if compile(ctx, expr, Unnamed, 0) && direct {
+  if compile(ctx, expr, Unnamed, 0, -1) && direct {
     Some(actions)
   } else {
     None
@@ -254,13 +262,30 @@ fn visit_search_actions(
   names : Array[String],
   emit : (String, Array[TlaVal]) -> Bool raise TlaError,
   action_labels? : Map[String, Array[(Array[TlaVal], String)]],
+  profile_cursor? : Ref[Int32],
 ) -> Unit raise TlaError {
   guard plan is Some(actions) else {
-    return visit_action_states(ctx, curr, expr, names, emit, action_labels?)
+    return visit_action_states(
+      ctx,
+      curr,
+      expr,
+      names,
+      emit,
+      action_labels?,
+      profile_cursor?,
+    )
   }
   let scope = { ..ctx, curr: Some(curr), next: None, }
   for action in actions {
     match action {
+      ProfiledDirect(row, label, operations) => {
+        if profile_cursor is Some(cursor) {
+          cursor.val = row
+        }
+        if !run_search_operations(curr, operations, 0, None, label, emit) {
+          return
+        }
+      }
       Solve(action, locals, body) => {
         let solver : StateSolver = {
           var_names: names,
@@ -271,6 +296,7 @@ fn visit_search_actions(
             ""
           },
           action_labels,
+          profile_cursor,
         }
         if !solver.run({ ..scope, locals, }, body, emit, action~) {
           return

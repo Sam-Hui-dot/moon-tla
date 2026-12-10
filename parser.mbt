@@ -160,9 +160,28 @@ fn slice_module_source(src : String) -> String {
 ///|
 /// Parse a TLA+ module source string into a `TlaModule` AST.
 pub fn parse_module(src : String) -> TlaModule raise TlaError {
+  parse_located_module(src)
+}
+
+///|
+fn parse_located_module(
+  src : String,
+  declarations? : Array[(String, Token)],
+) -> TlaModule raise TlaError {
   let clean = slice_module_source(src)
   let tokens = lex_tla(clean)
   let p : Parser = { tokens, pos: 0, }
+  fn record_declaration(name : String, token : Token) -> Unit {
+    if declarations is Some(list) {
+      list.push((name, token))
+    }
+  }
+  fn declared_ident() -> String raise TlaError {
+    let token = p.peek()
+    let name = p.expect_ident()
+    record_declaration(name, token)
+    name
+  }
 
   while p.peek().kind != DashLine && p.peek().kind != Eof {
     let _ = p.advance()
@@ -197,7 +216,7 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
     if p.is_kw("CONSTANT") || p.is_kw("CONSTANTS") {
       let _ = p.advance()
       while true {
-        let constant = p.expect_ident()
+        let constant = declared_ident()
         constants.push(constant)
         let arity = p.parse_operator_arity()
         if arity > 0 {
@@ -212,17 +231,17 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
     }
     if p.is_kw("VARIABLE") || p.is_kw("VARIABLES") {
       let _ = p.advance()
-      variables.push(p.expect_ident())
+      variables.push(declared_ident())
       while p.peek().kind == Comma {
         let _ = p.advance()
-        variables.push(p.expect_ident())
+        variables.push(declared_ident())
       }
       continue
     }
     if p.is_kw("ASSUME") || p.is_kw("ASSUMPTION") {
       let _ = p.advance()
       if p.peek().kind is Ident(assumption_name) && p.peek_at(1).kind == DefEq {
-        let _ = p.advance()
+        record_declaration(assumption_name, p.advance())
         let _ = p.advance()
         let body = p.parse_expr(0)
         defs.push({
@@ -287,7 +306,10 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
       p.is_kw("BY") ||
       p.is_kw("OBVIOUS") ||
       p.is_kw("OMITTED") {
-      raise ParseError("THEOREM/LEMMA proof scripts are unsupported")
+      let token = p.peek()
+      raise ParseError(
+        "THEOREM/LEMMA proof scripts are unsupported at line \{token.line}:\{token.col}",
+      )
     }
     if p.is_kw("RECURSIVE") {
       let _ = p.advance()
@@ -346,10 +368,14 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
     }
     // Check for named instance `Alias[(params)] == INSTANCE ModName [WITH ...]`
     let saved_pos = p.pos
+    let op_token = p.peek()
     let alias_cand = p.expect_ident()
     if p.peek().kind is (LBracket | Infix(_)) {
+      let token = if p.peek().kind is Infix(_) { p.peek() } else { op_token }
       p.pos = saved_pos
-      defs.push(p.parse_op_def(is_local))
+      let def = p.parse_op_def(is_local)
+      record_declaration(def.name, token)
+      defs.push(def)
       continue
     }
     let inst_params : Array[String] = []
@@ -372,6 +398,7 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
       p.expect_kind(RParen, "')'")
     }
     p.expect_kind(DefEq, "'=='")
+    record_declaration(alias_cand, op_token)
     if p.is_kw("INSTANCE") {
       let _ = p.advance()
       let mod_name = p.expect_ident()

@@ -220,6 +220,7 @@ pub(all) enum Expr {
   Except(Expr, Array[ExceptClause])
   StutterAction(Expr, Expr)
   Fairness(FairnessKind, Expr, Expr)
+  ProfileBranch(Int32, Expr)
 }
 
 ///|
