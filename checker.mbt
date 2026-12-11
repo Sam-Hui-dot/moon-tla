@@ -413,6 +413,20 @@ fn StateSolver::solve(
     }
     Bin(And, a, b) =>
       self.solve(ctx, a, ps, next => self.solve(ctx, b, next, emit))
+    Bin(Compose, first, second) => {
+      guard !self.is_init && ctx.curr is Some(_) else {
+        raise EvalError("action composition requires a current state")
+      }
+      let left = { ..self, profile_cursor: None, }
+      left.run({ ..ctx, next: None, depth: ctx.depth + 1, }, first, (_, mid) => {
+        self.solve(
+          { ..ctx, curr: Some(mid), depth: ctx.depth + 1, },
+          second,
+          ps.clone(),
+          emit,
+        )
+      })
+    }
     DisjList(items) => {
       for i, item in items {
         let branch = if i + 1 == items.length() { ps } else { ps.clone() }
@@ -788,20 +802,42 @@ fn visit_action_states(
 }
 
 ///|
+fn state_variable_names(ctx : EvalCtx) -> Array[String] {
+  let names = Array::make(ctx.var_index.length(), "")
+  ctx.var_index.each(fn(k, idx) { names[idx] = k })
+  names
+}
+
+///|
+fn eval_action_composition(
+  ctx : EvalCtx,
+  first : Expr,
+  second : Expr,
+) -> Bool raise TlaError {
+  guard ctx.curr is Some(_) && ctx.next is Some(_) else {
+    raise EvalError("action composition requires a current and a next state")
+  }
+  let solver : StateSolver = {
+    var_names: state_variable_names(ctx),
+    is_init: false,
+    top_next_name: "",
+    action_labels: None,
+    profile_cursor: None,
+  }
+  !solver.run({ ..ctx, next: None, depth: ctx.depth + 1, }, first, (_, mid) => {
+    let right = { ..ctx, curr: Some(mid), depth: ctx.depth + 1, }
+    !expect_bool(eval_expr(right, second), "\\cdot right-hand action")
+  })
+}
+
+///|
 fn eval_action_states(
   ctx : EvalCtx,
   curr : Array[TlaVal],
   action_expr : Expr,
   var_names? : Array[String],
 ) -> Array[(String, Array[TlaVal])] raise TlaError {
-  let names = match var_names {
-    Some(names) => names
-    None => {
-      let names = Array::make(curr.length(), "")
-      ctx.var_index.each(fn(k, idx) { names[idx] = k })
-      names
-    }
-  }
+  let names = var_names.unwrap_or_else(() => state_variable_names(ctx))
   let states : Array[(String, Array[TlaVal])] = []
   visit_action_states(ctx, curr, action_expr, names, (label, vals) => {
     states.push((label, vals))
@@ -824,6 +860,7 @@ priv struct ExtractedSpec {
   next_expr : Expr
   stutter_subscript : Expr?
   fairness : Array[FairnessClause]
+  temporal_assumptions : Array[Expr]
 }
 
 ///|
@@ -866,6 +903,7 @@ fn has_quantified_fairness(ctx : EvalCtx, expr : Expr, depth : Int32) -> Bool {
   match expr {
     Fairness(_, _, _) => true
     ForAll(_, body) => has_quantified_fairness(ctx, body, depth + 1)
+    Bin(Implies, _, body) => has_quantified_fairness(ctx, body, depth + 1)
     Bin(And, a, b) =>
       has_quantified_fairness(ctx, a, depth + 1) ||
       has_quantified_fairness(ctx, b, depth + 1)
@@ -903,6 +941,12 @@ fn collect_fairness_clauses(
       for it in items {
         collect_fairness_clauses(ctx, it, bindings, out, depth + 1)
       }
+    Bin(Implies, guard_expr, body) => {
+      let guard_ctx = ctx.with_locals(bindings)
+      if expect_bool(eval_expr(guard_ctx, guard_expr), "fairness guard") {
+        collect_fairness_clauses(ctx, body, bindings, out, depth + 1)
+      }
+    }
     ForAll(groups, body) => {
       let sub_ctx = if bindings.is_empty() {
         ctx
@@ -945,7 +989,7 @@ fn extract_spec(
       flatten_spec_conj(ctx, def.body, Set([]), parts)
       let init_parts : Array[Expr] = []
       let mut next_opt : (Expr, Expr)? = None
-      let mut unsupported_temporal = false
+      let temporal_assumptions = []
       let fairness : Array[FairnessClause] = []
       for p in parts {
         match p {
@@ -958,20 +1002,28 @@ fn extract_spec(
             next_opt = Some((act, subscript))
           }
           Fairness(_, _, _) => collect_fairness_clauses(ctx, p, [], fairness, 0)
-          ForAll(_, _) if has_quantified_fairness(ctx, p, 0) =>
-            collect_fairness_clauses(ctx, p, [], fairness, 0)
+          ForAll(_, _) if has_quantified_fairness(ctx, p, 0) => {
+            let clauses = []
+            try collect_fairness_clauses(ctx, p, [], clauses, 0) catch {
+              _ => temporal_assumptions.push(p)
+            } noraise {
+              _ =>
+                for clause in clauses {
+                  fairness.push(clause)
+                }
+            }
+          }
+          Unary(Always, state) if !expr_requires_ltl_graph(ctx, state) =>
+            raise CheckError(
+              "SPECIFICATION '\{spec_name}' contains an unsupported temporal conjunct []P",
+            )
           other =>
             if expr_contains_temporal(ctx, other, 0) {
-              unsupported_temporal = true
+              temporal_assumptions.push(other)
             } else {
               init_parts.push(other)
             }
         }
-      }
-      if unsupported_temporal {
-        raise CheckError(
-          "SPECIFICATION '\{spec_name}' contains an unsupported temporal conjunct; expected one [][Next]_vars plus optional WF/SF conjuncts",
-        )
       }
       let init_expr = if init_parts.is_empty() {
         raise CheckError(
@@ -1012,7 +1064,13 @@ fn extract_spec(
           "SPECIFICATION '\{spec_name}' stuttering subscript must cover all state variables",
         )
       }
-      { init_expr, next_expr, stutter_subscript: Some(subscript), fairness, }
+      {
+        init_expr,
+        next_expr,
+        stutter_subscript: Some(subscript),
+        fairness,
+        temporal_assumptions,
+      }
     }
     None => {
       let init_name = match cfg.init {
@@ -1044,6 +1102,7 @@ fn extract_spec(
         next_expr: Ident(next_name),
         stutter_subscript: None,
         fairness: [],
+        temporal_assumptions: [],
       }
     }
   }
@@ -1997,10 +2056,10 @@ pub fn check_module(
       match body {
         Unary(Always, StutterAction(action, subscript)) =>
           step_properties.push((name, action, subscript))
-        Unary(Always, state) if !expr_contains_temporal(ctx, state, 0) =>
-          state_properties.push((name, state))
-        _ if !expr_contains_temporal(ctx, body, 0) =>
-          init_properties.push((name, body))
+        Unary(Always, state) if !expr_contains_temporal(ctx, state, 0) &&
+          !expr_reads_next(ctx, state) => state_properties.push((name, state))
+        _ if !expr_contains_temporal(ctx, body, 0) &&
+          !expr_reads_next(ctx, body) => init_properties.push((name, body))
         _ => graph_properties.push(name)
       }
     }
@@ -2018,6 +2077,12 @@ pub fn check_module(
     None => cfg.check_deadlock
   }
 
+  let view_targets : Map[(Int32, Int32), Array[TlaVal]]? = if view is Some(_) &&
+    !graph_properties.is_empty() {
+    Some(Map([]))
+  } else {
+    None
+  }
   let storage : SearchStorage = {
     compact: graph_properties.is_empty(),
     prefix: options.max_graph_nodes,
@@ -2164,6 +2229,10 @@ pub fn check_module(
         let slot = fp_to_id.bucket(fp.0, fp.1)
         let entry = fp_to_id.ids[slot]
         if entry != 0 {
+          if view_targets is Some(targets) &&
+            storage.states[entry - 1].vals != next_vals {
+            targets[(cur_id, storage.adj[cur_id].length())] = next_vals
+          }
           storage.record_edge(cur_id, entry - 1, act)
           if step_properties.is_empty() {
             return true
@@ -2293,11 +2362,12 @@ pub fn check_module(
             fp_to_id,
             sym_spec,
             view,
-            spec.next_expr,
             constraints,
             action_constraints,
             graph_properties,
             spec.fairness,
+            spec.temporal_assumptions,
+            view_targets,
           ) {
           Some((prop_name, ltrace, loop_idx, viol_state)) => {
             if loop_idx is Some(anchor) {

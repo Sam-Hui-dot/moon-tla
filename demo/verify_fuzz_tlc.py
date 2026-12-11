@@ -15,10 +15,14 @@ from verify_tlc import OUT_DIR, ensure_tlc_jar, find_moon_tla_bin, normalize_moo
 
 SEED = 0x4D4F4F4E
 EXPRESSION_COUNT = 324
-MACHINE_COUNT = 108
+MACHINE_COUNT = 144
 FAMILIES = (
     "division", "sets", "except", "case", "let", "quantifiers",
     "sequence-record", "bags", "recursive-function",
+)
+MACHINE_FAMILIES = (
+    "safety", "constraint", "unsafe", "pluscal-deterministic",
+    "pluscal-choice", "prime-bound", "action-ltl", "composition",
 )
 COUNTERS = ("distinct_states", "states_generated", "diameter")
 
@@ -96,6 +100,38 @@ def machine(case_seed, kind):
     base = r"""---- MODULE FuzzMachine ----
 EXTENDS Integers, Sequences, TLC
 """
+    if kind == "action-ltl":
+        progresses = rng.choice((True, False))
+        fair = r" /\ WF_x(Advance)" if progresses else ""
+        spec = base + fr"""
+VARIABLE x
+Init == x = 0
+Advance == x' = (x + 1) % {n}
+Next == {"Advance" if progresses else "UNCHANGED x"}
+Spec == Init /\ [][Next]_x{fair}
+Recurring == []<><<Advance>>_x
+====
+"""
+        return spec, "SPECIFICATION Spec\nPROPERTY Recurring\n", spec
+    if kind == "composition":
+        a, b = rng.randint(1, n - 1), rng.randint(1, n - 1)
+        spec = base + fr"""
+VARIABLES x, y
+Init == x = 0 /\ y = 0
+First == x' = (x + {a}) % {n} /\ UNCHANGED y
+Second == x' = (x + {b}) % {n} /\ y' = (y + x) % {n}
+Next == First \cdot Second
+Safe == x \in 0..{n - 1} /\ y \in 0..{n - 1}
+====
+"""
+        # The pinned release parses \cdot but cannot execute it. Compare to
+        # the finite relation over the same intermediate valuations.
+        reference = fr"""Next == \E mid \in 0..{n - 1} :
+    /\ mid = (x + {a}) % {n}
+    /\ x' = (mid + {b}) % {n}
+    /\ y' = (y + mid) % {n}"""
+        oracle = spec.replace(r"Next == First \cdot Second", reference)
+        return spec, "INIT Init\nNEXT Next\nINVARIANT Safe\n", oracle
     if kind.startswith("pluscal"):
         update = (
             f"x := (x + {rng.randint(1, n - 1)}) % {n}"
@@ -150,12 +186,12 @@ Safe == x # {n - 1}
     config += "INVARIANT Safe\nCHECK_DEADLOCK FALSE\n"
     if kind in ("constraint", "pluscal-choice"):
         config += "CONSTRAINT Bound\n"
-    return spec, config
+    return spec, config, spec
 
 
-def check_machine(moon, jar, directory, spec, config, kind):
+def check_machine(moon, jar, directory, spec, config, java_source, kind):
     tla, cfg = write_model(directory / "moon", "FuzzMachine", spec, config)
-    java_tla, java_cfg = write_model(directory / "java", "FuzzMachine", spec, config)
+    java_tla, java_cfg = write_model(directory / "java", "FuzzMachine", java_source, config)
     pluscal = kind.startswith("pluscal")
     if pluscal:
         compile_pluscal(
@@ -166,8 +202,15 @@ def check_machine(moon, jar, directory, spec, config, kind):
     oracle, _ = run_java_tlc(jar, java_tla, java_cfg, graph_path=dot)
     actual, _ = run_moon_tla(moon, tla, cfg, graph_nodes=512, pluscal=pluscal)
     verdict = normalize_moon_verdict(actual)
-    assert verdict == oracle["verdict"], f"TLC={oracle['verdict']}; moon-tla={verdict}"
-    if verdict == "OK":
+    expected_verdict = "LIVENESS" if verdict == "LIVENESS:Recurring" else verdict
+    assert expected_verdict == oracle["verdict"], f"TLC={oracle['verdict']}; moon-tla={verdict}"
+    if verdict == "LIVENESS:Recurring":
+        loop = actual["lasso_loop_start"]
+        assert loop == oracle["loop_start"] == 1
+        assert len(actual["trace"]) == 2 and oracle["trace_len"] == 1
+        assert all(step["bindings"][0]["value"] == "0" for step in actual["trace"])
+        assert actual["trace"][-1]["action"] in ("Stuttering", "Action", "Next")
+    elif verdict == "OK":
         expected = tlc_graph(dot)
         result = moon_graph(actual)
         assert result == expected, f"TLC/moon graph sizes {tuple(map(len, expected))}/{tuple(map(len, result))}"
@@ -246,14 +289,13 @@ def main():
             print(f"Expressions {family}: {sum(row['family'] == family for row in rows)}/{len(group)}")
         for i in range(args.machines):
             seed = rng.getrandbits(64)
-            families = ("safety", "constraint", "unsafe", "pluscal-deterministic", "pluscal-choice", "prime-bound")
-            family = families[i % len(families)]
+            family = MACHINE_FAMILIES[i % len(MACHINE_FAMILIES)]
             if i == 5:
                 seed = 0x6D4CD1F8D4FCFC11  # regression found during this sprint
-            spec, config = machine(seed, family)
+            spec, config, java_source = machine(seed, family)
             directory = root / f"machine-{seed:x}"
             try:
-                result = check_machine(moon, jar, directory, spec, config, family)
+                result = check_machine(moon, jar, directory, spec, config, java_source, family)
             except (AssertionError, RuntimeError, KeyError) as error:
                 save_failure("machine", seed, family, directory, error)
                 failures["machine"] += 1

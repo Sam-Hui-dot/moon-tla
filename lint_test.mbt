@@ -52,7 +52,7 @@ test "lint detects missing entries, duplicates, and unsupported syntax with sour
     #|---- MODULE Unsupported ----
     #|VARIABLE x
     #|Init == x = 0
-    #|Next == A \cdot B
+    #|Next == A \zzzz B
     #|====
   let issue = @moon-tla.lint_spec_sources(unsupported)[0]
   assert_eq(

@@ -117,6 +117,7 @@ pub(all) enum BinOp {
   Implies
   Iff
   LeadsTo
+  Compose
   Eq
   Neq
   Lt

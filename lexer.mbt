@@ -15,6 +15,7 @@ priv enum TokKind {
   Implies // =>
   Iff // <=>
   LeadsTo // ~>
+  Compose // \cdot
   Always // []
   Eventually // <>
   Eq // =
@@ -273,6 +274,7 @@ fn lex_tla(src : String) -> Array[Token] raise TlaError {
           "lor" => Or
           "equiv" => Iff
           "div" => IntDiv
+          "cdot" => Compose
           "o" | "circ" => Concat
           "X" | "times" => Cross
           "leq" => Le

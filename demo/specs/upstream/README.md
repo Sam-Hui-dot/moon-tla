@@ -1,6 +1,6 @@
 # Upstream TLA+ Examples
 
-The 103 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+The 116 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
 
 | Local model | Path under upstream `specifications/` | Configuration |
 | --- | --- | --- |
@@ -72,7 +72,9 @@ The 103 example `.tla` files in this directory are byte-for-byte copies from [tl
 
 T5 adds 12 verbatim TLA+ files and 8 verbatim upstream configurations. The other 25 configurations vary parameters while keeping the original operators under test. Use the two FlashProtocol upstream configurations for the original parameter bounds. The new models are checked against Java TLC v1.7.4 for verdict, distinct states, generated states and depth.
 
-The verifier runs both checkers on 264 configurations across 62 upstream models. It compares full assignments, initial states and directed edges for the 82 T4 configurations. Local `.cfg` files select and bound operators without rewriting example sources.
+The tree contains 130 TLA+ files. Of these, 116 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 280 configuration files, 45 are byte-for-byte copies from Examples.
+
+The TLA+ oracle covers 272 configurations across 68 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 90 configurations across T4 and T7. Local configurations select and bound operators while preserving the example sources.
 
 The `_libraries` directory supplies pinned CommunityModules source and the proof library modules used by Java SANY. The runnable EWD998 directories include the relevant CommunityModules source alongside the example modules. [Library origins and licenses](../../../THIRD_PARTY_NOTICES.md#3-conformance-library-sources)
 
@@ -88,7 +90,21 @@ The `_libraries` directory supplies pinned CommunityModules source and the proof
 | `EWD687aPlusCal` | `ewd687a/EWD687aPlusCal.tla` | 4 | Queue bounds one through four, with the original predicates and liveness property. |
 | `Slush` | `SlushProtocol/Slush.tla` | 4 | One through four iterations of the original two-node model, with the type invariant. |
 
-The seven additional `.tla` files and the TCP and Echo upstream configurations are byte-for-byte copies. Echo, EWD687aPlusCal and Slush also run through the fresh translation oracle. Echo compares moon-tla’s built-in relation operators against the original MIT-licensed `Relation.tla` used by Java TLC. TLC reads the pinned MIT-licensed `SequencesExt` and `FiniteSetsExt` sources in `_libraries`. The replicated-log configs focus on safety because the original `AllExtending` property embeds a primed action in a temporal formula. The original BinarySearch configuration can enumerate more than 50,000 functions.
+The seven additional `.tla` files and the TCP and Echo upstream configurations are byte-for-byte copies. Echo, EWD687aPlusCal and Slush also run through the fresh translation oracle. Echo compares moon-tla’s built-in relation operators against the original MIT-licensed `Relation.tla` used by Java TLC. TLC reads the pinned MIT-licensed `SequencesExt` and `FiniteSetsExt` sources in `_libraries`. T6's replicated-log configurations check safety. T7 also checks the original action-liveness property. The original BinarySearch configuration can enumerate more than 50,000 functions.
+
+## T7 additions
+
+| Local model | Path under upstream specifications | Oracle configurations | Checks and bounds |
+| --- | --- | ---: | --- |
+| MCDistributedReplicatedLog | FiniteMonotonic/{MCDistributedReplicatedLog,DistributedReplicatedLog}.tla | 2 added/updated | Original configuration checks AllExtending and the expected InSync violation. AllExtending.cfg isolates the action-liveness property. Both graph exports agree. |
+| MCInnerSerial | SpecifyingSystems/AdvancedExamples/{MCInnerSerial,InnerSerial,RegisterInterface,SerialMemory}.tla | 1 | One process, two values, queue bound one. Retains the original Nat override and data and response properties. The original two-process cfg is also preserved. |
+| MCCRDT | FiniteMonotonic/{MCCRDT,CRDT}.tla | 1 | Two nodes, original constraint and convergence property. The Java reference models the intermediate counters explicitly. The original three-node cfg is preserved. |
+| APTokenRing | ewd426/{APTokenRing,TokenRing}.tla | 2 | Verbatim six-node configuration and a three-node variant. |
+| bcastFolklore | bcastFolklore/bcastFolklore.tla | 1 | Three correct processes, retaining all four source properties. Original Byzantine configuration preserved. |
+| cf1s_folklore | cf1s-folklore/cf1s_folklore.tla | 1 | Three correct processes, retaining both source properties. Original Byzantine configuration preserved. |
+| good | SpecificationRefinement/{good,bad,abstract}.tla | 1 | Verbatim configuration checks both refinement mappings of the lock-based counter. |
+
+T7 adds 13 verbatim TLA+ files. The Java TLC v1.7.4 release rejects native action composition. The MCCRDT oracle checks that release diagnostic, then compares the original moon-tla run with a finite Java reference generated in a temporary directory. The two-node comparison includes the complete state graph and search counters. [T7 semantics and measurements](../../../docs/conformance.md#11-t7-action-temporal-formulas-and-fairness)
 
 ## Fresh PlusCal translations
 

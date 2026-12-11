@@ -5,7 +5,7 @@ Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples an
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
 - **Replay production and simulation traces** from ITF JSON against the same TLA+ or PlusCal model used for checking. Export checker counterexamples with typed state values and replay full traces or selected variables.
-- **Verified against official Java TLC `v1.7.4`** across **334 configurations**, including 295 TLA+ checks and 39 fresh-translation cases across nine upstream PlusCal algorithms. The 82 T4 additions also compare complete state graphs.
+- **Verified against Java TLC v1.7.4** across **342 configurations**, including 303 TLA+ checks and 39 fresh-translation cases across nine upstream PlusCal algorithms. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and one-line protocol defects (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 ## Counterexample Visualization Preview
@@ -16,7 +16,7 @@ Running `moon-tla` on `demo/specs/RaftSplitBrainBuggy.tla` (3-node Raft election
 
 ## Official Java TLC `v1.7.4` Differential Oracle
 
-Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the primary configuration for each of the 62 upstream models in the 295-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
+Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the primary configuration for each of the 68 upstream entries in the 303-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
 
 | Upstream model | Matched configurations | Primary verdict | Distinct states | Generated states | Depth | Witness states |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
@@ -76,17 +76,23 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay both s
 | MCFlashWithMutex | 12/12 | OK | 2,024 | 7,552 | 21 | — |
 | MCFindHighest | 5/5 | OK | 742 | 1,523 | 5 | — |
 | MCBinarySearch | 16/16 | OK | 1,055 | 1,331 | 5 | — |
-| MCDistributedReplicatedLog | 12/12 | OK | 37 | 271 | 4 | — |
+| MCDistributedReplicatedLog | 13/13 | LIVENESS:InSync | 37 | 271 | 4 | Varies — |
 | MCtcp | 1/1 | OK | 1,182 | 6,322 | 14 | — |
 | Queens | 7/7 | OK | 785 | 2,970 | 16 | — |
 | MCEcho | 2/2 | OK | 75 | 116 | 16 | — |
 | EWD687aPlusCal | 4/4 | OK | 157 | 664 | 15 | — |
 | Slush | 4/4 | OK | 2,498 | 9,369 | 26 | — |
-| **Total** | **264/264** | | | | | |
+| APTokenRing | 2/2 | OK | 46,656 | 248,832 | 1 | — |
+| bcastFolklore | 1/1 | OK | 1,000 | 9,788 | 7 | — |
+| cf1s_folklore | 1/1 | OK | 3,600 | 26,480 | 16 | — |
+| good (lock refinement) | 1/1 | OK | 9 | 9 | 5 | — |
+| MCCRDT (finite Java reference) | 1/1 | OK | 100 | 1,601 | 9 | — |
+| MCInnerSerial | 1/1 | OK | 9 | 47 | 3 | — |
+| **Total** | **272/272** | | | | | |
 
 Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` case matches on verdict, four witness states and the loop anchor. The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
 
-The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All 295 TLA+ configurations match verdicts and search counters. The 82 T4 cases also match complete state assignments, initial states and directed edges. The T6 run recorded 329 exact matches and five supplemental counterexample checks that accept alternative valid lassos or an alternative search prefix through an equally short safety counterexample.
+The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All 303 TLA+ configurations match verdicts and search counters, including 272 configurations across 68 upstream models. The 82 T4 and eight T7 graph checks compare complete assignments, initial states, and directed edges. The original replicated-log configuration checks both AllExtending and InSync. The checkers report the expected InSync violation with different quotient lassos.
 
 The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 39-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
 
@@ -201,6 +207,8 @@ See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic con
 - **TLC state and action constraints and views**: `CONSTRAINT(S)` and `ACTION_CONSTRAINT(S)` restrict explored states and edges. `VIEW` projects the fingerprint while keeping concrete search values. `ALIAS` projects counterexample and debugger display fields. `POSTCONDITION` runs after a completed successful search and can read final counters through `TLCGet`.
 - **`INSTANCE ModName [WITH ...]` & Refinement Mapping (`instance.mbt`, `v0.4.1`)**: Named (`TC == INSTANCE TCommit WITH rmState <- rmState`), unnamed, and parameterized module instantiation with same-file multi-module parsing, sibling `.tla` CLI auto-loading, capture-avoiding substitution with `Prime` distribution, and `[][Action]_vars` step-refinement verification (`TwoPhaseRefinement`).
 - **General LTL via GPVW Generalized Büchi Automaton (`buchi.mbt`, `v0.4.1`)**: Arbitrary nested propositional LTL (`[]`, `<>`, `~>`, `/\`, `\/`, `=>`, `~`) compiled to NNF and on-the-fly GPVW GBA product graph with Emerson-Lei fair SCC pruning and shortest fair lasso reconstruction (`ComplexLtlNested`, `ComplexLtlBuggy`).
+- **Action predicates and fairness inside temporal formulas**. The Büchi product evaluates state predicates at vertices and action predicates on each outgoing transition. It supports primed predicates, `[Action]_vars`, `<<Action>>_vars`, and composed WF/SF obligations inside finite temporal properties and refinement formulas.
+- **Finite action composition**. The left action enumerates intermediate states, and the right action reads each intermediate state as its current state. Model checking, debugging and ITF replay share the action solver. Java TLC v1.7.4 rejects \\cdot directly. The differential suite uses an equivalent finite relation for Java and the original MCCRDT source for moon-tla. [T7 conformance and limits](docs/conformance.md#11-t7-action-temporal-formulas-and-fairness)
 - **Compile-Time `VarSlot` Direct Addressing & Zero-Copy Lexical Chains (`eval.mbt`, `checker.mbt`, `v0.3.0–0.4.1`)**: Direct array slot resolution for state/primed variables, startup constant pre-evaluation, and persistent `LocalEnv`/`LocalOps` cons-lists.
 - **Symmetry Reduction (`symmetry.mbt`)**: `SYMMETRY SymName` with `Permutations(S)` (exact lexicographically minimum canonical orbit representative for $|G| \le 120$, compressing `TwoPhaseSym` `288 -> 80`, `RaftElectionSym` `282 -> 56`, `PaxosSym` `3,921 -> 857`).
 - **Per-Action `WF_v(A)` / `SF_v(A)` Emerson-Lei SCC Liveness (`liveness.mbt`)**: Top-level and quantified fairness (`\A p \in S : WF_v(Act(p))` / `SF_v(Act(p))`), `[]<>Q`, `<>[]P`, `[](P => <>[]Q)`, `<>[]P => []<>Q`, and Prefix/Cycle Lasso trace highlighting.
@@ -326,7 +334,7 @@ done
 # Build and V8 smoke-test the zero-upload browser studio
 python3 demo/build_web.py
 
-# Compare the 295 TLA+ and 39 freshly translated PlusCal configurations
+# Compare the 303 TLA+ and 39 freshly translated PlusCal configurations
 python3 demo/verify_tlc.py
 ```
 

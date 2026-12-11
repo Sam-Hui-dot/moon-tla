@@ -1138,10 +1138,14 @@ fn eval_builtin_call(
     }
     "$InfixAdd" if args is [a, b] => Some(eval_expr(ctx, Bin(Add, a, b)))
     "TLCGet" if args.length() == 1 => {
+      let argument = eval_expr(ctx, args[0])
+      if argument == Str("-Dtlc2.tool.impl.Tool.cdot") {
+        return Some(Str("true"))
+      }
       guard ctx.final_stats is Some(stats) else {
         raise EvalError("TLCGet statistics require a completed model check")
       }
-      match eval_expr(ctx, args[0]) {
+      match argument {
         Str("stats") => Some(stats)
         Str(key) =>
           match func_lookup(stats, Str(key)) {
@@ -1710,6 +1714,8 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       }
       make_func(merged)
     }
+    Bin(Compose, first, second) =>
+      Bool(eval_action_composition(ctx, first, second))
     Bin(LeadsTo, _, _) =>
       raise EvalError("temporal '~>' cannot be evaluated on a single state")
     IfThenElse(cond, t, f) =>
@@ -1967,8 +1973,8 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     }
     StutterAction(action, target) =>
       Bool(
-        expect_bool(eval_expr(ctx, action), "[action]_vars") ||
-        eval_expr(ctx, target) == eval_expr(ctx, Unary(Prime, target)),
+        eval_expr(ctx, target) == eval_expr(ctx, Unary(Prime, target)) ||
+        expect_bool(eval_expr(ctx, action), "[action]_vars"),
       )
     Fairness(_, _, _) =>
       raise EvalError("fairness cannot be evaluated as a state or action value")

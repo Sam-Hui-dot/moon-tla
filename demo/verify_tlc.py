@@ -8,9 +8,10 @@ import sys
 import tempfile
 import time
 import urllib.request
+from itertools import combinations
 from pathlib import Path
 
-from verify_graph import verify_graph
+from verify_graph import value_key, verify_graph
 from verify_pcal import PLUSCAL_MODELS, pluscal_report, verify_pluscal
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -103,11 +104,53 @@ T6_MODELS = (
     "MCBinarySearch", "MCDistributedReplicatedLog", "MCtcp", "Queens", "MCEcho",
     "EWD687aPlusCal", "Slush",
 )
-UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS, *T6_MODELS))
+T7_MODELS = ("APTokenRing", "bcastFolklore", "cf1s_folklore", "good", "MCCRDT", "MCInnerSerial")
+UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS))
+# Keep these original configs for provenance and use the bounded cases in CI.
+T7_ARCHIVED_CONFIGS = {
+    ("bcastFolklore", "bcastFolklore"),
+    ("cf1s_folklore", "cf1s_folklore"),
+    ("MCInnerSerial", "MCInnerSerial"),
+    ("MCCRDT", "MCCRDT"),
+}
+T7_GRAPH_CASES = {
+    "upstream/APTokenRing.Small",
+    "upstream/bcastFolklore.ThreeCorrect",
+    "upstream/cf1s_folklore.ThreeCorrect",
+    "upstream/good",
+    "upstream/MCDistributedReplicatedLog",
+    "upstream/MCDistributedReplicatedLog.AllExtending",
+    "upstream/MCCRDT.TwoNodes",
+    "upstream/MCInnerSerial.OneProcess",
+}
+
 UPSTREAM_DIR = SPECS_DIR / "upstream"
 TLC_LIBRARY = UPSTREAM_DIR / "_libraries"
 # ALIAS is a trace-only directive that TLC 1.7.4 predates.
 TRACE_ALIAS = re.compile(r"(?m)^[ \t]*ALIAS\s+\w+[ \t]*(?:\\\*[^\n]*)?(?:\n|$)")
+
+# The pinned Java release cannot evaluate \cdot. This temporary oracle
+# models the two deterministic intermediate states with ordinary functions.
+CRDT_REFERENCE = r"""---- MODULE MCCRDT ----
+EXTENDS CRDT, FiniteSetsExt
+
+Constraint == \A n \in Node : counter[n][n] <= 3
+Minimize(c) ==
+    LET m == Min({c[n][o] : n, o \in Node})
+    IN [n \in Node |-> [o \in Node |-> c[n][o] - m]]
+AfterIncrement(n) == [counter EXCEPT ![n][n] = @ + 1]
+AfterGossip(n, o) ==
+    LET MaxPair(a, b) == IF a > b THEN a ELSE b
+    IN [counter EXCEPT ![o] = [k \in Node |-> MaxPair(counter[n][k], counter[o][k])]]
+ReductionNext ==
+    \E n, o \in Node :
+        \/ Increment(n)
+        \/ Gossip(n, o)
+        \/ counter' = Minimize(AfterIncrement(n))
+        \/ counter' = Minimize(AfterGossip(n, o))
+====
+"""
+
 
 
 def oracle_cases():
@@ -117,10 +160,14 @@ def oracle_cases():
     for name in UPSTREAM_MODELS:
         tla = UPSTREAM_DIR / name / f"{name}.tla"
         primary_cfg = tla.with_suffix(".cfg")
-        yield f"upstream/{name}", tla, primary_cfg, True
-        for cfg in sorted(tla.parent.glob("*.cfg")):
-            if cfg != primary_cfg:
-                yield f"upstream/{name}.{cfg.stem}", tla, cfg, True
+        configs = [primary_cfg, *sorted(cfg for cfg in tla.parent.glob("*.cfg") if cfg != primary_cfg)]
+        for cfg in configs:
+            if (name, cfg.stem) in T7_ARCHIVED_CONFIGS:
+                continue
+            tag = f"upstream/{name}" if cfg == primary_cfg else f"upstream/{name}.{cfg.stem}"
+            # TLC and moon-tla may choose different lassos on this VIEW quotient.
+            yield tag, tla, cfg, tag != "upstream/MCDistributedReplicatedLog"
+
 
 
 def is_official_jar(path: Path) -> bool:
@@ -324,6 +371,39 @@ def run_java_tlc(
 
 
 
+def verify_in_sync_witness(moon, java):
+    """Check both counterexamples on the original replicated-log VIEW."""
+    def projection(c_logs):
+        _, entries = value_key(c_logs)
+        logs = tuple(tuple(v for _, v in sorted(seq[1])) for _, seq in sorted(entries))
+        prefix = 0
+        while all(len(log) > prefix and log[prefix] == logs[0][prefix] for log in logs):
+            prefix += 1
+        return tuple(log[prefix:] for log in logs)
+
+    nodes = {n["id"]: projection(n["detail"].split(" = ", 1)[1]) for n in moon["graph_nodes"]}
+    initial = {nodes[n["id"]] for n in moon["graph_nodes"] if n["is_init"]}
+    edges = {(nodes[e["from"]], nodes[e["to"]]) for e in moon["graph_edges"]}
+    moon_witness = [step["bindings"][0]["value"] for step in moon["trace"][:-1]]
+    java_witness = re.findall(r"(?m)^cLogs = (.+)$", java["raw"])
+    assert len(java_witness) == java["trace_len"], "missing Java cLogs counterexample state"
+    for witness, anchor in (
+        (moon_witness, moon["lasso_loop_start"]),
+        (java_witness, java["loop_start"]),
+    ):
+        assert anchor is not None and 1 <= anchor <= len(witness), "invalid InSync loop anchor"
+        path = [projection(c_logs) for c_logs in witness]
+        assert path[0] in initial, "invalid InSync initial state"
+        loop = path[anchor - 1:]
+        for source, target in zip(path, [*path[1:], loop[0]]):
+            assert source == target or (source, target) in edges, "invalid InSync quotient edge"
+        assert any(
+            all(state[i] != state[j] for state in loop)
+            for i, j in combinations(range(len(loop[0])), 2)
+        ), "InSync witness has no pair of permanently different logs"
+
+
+
 def exact_oracle_matches(rows, pcal_rows):
     """Report cases with equal counters and witness length/anchor across all runs."""
     supplemental = [
@@ -369,16 +449,34 @@ def main() -> None:
     for name, tla, cfg, strict_witness in oracle_cases():
         # The verbatim eight-process SimpleRegular configuration exceeds the CLI default.
         max_states = 400000 if tla.stem == "SimpleRegular" and cfg.stem == "SimpleRegular" else None
-        if tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS:
+        if (tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS) or name in T7_GRAPH_CASES:
             # Run ordinary search for timing, then export both complete graphs.
             m_res, m_ms = run_moon_tla(bin_path, tla, cfg, graph_nodes=0)
             with tempfile.TemporaryDirectory(prefix="tlc_graph_") as tmp:
-                dot = Path(tmp) / "states.dot"
-                t_res, t_ms = run_java_tlc(jar, tla, cfg, graph_path=dot)
+                work = Path(tmp)
+                dot = work / "states.dot"
+                oracle_tla, oracle_cfg = tla, cfg
+                if name == "upstream/MCCRDT.TwoNodes":
+                    try:
+                        run_java_tlc(jar, tla, cfg)
+                    except RuntimeError as failure:
+                        if "TLCGet(-Dtlc2.tool.impl.Tool.cdot) was undefined" not in str(failure):
+                            raise
+                    else:
+                        raise AssertionError("expected the v1.7.4 action composition diagnostic")
+                    oracle_tla = work / tla.name
+                    oracle_tla.write_text(CRDT_REFERENCE, encoding="utf-8")
+                    shutil.copyfile(tla.with_name("CRDT.tla"), work / "CRDT.tla")
+                    oracle_cfg = work / cfg.name
+                    shutil.copyfile(cfg, oracle_cfg)
+                t_res, t_ms = run_java_tlc(jar, oracle_tla, oracle_cfg, graph_path=dot)
                 checked, _ = run_moon_tla(
                     bin_path, tla, cfg, graph_nodes=m_res["distinct_states"],
                 )
                 graph = verify_graph(checked, dot, name)
+                if name == "upstream/MCDistributedReplicatedLog":
+                    verify_in_sync_witness(checked, t_res)
+                    print(f"WITNESS_OK {name} both quotient lassos violate InSync")
                 print(f"GRAPH_OK {name} {graph}")
         else:
             m_res, m_ms = run_moon_tla(bin_path, tla, cfg, max_states=max_states)
@@ -396,6 +494,8 @@ def main() -> None:
 
         m_verdict = normalize_moon_verdict(m_res)
         t_verdict = t_res["verdict"]
+        if name == "upstream/MCDistributedReplicatedLog":
+            assert m_verdict == "LIVENESS:InSync", f"{name}: expected the original InSync counterexample"
         if name == "upstream/MCChangRoberts.Termination" and m_verdict != "LIVENESS:Termination":
             raise AssertionError(f"[{name}] expected a Termination counterexample, got {m_verdict}")
 
@@ -505,7 +605,7 @@ def main() -> None:
     md_lines = [
         "## Official Java TLC v1.7.4 Differential Oracle Summary",
         "",
-        f"Verified **{len(rows)}/{len(rows)}** model configurations against official `tlaplus/tlaplus v1.7.4` (single worker). All configurations matched on verdict and search counters. Upstream liveness counterexamples also matched on witness length and loop anchor. Safety failures stop exploration at the first violation.",
+        f"Verified **{len(rows)}/{len(rows)}** model configurations against official `tlaplus/tlaplus v1.7.4` (single worker). All configurations matched on verdict and search counters. The MCCRDT case uses a finite Java reference because v1.7.4 cannot evaluate action composition. Both replicated-log witnesses replay on the common quotient graph and violate InSync. Safety failures stop exploration at the first violation.",
         "",
         f"**{exact} exact matches** including PlusCal, with {len(supplemental)} additional counterexample "
         f"regressions: {', '.join(supplemental)}. The additional runs allow differences in a valid "

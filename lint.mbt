@@ -324,6 +324,7 @@ fn lint_action_writes(
     ConjList(items) => merge(items, false)
     DisjList(items) => merge(items, true)
     Bin(And, a, b) => merge([a, b], false)
+    Bin(Compose, _, second) => analyze(second)
     Bin(Or, a, b) => merge([a, b], true)
     IfThenElse(cond, a, b) =>
       match lint_constant_bool(cond) {

@@ -20,9 +20,9 @@ fn SccSearch::new(n : Int32) -> SccSearch {
 }
 
 ///|
-fn SccSearch::components(
+fn[L] SccSearch::components(
   self : SccSearch,
-  adj : Array[Array[(Int32, String)]],
+  adj : Array[Array[(Int32, L)]],
   allowed : Array[Int32],
 ) -> Array[Array[Int32]] {
   self.epoch += 1
@@ -109,6 +109,7 @@ priv struct PreparedFairness {
   enabled : Array[Bool]
   taken_edges : Array[Array[Int32]?]
   view_taken_edges : Set[(Int32, Int32, String)]?
+  view_taken_ordinals : Set[(Int32, Int32)]?
 }
 
 ///|
@@ -180,7 +181,7 @@ fn prepare_fairness(
   sym_spec : SymmetrySpec,
   view : Expr?,
   adj : Array[Array[(Int32, String)]],
-  next_expr : Expr,
+  view_targets : Map[(Int32, Int32), Array[TlaVal]]?,
   constraints : Array[Expr],
   action_constraints : Array[Expr],
   fairness : Array[FairnessClause],
@@ -209,6 +210,11 @@ fn prepare_fairness(
       kind: fc.kind,
       enabled: Array::make(n, false),
       taken_edges: Array::make(n, None),
+      view_taken_ordinals: if view is Some(_) {
+        Some(Set([]))
+      } else {
+        None
+      },
       view_taken_edges: if view is Some(_) {
         Some(Set([]))
       } else {
@@ -221,13 +227,6 @@ fn prepare_fairness(
   }
   for u in 0..<n {
     let curr = states[u].vals
-    // Parallel edges of a VIEW quotient can represent different concrete
-    // successors. Keep their action labels when matching the fair action.
-    let view_successors = if view is Some(_) {
-      eval_action_states(ctx, curr, next_expr)
-    } else {
-      []
-    }
     let mut previous : StateFingerprints? = None
     for i, (fc, fctx, slots, plan) in plans {
       let obligation = prepared[i]
@@ -280,10 +279,14 @@ fn prepare_fairness(
               fp_to_id.get(fp)
             }
             if target is Some(w) {
-              if obligation.view_taken_edges is Some(edges) {
-                for (label, values) in view_successors {
-                  if values == next_vals {
+              if obligation.view_taken_edges is Some(edges) &&
+                obligation.view_taken_ordinals is Some(ordinals) {
+                for i, (to, label) in adj[u] {
+                  if to == w &&
+                    ltl_edge_target(states, adj, view_targets, u, i) ==
+                    next_vals {
                     edges.insert((u, w, label))
+                    ordinals.insert((u, i))
                   }
                 }
               } else {
@@ -431,22 +434,23 @@ fn find_fair_sccs(
 
 ///|
 /// Find shortest path inside `allowed` subgraph from any state in `starts` to any state in `targets`.
-fn bfs_path_masked(
+fn[L] bfs_path_masked(
   n : Int32,
-  adj : Array[Array[(Int32, String)]],
+  adj : Array[Array[(Int32, L)]],
   allowed : Array[Bool],
   starts : Array[Int32],
   is_target : Array[Bool],
-) -> Array[(Int32, String)]? {
+  initial_label : L,
+) -> Array[(Int32, L)]? {
   let visited : Array[Bool] = Array::make(n, false)
   let parent : Array[Int32] = Array::make(n, -1)
-  let parent_act : Array[String] = Array::make(n, "")
+  let parent_act : Array[L] = Array::make(n, initial_label)
   let queue : Array[Int32] = []
   for s in starts {
     if allowed[s] && !visited[s] {
       visited[s] = true
       if is_target[s] {
-        return Some([(s, "")])
+        return Some([(s, initial_label)])
       }
       queue.push(s)
     }
@@ -477,13 +481,13 @@ fn bfs_path_masked(
   if found < 0 {
     return None
   }
-  let rev : Array[(Int32, String)] = []
+  let rev : Array[(Int32, L)] = []
   let mut cur = found
   while cur >= 0 {
     rev.push((cur, parent_act[cur]))
     cur = parent[cur]
   }
-  let path : Array[(Int32, String)] = []
+  let path : Array[(Int32, L)] = []
   for i = rev.length() - 1; i >= 0; i = i - 1 {
     path.push(rev[i])
   }
@@ -492,19 +496,19 @@ fn bfs_path_masked(
 
 ///|
 /// Find shortest path inside `in_scc` from `src` to `dst` (excluding `src` itself).
-fn bfs_shortest_in_scc(
+fn[L] bfs_shortest_in_scc(
   n : Int32,
-  adj : Array[Array[(Int32, String)]],
+  adj : Array[Array[(Int32, L)]],
   in_scc : Array[Bool],
   src : Int32,
   dst : Int32,
-) -> Array[(Int32, String)] {
+) -> Array[(Int32, L)] {
   if src == dst {
     return []
   }
   let visited : Array[Bool] = Array::make(n, false)
   let parent : Array[Int32] = Array::make(n, -1)
-  let parent_act : Array[String] = Array::make(n, "")
+  let parent_act : Array[L?] = Array::make(n, None)
   let queue : Array[Int32] = [src]
   visited[src] = true
   let mut head = 0
@@ -517,7 +521,7 @@ fn bfs_shortest_in_scc(
       if in_scc[w] && !visited[w] {
         visited[w] = true
         parent[w] = u
-        parent_act[w] = pair.1
+        parent_act[w] = Some(pair.1)
         if w == dst {
           found = true
           break
@@ -529,13 +533,13 @@ fn bfs_shortest_in_scc(
   if !found {
     return []
   }
-  let rev : Array[(Int32, String)] = []
+  let rev : Array[(Int32, L)] = []
   let mut cur = dst
   while cur != src && cur >= 0 {
-    rev.push((cur, parent_act[cur]))
+    rev.push((cur, parent_act[cur].unwrap()))
     cur = parent[cur]
   }
-  let out : Array[(Int32, String)] = []
+  let out : Array[(Int32, L)] = []
   for i = rev.length() - 1; i >= 0; i = i - 1 {
     out.push(rev[i])
   }
@@ -684,7 +688,7 @@ fn find_avoidance_lasso(
       scc_of[v] = ci
     }
   }
-  match bfs_path_masked(n, adj, allowed, start_ids, bad_target) {
+  match bfs_path_masked(n, adj, allowed, start_ids, bad_target, "") {
     None => None
     Some(suffix) => {
       let start_id = suffix[0].0
@@ -753,7 +757,7 @@ fn find_instability_lasso(
       }
     }
   }
-  match bfs_path_masked(n, adj, all_allowed, start_ids, bad_target) {
+  match bfs_path_masked(n, adj, all_allowed, start_ids, bad_target, "") {
     None => None
     Some(suffix) => {
       let start_id = suffix[0].0
@@ -811,6 +815,28 @@ fn eval_state_pred_ctx(
 }
 
 ///|
+fn eval_edge_pred_ctx(
+  ctx : EvalCtx,
+  source : Array[TlaVal],
+  target : Array[TlaVal],
+  expr : Expr,
+  label : String,
+) -> Bool raise TlaError {
+  let edge = {
+    ..ctx,
+    curr: Some(source),
+    next: Some(target.map(v => Some(v))),
+    depth: 0,
+  }
+  expect_bool(eval_expr(edge, expr), label)
+}
+
+///|
+fn expr_requires_ltl_graph(ctx : EvalCtx, expr : Expr) -> Bool {
+  expr_contains_temporal(ctx, expr, 0) || expr_reads_next(ctx, expr)
+}
+
+///|
 fn check_temporal_expr(
   ctx : EvalCtx,
   var_names : Array[String],
@@ -822,6 +848,7 @@ fn check_temporal_expr(
   expr : Expr,
   fairness : Array[PreparedFairness],
   depth : Int32,
+  view_targets : Map[(Int32, Int32), Array[TlaVal]]?,
 ) -> (String, Array[TraceStep], Int32?, Int32)? raise TlaError {
   if depth > 16 {
     raise CheckError("temporal property '\{prop_name}' nesting depth exceeded")
@@ -844,6 +871,7 @@ fn check_temporal_expr(
             body,
             fairness,
             depth + 1,
+            view_targets,
           ) {
           Some(res) => return Some(res)
           None => ()
@@ -864,6 +892,7 @@ fn check_temporal_expr(
           a,
           fairness,
           depth + 1,
+          view_targets,
         ) {
         Some(res) => return Some(res)
         None => ()
@@ -879,6 +908,7 @@ fn check_temporal_expr(
         b,
         fairness,
         depth + 1,
+        view_targets,
       )
     }
     ConjList(items) => {
@@ -895,6 +925,7 @@ fn check_temporal_expr(
             it,
             fairness,
             depth + 1,
+            view_targets,
           ) {
           Some(res) => return Some(res)
           None => ()
@@ -916,6 +947,7 @@ fn check_temporal_expr(
             d.body,
             fairness,
             depth + 1,
+            view_targets,
           )
         _ => {
           for i = 0; i < n; i = i + 1 {
@@ -933,9 +965,17 @@ fn check_temporal_expr(
       Unary(Eventually, Unary(Always, p)),
       Unary(Always, Unary(Eventually, q)),
     ) => {
-      if expr_contains_temporal(ctx, p, 0) || expr_contains_temporal(ctx, q, 0) {
+      if expr_requires_ltl_graph(ctx, p) || expr_requires_ltl_graph(ctx, q) {
         return check_general_ltl_gba(
-          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+          ctx,
+          var_names,
+          states,
+          adj,
+          init_ids,
+          prop_name,
+          expr,
+          fairness,
+          view_targets?,
         )
       }
       let goal_holds : Array[Bool] = Array::make(n, false)
@@ -956,9 +996,17 @@ fn check_temporal_expr(
     }
     // [](P => <>[]Q) (triggered eventual stability)
     Unary(Always, Bin(Implies, p, Unary(Eventually, Unary(Always, q)))) => {
-      if expr_contains_temporal(ctx, p, 0) || expr_contains_temporal(ctx, q, 0) {
+      if expr_requires_ltl_graph(ctx, p) || expr_requires_ltl_graph(ctx, q) {
         return check_general_ltl_gba(
-          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+          ctx,
+          var_names,
+          states,
+          adj,
+          init_ids,
+          prop_name,
+          expr,
+          fairness,
+          view_targets?,
         )
       }
       let triggers : Array[Int32] = []
@@ -980,9 +1028,17 @@ fn check_temporal_expr(
     }
     // <>[]P (eventual stability / convergence)
     Unary(Eventually, Unary(Always, p)) => {
-      if expr_contains_temporal(ctx, p, 0) {
+      if expr_requires_ltl_graph(ctx, p) {
         return check_general_ltl_gba(
-          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+          ctx,
+          var_names,
+          states,
+          adj,
+          init_ids,
+          prop_name,
+          expr,
+          fairness,
+          view_targets?,
         )
       }
       let p_holds : Array[Bool] = Array::make(n, false)
@@ -1000,9 +1056,17 @@ fn check_temporal_expr(
     }
     // []<>Q (infinitely often Q)
     Unary(Always, Unary(Eventually, q)) => {
-      if expr_contains_temporal(ctx, q, 0) {
+      if expr_requires_ltl_graph(ctx, q) {
         return check_general_ltl_gba(
-          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+          ctx,
+          var_names,
+          states,
+          adj,
+          init_ids,
+          prop_name,
+          expr,
+          fairness,
+          view_targets?,
         )
       }
       let q_holds : Array[Bool] = Array::make(n, false)
@@ -1018,9 +1082,17 @@ fn check_temporal_expr(
     }
     // [](P => <>Q) is equivalent to P ~> Q
     Unary(Always, Bin(Implies, p, Unary(Eventually, q))) | Bin(LeadsTo, p, q) => {
-      if expr_contains_temporal(ctx, p, 0) || expr_contains_temporal(ctx, q, 0) {
+      if expr_requires_ltl_graph(ctx, p) || expr_requires_ltl_graph(ctx, q) {
         return check_general_ltl_gba(
-          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+          ctx,
+          var_names,
+          states,
+          adj,
+          init_ids,
+          prop_name,
+          expr,
+          fairness,
+          view_targets?,
         )
       }
       let triggers : Array[Int32] = []
@@ -1042,9 +1114,17 @@ fn check_temporal_expr(
     }
     // <>Q
     Unary(Eventually, q) => {
-      if expr_contains_temporal(ctx, q, 0) {
+      if expr_requires_ltl_graph(ctx, q) {
         return check_general_ltl_gba(
-          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+          ctx,
+          var_names,
+          states,
+          adj,
+          init_ids,
+          prop_name,
+          expr,
+          fairness,
+          view_targets?,
         )
       }
       let q_holds : Array[Bool] = Array::make(n, false)
@@ -1062,35 +1142,22 @@ fn check_temporal_expr(
     }
     // [][Action]_vars (step/refinement action property)
     Unary(Always, StutterAction(act, vars_e)) => {
-      for u = 0; u < n; u = u + 1 {
-        let vu = eval_vars_val(ctx, states[u].vals, vars_e)
-        for pair in adj[u] {
-          let w = pair.0
-          let vw = eval_vars_val(ctx, states[w].vals, vars_e)
-          if compare_val(vu, vw) == 0 {
-            continue
-          }
-          // Non-stuttering transition (u -> w) must satisfy `act`
-          let next_opt : Array[TlaVal?] = states[w].vals.map(v => Some(v))
-          let act_ctx : EvalCtx = {
-            defs: ctx.defs,
-            consts: ctx.consts,
-            var_index: ctx.var_index,
-            curr: Some(states[u].vals),
-            next: Some(next_opt),
-            locals: ctx.locals,
-            local_ops: ctx.local_ops,
-            at_val: None,
-            final_stats: None,
-            depth: 0,
-          }
-          let ok = expect_bool(eval_expr(act_ctx, act), prop_name)
+      for u, row in adj {
+        for edge, (w, action) in row {
+          let target = ltl_edge_target(states, adj, view_targets, u, edge)
+          let ok = eval_edge_pred_ctx(
+            ctx,
+            states[u].vals,
+            target,
+            StutterAction(act, vars_e),
+            prop_name,
+          )
           if !ok {
             let trace = reconstruct_bfs_trace(
               var_names,
               states,
               u,
-              last_step=(w, pair.1),
+              last_step=(w, action),
             )
             return Some((prop_name, trace, None, w))
           }
@@ -1100,9 +1167,17 @@ fn check_temporal_expr(
     }
     // []P (box invariant property)
     Unary(Always, p) => {
-      if expr_contains_temporal(ctx, p, 0) {
+      if expr_requires_ltl_graph(ctx, p) {
         return check_general_ltl_gba(
-          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+          ctx,
+          var_names,
+          states,
+          adj,
+          init_ids,
+          prop_name,
+          expr,
+          fairness,
+          view_targets?,
         )
       }
       for i = 0; i < n; i = i + 1 {
@@ -1115,7 +1190,7 @@ fn check_temporal_expr(
     }
     // General LTL fallback via GPVW GBA product graph, or initial-state predicate
     other =>
-      if expr_contains_temporal(ctx, other, 0) {
+      if expr_requires_ltl_graph(ctx, other) {
         check_general_ltl_gba(
           ctx, var_names, states, adj, init_ids, prop_name, other, fairness,
         )
@@ -1142,11 +1217,12 @@ fn check_liveness_properties(
   fp_to_id : SearchIndex,
   sym_spec : SymmetrySpec,
   view : Expr?,
-  next_expr : Expr,
   constraints : Array[Expr],
   action_constraints : Array[Expr],
   properties : Array[String],
   fairness : Array[FairnessClause],
+  assumptions : Array[Expr],
+  view_targets : Map[(Int32, Int32), Array[TlaVal]]?,
 ) -> (String, Array[TraceStep], Int32?, Int32)? raise TlaError {
   let n = states.length()
   let init_ids : Array[Int32] = []
@@ -1158,7 +1234,7 @@ fn check_liveness_properties(
     }
   }
   let prepared = prepare_fairness(
-    ctx, states, var_names, fp_to_id, sym_spec, view, adj, next_expr, constraints,
+    ctx, states, var_names, fp_to_id, sym_spec, view, adj, view_targets, constraints,
     action_constraints, fairness,
   )
 
@@ -1167,7 +1243,7 @@ fn check_liveness_properties(
       Some(d) => d
       None => raise CheckError("PROPERTY '\{prop_name}' not found")
     }
-    match
+    let result = if assumptions.is_empty() {
       check_temporal_expr(
         ctx,
         var_names,
@@ -1179,7 +1255,23 @@ fn check_liveness_properties(
         def.body,
         prepared,
         0,
-      ) {
+        view_targets,
+      )
+    } else {
+      check_general_ltl_gba(
+        ctx,
+        var_names,
+        states,
+        adj,
+        init_ids,
+        prop_name,
+        def.body,
+        prepared,
+        view_targets?,
+        assumptions~,
+      )
+    }
+    match result {
       Some(res) => return Some(res)
       None => ()
     }

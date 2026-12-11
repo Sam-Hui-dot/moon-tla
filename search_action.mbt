@@ -52,6 +52,7 @@ fn search_reads_current(ctx : EvalCtx, expr : Expr) -> Bool {
       }
       search_reads_current(scope, body)
     }
+    Bin(Compose, _, _) => false
     Bin(_, left, right) =>
       search_reads_current(ctx, left) && search_reads_current(ctx, right)
     Unary(Neg | Not, inner) => search_reads_current(ctx, inner)

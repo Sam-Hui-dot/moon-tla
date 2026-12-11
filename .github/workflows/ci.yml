@@ -6,9 +6,14 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  check:
+    name: ${{ matrix.check }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [targets, studio, tlc-oracle, diff-oracle]
     env:
       MOON_WORK: 'off'
     steps:
@@ -22,6 +27,7 @@ jobs:
         with:
           python-version: '3.12'
       - uses: actions/setup-java@v4
+        if: matrix.check == 'tlc-oracle' || matrix.check == 'diff-oracle'
         with:
           distribution: temurin
           java-version: '17'
@@ -29,10 +35,12 @@ jobs:
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Update MoonBit package index
+        run: moon update
       - name: Format, multi-target check, unit tests, and CLI builds
+        if: matrix.check == 'targets'
         run: |
           moon version --all
-          moon update
           moon fmt --check
           for target in wasm wasm-gc js native; do
             echo "=== target: $target ==="
@@ -42,6 +50,7 @@ jobs:
           moon build --target wasm --deny-warn cmd/main
           moon build --target native --release --deny-warn cmd/main
       - name: Verify root library from an independent consumer module
+        if: matrix.check == 'targets'
         run: |
           WS="$RUNNER_TEMP/moon-tla-consumer"
           mkdir -p "$WS/library" "$WS/consumer"
@@ -99,15 +108,66 @@ jobs:
             guard svg.contains("moon-tla-trace") else {
               abort("missing svg class")
             }
+            let composed =
+              #|---- MODULE Composed ----
+              #|EXTENDS Integers
+              #|VARIABLE x
+              #|Init == x = 0
+              #|First == x' = x + 2
+              #|Second == x' = x - 1
+              #|Advance == x < 2 /\ (First \cdot Second)
+              #|Next == Advance \/ UNCHANGED x
+              #|Spec == Init /\ [][Next]_x /\ WF_x(Advance)
+              #|EventuallyDone == (x < 2) ~> (x = 2)
+              #|LegalEdges == [](x < 2 => [Advance]_x)
+              #|====
+            let t7 = @tla.check_spec_sources(
+              composed, "SPECIFICATION Spec\nPROPERTIES EventuallyDone LegalEdges",
+            )
+            guard t7.status is Ok && t7.distinct_states == 3 else {
+              abort("unexpected composition or temporal action result")
+            }
             println("consumer: ok")
           }
           EOF
           MOON_WORK="" moon -C "$WS/consumer" run --target js --deny-warn .
           MOON_WORK="" moon -C "$WS/consumer" run --target wasm --deny-warn .
       - name: Build and smoke-test zero-upload browser studio
+        if: matrix.check == 'studio'
         run: |
           python3 demo/build_web.py
       - name: Differential oracle against official Java TLC v1.7.4
+        if: matrix.check == 'tlc-oracle'
         run: |
           python3 demo/verify_tlc.py
           cat demo/out/tlc-oracle-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Deterministic differential and diagnostic gates
+        if: matrix.check == 'diff-oracle'
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -u demo/verify_fuzz_tlc.py --expressions 108 --machines 36 | tee "$RUNNER_TEMP/fuzz.log"
+          python3 -u demo/verify_diagnostics.py | tee "$RUNNER_TEMP/diagnostics.log"
+      - name: Summarize differential and diagnostic gates
+        if: always() && matrix.check == 'diff-oracle'
+        shell: bash
+        run: |
+          echo '## Deterministic differential checks' >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f "$RUNNER_TEMP/fuzz.log" ]]; then
+            tail -n 1 "$RUNNER_TEMP/fuzz.log" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo '## Coverage and diagnostics' >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f "$RUNNER_TEMP/diagnostics.log" ]]; then
+            tail -n 1 "$RUNNER_TEMP/diagnostics.log" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  verify:
+    needs: check
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require all CI checks to pass
+        env:
+          CHECK_RESULT: ${{ needs.check.result }}
+        run: test "$CHECK_RESULT" = success

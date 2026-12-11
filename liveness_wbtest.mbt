@@ -19,6 +19,7 @@ test "fairness edge lookup handles sparse and high-fanout rows" {
     enabled: [true, true, false],
     taken_edges: [Some(targets), Some([5]), None],
     view_taken_edges: None,
+    view_taken_ordinals: None,
   }
   assert_true(edges.took(0, 0))
   assert_true(edges.took(0, 78))
@@ -87,12 +88,14 @@ test "weak fairness witness visits a disabled waypoint for each untaken action" 
       enabled: [true, true, false, true],
       taken_edges: [None, None, None, None],
       view_taken_edges: None,
+      view_taken_ordinals: None,
     },
     {
       kind: Weak,
       enabled: [true, true, true, false],
       taken_edges: [None, None, None, None],
       view_taken_edges: None,
+      view_taken_ordinals: None,
     },
   ]
   let comps = find_fair_sccs(4, adj, [true, true, true, true], fairness)
@@ -183,6 +186,7 @@ test "GBA cannot discharge fairness with an implicit VIEW stutter" {
         enabled: [true, false],
         taken_edges: [Some([0]), None],
         view_taken_edges: None,
+        view_taken_ordinals: None,
       },
     ]
     assert_true(

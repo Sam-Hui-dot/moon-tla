@@ -620,6 +620,7 @@ fn binop_info(kind : TokKind) -> (BinOp, Int32, Bool)? {
     Iff => Some((Iff, 1, false))
     Or => Some((Or, 2, false))
     And => Some((And, 3, false))
+    Compose => Some((Compose, 4, false))
     Eq => Some((Eq, 5, false))
     Neq => Some((Neq, 5, false))
     Lt => Some((Lt, 5, false))
@@ -932,7 +933,7 @@ fn Parser::parse_atom(self : Parser) -> Expr raise TlaError {
         self.peek().kind is Ident(subscript) &&
         subscript.has_prefix("_") {
         let vars = self.parse_action_subscript()
-        ConjList([items[0], Bin(Neq, Unary(Prime, vars), vars)])
+        ConjList([Bin(Neq, Unary(Prime, vars), vars), items[0]])
       } else {
         TupleLit(items)
       }

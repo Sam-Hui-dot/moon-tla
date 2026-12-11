@@ -886,6 +886,19 @@ fn expand_instances_path(
         bound,
         fresh,
       )
+      // An unnamed instance can expose the same nullary definition already
+      // declared in the caller, as in the annotated EWD426 model.
+      if inst.alias_name is None &&
+        combined_params.is_empty() &&
+        main_mod.defs
+        .iter()
+        .any(own => {
+          own.name == exported_name &&
+          own.params.is_empty() &&
+          own.body == new_body
+        }) {
+        continue
+      }
       expanded_defs.push({
         name: exported_name,
         params: combined_params,

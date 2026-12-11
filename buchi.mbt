@@ -1,5 +1,5 @@
 ///|
-/// Module 2 (v0.4.0): General Propositional LTL -> NNF -> GPVW Tableau Generalized Büchi
+/// Module 2 (v0.4.0): General Propositional LTL -> NNF -> GPVW Tableau Generalized B鐪塩hi
 /// Automaton (GBA) -> Product Graph + Emerson-Lei Fair SCC Engine.
 #derive(Debug, Eq)
 priv enum Ltl {
@@ -22,7 +22,7 @@ fn expr_contains_temporal(ctx : EvalCtx, expr : Expr, depth : Int32) -> Bool {
     Unary(Always, _)
     | Unary(Eventually, _)
     | Bin(LeadsTo, _, _)
-    | StutterAction(_, _) => true
+    | Fairness(_, _, _) => true
     Unary(_, e) => expr_contains_temporal(ctx, e, depth + 1)
     Bin(_, a, b) =>
       expr_contains_temporal(ctx, a, depth + 1) ||
@@ -61,14 +61,79 @@ fn expr_contains_temporal(ctx : EvalCtx, expr : Expr, depth : Int32) -> Bool {
 }
 
 ///|
+/// ENABLED binds the next state. Other action forms read the outer edge.
+fn expr_reads_next(ctx : EvalCtx, expr : Expr, depth~ : Int32 = 0) -> Bool {
+  if depth > 32 {
+    // Recursive operator calls can be evaluated with a next state as well.
+    return true
+  }
+  fn reads(e : Expr) -> Bool {
+    expr_reads_next(ctx, e, depth=depth + 1)
+  }
+  fn domains(groups : Array[BoundGroup]) -> Bool {
+    groups.iter().any(group => reads(group.domain))
+  }
+  match expr {
+    NextVarSlot(_)
+    | Unary(Prime | Unchanged, _)
+    | StutterAction(_, _)
+    | Bin(Compose, _, _) => true
+    Unary(Enabled, _) => false
+    Unary(_, e) | RecordField(e, _) | ProfileBranch(_, e) | Lambda(_, e) =>
+      reads(e)
+    Bin(_, a, b) | FuncSet(a, b) | Choose(_, a, b) | SetFilter(_, a, b) =>
+      reads(a) || reads(b)
+    ConjList(items) | DisjList(items) | SetEnum(items) | TupleLit(items) =>
+      items.iter().any(reads)
+    FuncApply(f, args) => reads(f) || args.iter().any(reads)
+    IfThenElse(c, a, b) => reads(c) || reads(a) || reads(b)
+    CaseExpr(arms, other) =>
+      arms.iter().any(arm => reads(arm.0) || reads(arm.1)) ||
+      (other is Some(e) && reads(e))
+    RecordLit(fields) | RecordSet(fields) =>
+      fields.iter().any(field => reads(field.1))
+    ForAll(groups, body)
+    | Exists(groups, body)
+    | FuncDef(groups, body)
+    | SetMap(body, groups) => domains(groups) || reads(body)
+    Except(base, clauses) =>
+      reads(base) ||
+      clauses
+      .iter()
+      .any(clause => {
+        reads(clause.value) ||
+        clause.path
+        .iter()
+        .any(step => step is Index(keys) && keys.iter().any(reads))
+      })
+    LetIn(defs, body) =>
+      expr_reads_next(ctx.with_local_ops(defs), body, depth=depth + 1)
+    Call(name, args) =>
+      args.iter().any(reads) ||
+      (ctx.lookup_op(name) is Some(d) && reads(d.body))
+    Ident(name) if !ctx.locals.contains(name) =>
+      ctx.lookup_op(name) is Some(d) && d.params.is_empty() && reads(d.body)
+    _ => false
+  }
+}
+
+///|
 priv struct LtlScope {
   ctx : EvalCtx
   id : Int32
 }
 
 ///|
+#derive(Eq)
+priv enum LtlAtom {
+  Predicate(Expr)
+  FairEnabled(Expr, Expr)
+  FairTaken(Expr, Expr)
+}
+
+///|
 priv struct LtlCompiler {
-  atoms : Array[(LtlScope, Expr)]
+  atoms : Array[(LtlScope, LtlAtom)]
   names : InstanceNames
   mut next_scope : Int32
 }
@@ -77,7 +142,7 @@ priv struct LtlCompiler {
 fn LtlCompiler::intern_atom(
   self : LtlCompiler,
   scope : LtlScope,
-  expr : Expr,
+  expr : LtlAtom,
 ) -> Ltl {
   for i, (where_, atom) in self.atoms {
     if where_.id == scope.id && atom == expr {
@@ -139,14 +204,17 @@ fn LtlCompiler::to_nnf(
   }
   let ctx = scope.ctx
   if !expr_contains_temporal(ctx, expr, 0) {
-    return self.intern_atom(scope, expr)
+    if expr is BoolLit(value) {
+      return if value { LTrue } else { LFalse }
+    }
+    return self.intern_atom(scope, Predicate(expr))
   }
   match expr {
     BoolLit(b) => if b { LTrue } else { LFalse }
     Ident(name) =>
       match ctx.lookup_op(name) {
         Some(d) if d.params.is_empty() => self.to_nnf(scope, d.body, depth + 1)
-        _ => self.intern_atom(scope, expr)
+        _ => self.intern_atom(scope, Predicate(expr))
       }
     Call(name, args) => {
       guard ctx.lookup_op(name) is Some(d) &&
@@ -188,6 +256,15 @@ fn LtlCompiler::to_nnf(
         }
       }
       formula
+    }
+    Fairness(kind, vars, action) => {
+      let disabled = ltl_not(self.intern_atom(scope, FairEnabled(vars, action)))
+      let taken = self.intern_atom(scope, FairTaken(vars, action))
+      let no_obligation = match kind {
+        Weak => LRelease(LFalse, LUntil(LTrue, disabled))
+        Strong => LUntil(LTrue, LRelease(LFalse, disabled))
+      }
+      ltl_or(no_obligation, LRelease(LFalse, LUntil(LTrue, taken)))
     }
     Unary(Not, e) => ltl_not(self.to_nnf(scope, e, depth + 1))
     Unary(Always, e) => LRelease(LFalse, self.to_nnf(scope, e, depth + 1))
@@ -501,23 +578,109 @@ fn build_gba(neg_phi : Ltl) -> Gba {
 }
 
 ///|
+priv enum LtlAtomValues {
+  OnState(Array[Bool])
+  OnEdge(Array[Array[Bool]])
+}
+
+///|
+fn LtlAtomValues::matches(
+  self : LtlAtomValues,
+  s : Int32,
+  edge : Int32?,
+  expected : Bool,
+) -> Bool {
+  match self {
+    OnState(values) => values[s] == expected
+    OnEdge(values) => edge is None || values[s][edge.unwrap()] == expected
+  }
+}
+
+///|
 fn gba_state_matches_kripke(
   gba : Gba,
   q : Int32,
   s : Int32,
-  atom_vals : Array[Array[Bool]],
+  atom_vals : Array[LtlAtomValues],
+  edge? : Int32,
 ) -> Bool {
   for k in gba.pos_atoms[q] {
-    if !atom_vals[k][s] {
+    if !atom_vals[k].matches(s, edge, true) {
       return false
     }
   }
   for k in gba.neg_atoms[q] {
-    if atom_vals[k][s] {
+    if !atom_vals[k].matches(s, edge, false) {
       return false
     }
   }
   true
+}
+
+///|
+fn ltl_edge_target(
+  states : Array[StoredState],
+  adj : Array[Array[(Int32, String)]],
+  view_targets : Map[(Int32, Int32), Array[TlaVal]]?,
+  s : Int32,
+  edge : Int32,
+) -> Array[TlaVal] {
+  if edge == adj[s].length() {
+    return states[s].vals
+  }
+  if view_targets is Some(targets) && targets.get((s, edge)) is Some(vals) {
+    return vals
+  }
+  states[adj[s][edge].0].vals
+}
+
+///|
+fn eval_ltl_atom(
+  scope : EvalCtx,
+  atom : LtlAtom,
+  states : Array[StoredState],
+  adj : Array[Array[(Int32, String)]],
+  view_targets : Map[(Int32, Int32), Array[TlaVal]]?,
+  var_names : Array[String],
+  prop_name : String,
+) -> LtlAtomValues raise TlaError {
+  let edge_expr = match atom {
+    Predicate(e) if expr_reads_next(scope, e) => e
+    Predicate(e) => {
+      let vals = []
+      for st in states {
+        vals.push(eval_state_pred_ctx(scope, st.vals, e, prop_name))
+      }
+      return OnState(vals)
+    }
+    FairEnabled(vars, action) => {
+      let vals = []
+      for st in states {
+        let before = eval_vars_val(scope, st.vals, vars)
+        let mut enabled = false
+        visit_action_states(scope, st.vals, action, var_names, (_, succ) => {
+          enabled = before != eval_vars_val(scope, succ, vars)
+          !enabled
+        })
+        vals.push(enabled)
+      }
+      return OnState(vals)
+    }
+    FairTaken(vars, action) =>
+      Bin(And, Unary(Not, Unary(Unchanged, vars)), action)
+  }
+  let vals = []
+  for s, row in adj {
+    let results = []
+    for edge in 0..<=row.length() {
+      let target = ltl_edge_target(states, adj, view_targets, s, edge)
+      results.push(
+        eval_edge_pred_ctx(scope, states[s].vals, target, edge_expr, prop_name),
+      )
+    }
+    vals.push(results)
+  }
+  OnEdge(vals)
 }
 
 ///|
@@ -532,6 +695,8 @@ fn check_general_ltl_gba(
   prop_name : String,
   expr : Expr,
   fairness : Array[PreparedFairness],
+  view_targets? : Map[(Int32, Int32), Array[TlaVal]],
+  assumptions~ : Array[Expr] = [],
 ) -> (String, Array[TraceStep], Int32?, Int32)? raise TlaError {
   let n = states.length()
   let compiler : LtlCompiler = {
@@ -539,21 +704,29 @@ fn check_general_ltl_gba(
     names: { next: 0, },
     next_scope: 0,
   }
-  let phi_ltl = compiler.to_nnf({ ctx, id: 0, }, expr, 0)
-  let neg_phi = ltl_not(phi_ltl)
+  let scope = { ctx, id: 0, }
+  let mut neg_phi = ltl_not(compiler.to_nnf(scope, expr, 0))
+  for assumption in assumptions {
+    neg_phi = ltl_and(compiler.to_nnf(scope, assumption, 0), neg_phi)
+  }
   let gba = build_gba(neg_phi)
   if gba.num_states == 0 || gba.init_states.is_empty() {
     return None
   }
 
-  // Evaluate each unique atomic state predicate once per Kripke state
-  let atom_vals : Array[Array[Bool]] = []
+  let atom_vals = []
   for (scope, atom) in compiler.atoms {
-    let vals = Array::make(n, false)
-    for s = 0; s < n; s = s + 1 {
-      vals[s] = eval_state_pred_ctx(scope.ctx, states[s].vals, atom, prop_name)
-    }
-    atom_vals.push(vals)
+    atom_vals.push(
+      eval_ltl_atom(
+        scope.ctx,
+        atom,
+        states,
+        adj,
+        view_targets,
+        var_names,
+        prop_name,
+      ),
+    )
   }
 
   // Build reachable product graph via BFS from (s_init, q_init)
@@ -567,7 +740,7 @@ fn check_general_ltl_gba(
   let sparse_index : Map[(Int32, Int32), Int32] = Map([])
   let pid_to_s : Array[Int32] = []
   let pid_to_q : Array[Int32] = []
-  let prod_adj : Array[Array[(Int32, String)]] = []
+  let prod_adj : Array[Array[(Int32, Int32)]] = []
   let prod_inits : Array[Int32] = []
   fn intern(s : Int32, q : Int32) -> (Int32, Bool) {
     let pid = pid_to_s.length()
@@ -601,6 +774,7 @@ fn check_general_ltl_gba(
     }
   }
 
+  let has_edge_atoms = atom_vals.iter().any(atom => atom is OnEdge(_))
   let mut head = 0
   while head < pid_to_s.length() {
     let pid = head
@@ -609,37 +783,46 @@ fn check_general_ltl_gba(
     let q = pid_to_q[pid]
     let next_qs = gba.transitions[q]
 
-    // Real Kripke transitions
-    for edge in adj[s] {
-      let s2 = edge.0
-      let act = edge.1
+    // Tableau node q reads the current state and the outgoing edge.
+    // Preserve parallel VIEW edges even when both use the same action label.
+    for i in 0..<=adj[s].length() {
+      if has_edge_atoms &&
+        !gba_state_matches_kripke(gba, q, s, atom_vals, edge=i) {
+        continue
+      }
+      let stuttering = i == adj[s].length()
+      let s2 = if stuttering { s } else { adj[s][i].0 }
+      let ordinal = if stuttering { -1 } else { i }
       for q2 in next_qs {
         if gba_state_matches_kripke(gba, q2, s2, atom_vals) {
           let (pid2, _) = intern(s2, q2)
-          prod_adj[pid].push((pid2, act))
+          prod_adj[pid].push((pid2, ordinal))
         }
       }
     }
-    // TLA+ stuttering step (s -> s)
-    for q2 in next_qs {
-      if gba_state_matches_kripke(gba, q2, s, atom_vals) {
-        let (pid2, _) = intern(s, q2)
-        prod_adj[pid].push((pid2, "Stuttering"))
-      }
+  }
+
+  fn action_label(pid : Int32, ordinal : Int32) -> String {
+    if ordinal < 0 {
+      "Stuttering"
+    } else {
+      adj[pid_to_s[pid]][ordinal].1
     }
   }
 
   fn takes_edge(
     fc : PreparedFairness,
     source : Int32,
-    edge : (Int32, String),
+    edge : (Int32, Int32),
   ) -> Bool {
+    if edge.1 < 0 {
+      return false
+    }
     let u = pid_to_s[source]
-    let v = pid_to_s[edge.0]
-    // An implicit stutter shares the projected endpoints of a concrete
-    // VIEW self-loop. It cannot serve as a taken action.
-    fc.took_edge(u, (v, edge.1)) &&
-    (u != v || edge.1 != "Stuttering" || adj[u].contains((v, edge.1)))
+    match fc.view_taken_ordinals {
+      Some(ordinals) => ordinals.contains((u, edge.1))
+      None => fc.took(u, pid_to_s[edge.0])
+    }
   }
 
   let p_len = pid_to_s.length()
@@ -774,7 +957,7 @@ fn check_general_ltl_gba(
     in_comp[p] = true
   }
   let prefix_path = match
-    bfs_path_masked(p_len, prod_adj, all_allowed, prod_inits, in_comp) {
+    bfs_path_masked(p_len, prod_adj, all_allowed, prod_inits, in_comp, -1) {
     Some(p) => p
     None => return None
   }
@@ -782,7 +965,7 @@ fn check_general_ltl_gba(
 
   // Build a closed walk that visits each acceptance set and satisfies
   // fairness on the loop itself, not only somewhere in the enclosing SCC.
-  let cycle_pids : Array[(Int32, String)] = []
+  let cycle_pids : Array[(Int32, Int32)] = []
   let mut cur = entry_pid
   fn visit(target : Int32) -> Unit {
     for step in bfs_shortest_in_scc(p_len, prod_adj, in_comp, cur, target) {
@@ -803,7 +986,7 @@ fn check_general_ltl_gba(
     }
   }
   for fc in fairness {
-    let mut required_edge : (Int32, Int32, String)? = None
+    let mut required_edge : (Int32, Int32, Int32)? = None
     let mut disabled : Int32? = None
     for u in comp {
       if !fc.enabled[pid_to_s[u]] {
@@ -855,7 +1038,7 @@ fn check_general_ltl_gba(
   }
   let mut u = entry_pid
   let visited : Set[Int32] = Set([entry_pid])
-  let periodic_edges : Set[(Int32, (Int32, String))] = Set([])
+  let periodic_edges : Set[(Int32, (Int32, Int32))] = Set([])
   for step in cycle_pids {
     if !prod_adj[u].contains(step) {
       raise CheckError("internal error: invalid GBA cycle edge")
@@ -888,12 +1071,30 @@ fn check_general_ltl_gba(
   // Project product path (prefix + cycle) onto Kripke TraceSteps
   let full_kripke : Array[(Int32, String)] = []
   for idx, pair in prefix_path {
-    let act = if idx == 0 { "Init" } else { pair.1 }
+    let act = if idx == 0 {
+      "Init"
+    } else {
+      action_label(prefix_path[idx - 1].0, pair.1)
+    }
     full_kripke.push((pid_to_s[pair.0], act))
   }
   let loop_start = full_kripke.length()
+  let mut pred = entry_pid
   for pair in cycle_pids {
-    full_kripke.push((pid_to_s[pair.0], pair.1))
+    full_kripke.push((pid_to_s[pair.0], action_label(pred, pair.1)))
+    pred = pair.0
+  }
+  // An accepting walk can change tableau states while the concrete word
+  // stays constant. Collapse that witness to a single stuttering step.
+  if view_targets is None &&
+    has_edge_atoms &&
+    full_kripke.iter().all(step => step.0 == full_kripke[0].0) {
+    let only = full_kripke[0]
+    let steps = build_trace_from_ids(var_names, states, [
+      only,
+      (only.0, "Stuttering"),
+    ])
+    return Some((prop_name, steps, Some(1), only.0))
   }
   let steps = build_trace_from_ids(var_names, states, full_kripke)
   Some((prop_name, steps, Some(loop_start), pid_to_s[entry_pid]))
