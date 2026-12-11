@@ -108,6 +108,7 @@ priv struct PreparedFairness {
   kind : FairnessKind
   enabled : Array[Bool]
   taken_edges : Array[Array[Int32]?]
+  view_taken_edges : Set[(Int32, Int32, String)]?
 }
 
 ///|
@@ -135,6 +136,18 @@ fn PreparedFairness::took(
     }
   }
   false
+}
+
+///|
+fn PreparedFairness::took_edge(
+  self : PreparedFairness,
+  u : Int32,
+  edge : (Int32, String),
+) -> Bool {
+  match self.view_taken_edges {
+    Some(edges) => edges.contains((u, edge.0, edge.1))
+    None => self.took(u, edge.0)
+  }
 }
 
 ///|
@@ -167,6 +180,7 @@ fn prepare_fairness(
   sym_spec : SymmetrySpec,
   view : Expr?,
   adj : Array[Array[(Int32, String)]],
+  next_expr : Expr,
   constraints : Array[Expr],
   action_constraints : Array[Expr],
   fairness : Array[FairnessClause],
@@ -195,6 +209,11 @@ fn prepare_fairness(
       kind: fc.kind,
       enabled: Array::make(n, false),
       taken_edges: Array::make(n, None),
+      view_taken_edges: if view is Some(_) {
+        Some(Set([]))
+      } else {
+        None
+      },
     })
   }
   if plans.is_empty() {
@@ -202,6 +221,13 @@ fn prepare_fairness(
   }
   for u in 0..<n {
     let curr = states[u].vals
+    // Parallel edges of a VIEW quotient can represent different concrete
+    // successors. Keep their action labels when matching the fair action.
+    let view_successors = if view is Some(_) {
+      eval_action_states(ctx, curr, next_expr)
+    } else {
+      []
+    }
     let mut previous : StateFingerprints? = None
     for i, (fc, fctx, slots, plan) in plans {
       let obligation = prepared[i]
@@ -254,9 +280,17 @@ fn prepare_fairness(
               fp_to_id.get(fp)
             }
             if target is Some(w) {
-              match obligation.taken_edges[u] {
-                Some(targets) => targets.push(w)
-                None => obligation.taken_edges[u] = Some([w])
+              if obligation.view_taken_edges is Some(edges) {
+                for (label, values) in view_successors {
+                  if values == next_vals {
+                    edges.insert((u, w, label))
+                  }
+                }
+              } else {
+                match obligation.taken_edges[u] {
+                  Some(targets) => targets.push(w)
+                  None => obligation.taken_edges[u] = Some([w])
+                }
               }
             }
           }
@@ -282,7 +316,7 @@ fn has_taken_edge_in_comp(
   for u in comp {
     for pair in adj[u] {
       let w = pair.0
-      if in_comp[w] == tag && fairness.took(u, w) {
+      if in_comp[w] == tag && fairness.took_edge(u, pair) {
         return true
       }
     }
@@ -319,10 +353,11 @@ fn find_fair_sccs(
     for comp in sccs {
       if comp.length() == 1 {
         let v = comp[0]
-        // Singleton {v} can stutter forever iff NO WF or SF obligation is enabled at v
+        // A VIEW quotient can have a non-stuttering edge back to the same node.
         let mut blocked_by_fairness = false
         for fc in fairness {
-          if fc.enabled[v] {
+          if fc.enabled[v] &&
+            !adj[v].iter().any(pair => pair.0 == v && fc.took_edge(v, pair)) {
             blocked_by_fairness = true
             break
           }
@@ -509,8 +544,8 @@ fn bfs_shortest_in_scc(
 
 ///|
 /// Find a fair cycle starting and ending at `anchor` inside `comp`.
-/// Covers at least one taken edge for each fairness clause active in `comp`,
-/// or falls back to the shortest non-empty cycle / stuttering self-loop.
+/// Visits a taken edge or a disabling state for each fairness obligation
+/// that needs a witness, otherwise choosing a short cycle or stuttering loop.
 fn find_fair_cycle_in_scc(
   n : Int32,
   adj : Array[Array[(Int32, String)]],
@@ -519,23 +554,24 @@ fn find_fair_cycle_in_scc(
   anchor : Int32,
   fairness : Array[PreparedFairness],
 ) -> Array[(Int32, String)] {
-  if comp.length() == 1 {
-    for pair in adj[anchor] {
-      if pair.0 == anchor {
-        return [(anchor, pair.1)]
-      }
+  let cycle : Array[(Int32, String)] = []
+  let mut cur = anchor
+  fn visit(target : Int32) -> Unit {
+    for step in bfs_shortest_in_scc(n, adj, in_scc, cur, target) {
+      cycle.push(step)
     }
-    return [(anchor, "Stutter")]
+    cur = target
   }
-
-  // Collect one representative edge per fairness obligation that needs to be visited
-  let needed_edges : Array[(Int32, Int32, String)] = []
   for fc in fairness {
+    let mut disabled = None
     let mut picked : (Int32, Int32, String)? = None
     for u in comp {
+      if disabled is None && !fc.enabled[u] {
+        disabled = Some(u)
+      }
       for pair in adj[u] {
         let w = pair.0
-        if in_scc[w] && fc.took(u, w) {
+        if in_scc[w] && fc.took_edge(u, pair) {
           picked = Some((u, w, pair.1))
           break
         }
@@ -545,30 +581,28 @@ fn find_fair_cycle_in_scc(
       }
     }
     match picked {
-      Some(e) => needed_edges.push(e)
+      Some((u, w, action)) => {
+        visit(u)
+        cycle.push((w, action))
+        cur = w
+      }
+      None if fc.kind == Weak => if disabled is Some(u) { visit(u) }
       None => ()
     }
   }
 
-  if !needed_edges.is_empty() {
-    let cycle : Array[(Int32, String)] = []
-    let mut cur = anchor
-    for e in needed_edges {
-      let (u, w, act) = e
-      let leg = bfs_shortest_in_scc(n, adj, in_scc, cur, u)
-      for step in leg {
-        cycle.push(step)
+  if !cycle.is_empty() {
+    visit(anchor)
+    return cycle
+  }
+
+  if comp.length() == 1 {
+    for pair in adj[anchor] {
+      if pair.0 == anchor {
+        return [(anchor, pair.1)]
       }
-      cycle.push((w, act))
-      cur = w
     }
-    let back = bfs_shortest_in_scc(n, adj, in_scc, cur, anchor)
-    for step in back {
-      cycle.push(step)
-    }
-    if !cycle.is_empty() {
-      return cycle
-    }
+    return [(anchor, "Stutter")]
   }
 
   // Shortest non-empty cycle from anchor back to anchor
@@ -899,6 +933,11 @@ fn check_temporal_expr(
       Unary(Eventually, Unary(Always, p)),
       Unary(Always, Unary(Eventually, q)),
     ) => {
+      if expr_contains_temporal(ctx, p, 0) || expr_contains_temporal(ctx, q, 0) {
+        return check_general_ltl_gba(
+          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+        )
+      }
       let goal_holds : Array[Bool] = Array::make(n, false)
       for i = 0; i < n; i = i + 1 {
         let ph = eval_state_pred_ctx(ctx, states[i].vals, p, prop_name)
@@ -917,6 +956,11 @@ fn check_temporal_expr(
     }
     // [](P => <>[]Q) (triggered eventual stability)
     Unary(Always, Bin(Implies, p, Unary(Eventually, Unary(Always, q)))) => {
+      if expr_contains_temporal(ctx, p, 0) || expr_contains_temporal(ctx, q, 0) {
+        return check_general_ltl_gba(
+          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+        )
+      }
       let triggers : Array[Int32] = []
       let q_holds : Array[Bool] = Array::make(n, false)
       for i = 0; i < n; i = i + 1 {
@@ -936,6 +980,11 @@ fn check_temporal_expr(
     }
     // <>[]P (eventual stability / convergence)
     Unary(Eventually, Unary(Always, p)) => {
+      if expr_contains_temporal(ctx, p, 0) {
+        return check_general_ltl_gba(
+          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+        )
+      }
       let p_holds : Array[Bool] = Array::make(n, false)
       for i = 0; i < n; i = i + 1 {
         p_holds[i] = eval_state_pred_ctx(ctx, states[i].vals, p, prop_name)
@@ -951,6 +1000,11 @@ fn check_temporal_expr(
     }
     // []<>Q (infinitely often Q)
     Unary(Always, Unary(Eventually, q)) => {
+      if expr_contains_temporal(ctx, q, 0) {
+        return check_general_ltl_gba(
+          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+        )
+      }
       let q_holds : Array[Bool] = Array::make(n, false)
       for i = 0; i < n; i = i + 1 {
         q_holds[i] = eval_state_pred_ctx(ctx, states[i].vals, q, prop_name)
@@ -964,6 +1018,11 @@ fn check_temporal_expr(
     }
     // [](P => <>Q) is equivalent to P ~> Q
     Unary(Always, Bin(Implies, p, Unary(Eventually, q))) | Bin(LeadsTo, p, q) => {
+      if expr_contains_temporal(ctx, p, 0) || expr_contains_temporal(ctx, q, 0) {
+        return check_general_ltl_gba(
+          ctx, var_names, states, adj, init_ids, prop_name, expr, fairness,
+        )
+      }
       let triggers : Array[Int32] = []
       let q_holds : Array[Bool] = Array::make(n, false)
       for i = 0; i < n; i = i + 1 {
@@ -1027,7 +1086,12 @@ fn check_temporal_expr(
           }
           let ok = expect_bool(eval_expr(act_ctx, act), prop_name)
           if !ok {
-            let trace = reconstruct_bfs_trace(var_names, states, w)
+            let trace = reconstruct_bfs_trace(
+              var_names,
+              states,
+              u,
+              last_step=(w, pair.1),
+            )
             return Some((prop_name, trace, None, w))
           }
         }
@@ -1078,6 +1142,7 @@ fn check_liveness_properties(
   fp_to_id : SearchIndex,
   sym_spec : SymmetrySpec,
   view : Expr?,
+  next_expr : Expr,
   constraints : Array[Expr],
   action_constraints : Array[Expr],
   properties : Array[String],
@@ -1093,8 +1158,8 @@ fn check_liveness_properties(
     }
   }
   let prepared = prepare_fairness(
-    ctx, states, var_names, fp_to_id, sym_spec, view, adj, constraints, action_constraints,
-    fairness,
+    ctx, states, var_names, fp_to_id, sym_spec, view, adj, next_expr, constraints,
+    action_constraints, fairness,
   )
 
   for prop_name in properties {

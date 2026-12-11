@@ -269,3 +269,23 @@ test "PlusCal diagnostics name invalid labels, procedures, and unsupported state
   pcal_reject("L: skip; while (TRUE) { skip; }", "requires a label")
   pcal_reject("L: return 1;", "expected ';'")
 }
+
+///|
+test "PlusCal rejects a process-local variable that redeclares a global" {
+  let source =
+    #|---- MODULE LocalShadow ----
+    #|(* --algorithm A {
+    #|  variable x = 1;
+    #|  process (Worker = 1)
+    #|    variable x = 2;
+    #|  { Start: skip; }
+    #|} *)
+    #|====
+  let result = try {
+    ignore(@moon-tla.translate_pluscal(source))
+    ""
+  } catch {
+    err => @moon-tla.error_message(err)
+  }
+  assert_true(result.contains("process variable 'x' redeclares a global"))
+}

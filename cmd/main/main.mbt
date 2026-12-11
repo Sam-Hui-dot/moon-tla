@@ -25,10 +25,12 @@ fn next_flag_value(
   index : Int32,
   flag : String,
 ) -> String raise @moon-tla.TlaError {
-  guard index + 1 < args.length() else {
+  guard args.get(index + 1) is Some(value) &&
+    !value.has_prefix("--") &&
+    value != "-o" else {
     raise @moon-tla.TlaError::InvalidInput("\{flag} requires a value")
   }
-  args[index + 1]
+  value
 }
 
 ///|
@@ -218,6 +220,14 @@ async fn cmd_check(args : Array[String]) -> Int32 {
     }
   }
 
+  guard max_states >= 0 else {
+    raise @moon-tla.TlaError::InvalidInput("--max-states must be nonnegative")
+  }
+  guard max_graph_nodes >= 0 else {
+    raise @moon-tla.TlaError::InvalidInput(
+      "--max-graph-nodes must be nonnegative",
+    )
+  }
   let tla_mod = load_tla_with_modules(tla_path, pluscal~)
 
   let base_cfg = match cfg_path {
@@ -386,6 +396,9 @@ async fn cmd_parse(args : Array[String]) -> Int32 {
         raise @moon-tla.TlaError::InvalidInput("unknown option: \{other}")
     }
   }
+  guard format == "text" || format == "json" else {
+    raise @moon-tla.TlaError::InvalidInput("unsupported --format: \{format}")
+  }
   let tla_mod = load_tla_with_modules(tla_path)
   let def_names : Array[String] = []
   for d in tla_mod.defs {
@@ -419,7 +432,7 @@ async fn cmd_parse(args : Array[String]) -> Int32 {
 
 ///|
 fn cmd_eval(args : Array[String]) -> Int32 raise @moon-tla.TlaError {
-  guard args.length() >= 2 else {
+  guard args.length() == 2 else {
     raise @moon-tla.TlaError::InvalidInput(usage)
   }
   let expr = @moon-tla.parse_expr_str(args[1])

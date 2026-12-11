@@ -37,7 +37,20 @@ fn expr_contains_temporal(ctx : EvalCtx, expr : Expr, depth : Int32) -> Bool {
       expr_contains_temporal(ctx, body, depth + 1)
     LetIn(defs, body) =>
       expr_contains_temporal(ctx.with_local_ops(defs), body, depth + 1)
-    Ident(name) =>
+    Call(name, args) =>
+      match ctx.lookup_op(name) {
+        Some(d) if d.params.length() == args.length() &&
+          d.operator_params.is_empty() => {
+          let mut scope = ctx
+          for param in d.params {
+            scope = scope.with_local(param, Bool(false))
+          }
+          expr_contains_temporal(scope, d.body, depth + 1) ||
+          args.iter().any(arg => expr_contains_temporal(ctx, arg, depth + 1))
+        }
+        _ => false
+      }
+    Ident(name) if !ctx.locals.contains(name) =>
       match ctx.lookup_op(name) {
         Some(d) if d.params.is_empty() =>
           expr_contains_temporal(ctx, d.body, depth + 1)
@@ -48,15 +61,38 @@ fn expr_contains_temporal(ctx : EvalCtx, expr : Expr, depth : Int32) -> Bool {
 }
 
 ///|
-fn intern_ltl_atom(atoms : Array[Expr], expr : Expr) -> Int32 {
-  for i, a in atoms {
-    if a == expr {
-      return i
+priv struct LtlScope {
+  ctx : EvalCtx
+  id : Int32
+}
+
+///|
+priv struct LtlCompiler {
+  atoms : Array[(LtlScope, Expr)]
+  names : InstanceNames
+  mut next_scope : Int32
+}
+
+///|
+fn LtlCompiler::intern_atom(
+  self : LtlCompiler,
+  scope : LtlScope,
+  expr : Expr,
+) -> Ltl {
+  for i, (where_, atom) in self.atoms {
+    if where_.id == scope.id && atom == expr {
+      return LAtom(i)
     }
   }
-  let idx = atoms.length()
-  atoms.push(expr)
-  idx
+  let i = self.atoms.length()
+  self.atoms.push((scope, expr))
+  LAtom(i)
+}
+
+///|
+fn LtlCompiler::new_scope(self : LtlCompiler, ctx : EvalCtx) -> LtlScope {
+  self.next_scope += 1
+  { ctx, id: self.next_scope, }
 }
 
 ///|
@@ -92,73 +128,109 @@ fn ltl_or(a : Ltl, b : Ltl) -> Ltl {
 }
 
 ///|
-fn expr_to_ltl_nnf(
-  ctx : EvalCtx,
+fn LtlCompiler::to_nnf(
+  self : LtlCompiler,
+  scope : LtlScope,
   expr : Expr,
-  atoms : Array[Expr],
   depth : Int32,
 ) -> Ltl raise TlaError {
   if depth > 32 {
     raise CheckError("LTL formula nesting depth exceeded")
   }
+  let ctx = scope.ctx
   if !expr_contains_temporal(ctx, expr, 0) {
-    return LAtom(intern_ltl_atom(atoms, expr))
+    return self.intern_atom(scope, expr)
   }
   match expr {
     BoolLit(b) => if b { LTrue } else { LFalse }
     Ident(name) =>
       match ctx.lookup_op(name) {
-        Some(d) if d.params.is_empty() =>
-          expr_to_ltl_nnf(ctx, d.body, atoms, depth + 1)
-        _ => LAtom(intern_ltl_atom(atoms, expr))
+        Some(d) if d.params.is_empty() => self.to_nnf(scope, d.body, depth + 1)
+        _ => self.intern_atom(scope, expr)
       }
-    Unary(Not, e) => ltl_not(expr_to_ltl_nnf(ctx, e, atoms, depth + 1))
-    Unary(Always, e) =>
-      LRelease(LFalse, expr_to_ltl_nnf(ctx, e, atoms, depth + 1))
-    Unary(Eventually, e) =>
-      LUntil(LTrue, expr_to_ltl_nnf(ctx, e, atoms, depth + 1))
+    Call(name, args) => {
+      guard ctx.lookup_op(name) is Some(d) &&
+        d.params.length() == args.length() &&
+        d.operator_params.is_empty() else {
+        raise CheckError("unsupported temporal operator call '\{name}'")
+      }
+      let bindings = Map([])
+      for i, param in d.params {
+        bindings[param] = args[i]
+      }
+      // Substitute expressions so state-dependent arguments are evaluated at
+      // the position where the temporal operator uses them.
+      let body = subst_instance_expr(
+        d.body,
+        bindings,
+        Map([]),
+        [],
+        Map([]),
+        self.names,
+      )
+      self.to_nnf(scope, body, depth + 1)
+    }
+    LetIn(defs, body) =>
+      self.to_nnf(self.new_scope(ctx.with_local_ops(defs)), body, depth + 1)
+    ForAll(groups, body) | Exists(groups, body) => {
+      let universal = expr is ForAll(_, _)
+      let mut formula = if universal { LTrue } else { LFalse }
+      for (bindings, _) in expand_bound_groups(ctx, groups) {
+        let term = self.to_nnf(
+          self.new_scope(ctx.with_locals(bindings)),
+          body,
+          depth + 1,
+        )
+        formula = if universal {
+          ltl_and(formula, term)
+        } else {
+          ltl_or(formula, term)
+        }
+      }
+      formula
+    }
+    Unary(Not, e) => ltl_not(self.to_nnf(scope, e, depth + 1))
+    Unary(Always, e) => LRelease(LFalse, self.to_nnf(scope, e, depth + 1))
+    Unary(Eventually, e) => LUntil(LTrue, self.to_nnf(scope, e, depth + 1))
     Bin(And, a, b) =>
       ltl_and(
-        expr_to_ltl_nnf(ctx, a, atoms, depth + 1),
-        expr_to_ltl_nnf(ctx, b, atoms, depth + 1),
+        self.to_nnf(scope, a, depth + 1),
+        self.to_nnf(scope, b, depth + 1),
       )
     Bin(Or, a, b) =>
-      ltl_or(
-        expr_to_ltl_nnf(ctx, a, atoms, depth + 1),
-        expr_to_ltl_nnf(ctx, b, atoms, depth + 1),
-      )
+      ltl_or(self.to_nnf(scope, a, depth + 1), self.to_nnf(scope, b, depth + 1))
     Bin(Implies, a, b) =>
       ltl_or(
-        ltl_not(expr_to_ltl_nnf(ctx, a, atoms, depth + 1)),
-        expr_to_ltl_nnf(ctx, b, atoms, depth + 1),
+        ltl_not(self.to_nnf(scope, a, depth + 1)),
+        self.to_nnf(scope, b, depth + 1),
       )
     Bin(Iff, a, b) => {
-      let la = expr_to_ltl_nnf(ctx, a, atoms, depth + 1)
-      let lb = expr_to_ltl_nnf(ctx, b, atoms, depth + 1)
+      let la = self.to_nnf(scope, a, depth + 1)
+      let lb = self.to_nnf(scope, b, depth + 1)
       ltl_and(ltl_or(ltl_not(la), lb), ltl_or(ltl_not(lb), la))
     }
     IfThenElse(cond, then_e, else_e) => {
-      let condition = expr_to_ltl_nnf(ctx, cond, atoms, depth + 1)
-      let yes = expr_to_ltl_nnf(ctx, then_e, atoms, depth + 1)
-      let no = expr_to_ltl_nnf(ctx, else_e, atoms, depth + 1)
+      let condition = self.to_nnf(scope, cond, depth + 1)
+      let yes = self.to_nnf(scope, then_e, depth + 1)
+      let no = self.to_nnf(scope, else_e, depth + 1)
       ltl_or(ltl_and(condition, yes), ltl_and(ltl_not(condition), no))
     }
     Bin(LeadsTo, a, b) => {
-      let la = expr_to_ltl_nnf(ctx, a, atoms, depth + 1)
-      let lb = expr_to_ltl_nnf(ctx, b, atoms, depth + 1)
+      let la = self.to_nnf(scope, a, depth + 1)
+      let lb = self.to_nnf(scope, b, depth + 1)
       LRelease(LFalse, ltl_or(ltl_not(la), LUntil(LTrue, lb)))
     }
     ConjList(xs) => {
       let mut acc : Ltl = LTrue
       for x in xs {
-        acc = ltl_and(acc, expr_to_ltl_nnf(ctx, x, atoms, depth + 1))
+        acc = ltl_and(acc, self.to_nnf(scope, x, depth + 1))
       }
       acc
     }
     DisjList(xs) => {
       let mut acc : Ltl = LFalse
       for x in xs {
-        acc = ltl_or(acc, expr_to_ltl_nnf(ctx, x, atoms, depth + 1))
+        acc = ltl_or(acc, self.to_nnf(scope, x, depth + 1))
       }
       acc
     }
@@ -462,8 +534,12 @@ fn check_general_ltl_gba(
   fairness : Array[PreparedFairness],
 ) -> (String, Array[TraceStep], Int32?, Int32)? raise TlaError {
   let n = states.length()
-  let atoms : Array[Expr] = []
-  let phi_ltl = expr_to_ltl_nnf(ctx, expr, atoms, 0)
+  let compiler : LtlCompiler = {
+    atoms: [],
+    names: { next: 0, },
+    next_scope: 0,
+  }
+  let phi_ltl = compiler.to_nnf({ ctx, id: 0, }, expr, 0)
   let neg_phi = ltl_not(phi_ltl)
   let gba = build_gba(neg_phi)
   if gba.num_states == 0 || gba.init_states.is_empty() {
@@ -472,10 +548,10 @@ fn check_general_ltl_gba(
 
   // Evaluate each unique atomic state predicate once per Kripke state
   let atom_vals : Array[Array[Bool]] = []
-  for a in atoms {
+  for (scope, atom) in compiler.atoms {
     let vals = Array::make(n, false)
     for s = 0; s < n; s = s + 1 {
-      vals[s] = eval_state_pred_ctx(ctx, states[s].vals, a, prop_name)
+      vals[s] = eval_state_pred_ctx(scope.ctx, states[s].vals, atom, prop_name)
     }
     atom_vals.push(vals)
   }
@@ -553,6 +629,19 @@ fn check_general_ltl_gba(
     }
   }
 
+  fn takes_edge(
+    fc : PreparedFairness,
+    source : Int32,
+    edge : (Int32, String),
+  ) -> Bool {
+    let u = pid_to_s[source]
+    let v = pid_to_s[edge.0]
+    // An implicit stutter shares the projected endpoints of a concrete
+    // VIEW self-loop. It cannot serve as a taken action.
+    fc.took_edge(u, (v, edge.1)) &&
+    (u != v || edge.1 != "Stuttering" || adj[u].contains((v, edge.1)))
+  }
+
   let p_len = pid_to_s.length()
   if p_len == 0 {
     return None
@@ -616,10 +705,9 @@ fn check_general_ltl_gba(
       for fc in fairness {
         let mut taken = false
         for u_p in comp {
-          let su = pid_to_s[u_p]
           for e in prod_adj[u_p] {
             let v_p = e.0
-            if component_of[v_p] == tag && fc.took(su, pid_to_s[v_p]) {
+            if component_of[v_p] == tag && takes_edge(fc, u_p, e) {
               taken = true
               break
             }
@@ -722,7 +810,7 @@ fn check_general_ltl_gba(
         disabled = Some(u)
       }
       for edge in prod_adj[u] {
-        if in_comp[edge.0] && fc.took(pid_to_s[u], pid_to_s[edge.0]) {
+        if in_comp[edge.0] && takes_edge(fc, u, edge) {
           required_edge = Some((u, edge.0, edge.1))
           break
         }
@@ -767,12 +855,12 @@ fn check_general_ltl_gba(
   }
   let mut u = entry_pid
   let visited : Set[Int32] = Set([entry_pid])
-  let periodic_edges : Set[(Int32, Int32)] = Set([])
+  let periodic_edges : Set[(Int32, (Int32, String))] = Set([])
   for step in cycle_pids {
     if !prod_adj[u].contains(step) {
       raise CheckError("internal error: invalid GBA cycle edge")
     }
-    periodic_edges.insert((pid_to_s[u], pid_to_s[step.0]))
+    periodic_edges.insert((u, step))
     visited.insert(step.0)
     u = step.0
   }
@@ -785,7 +873,9 @@ fn check_general_ltl_gba(
     }
   }
   for fc in fairness {
-    let taken = periodic_edges.iter().any(edge => fc.took(edge.0, edge.1))
+    let taken = periodic_edges
+      .iter()
+      .any(edge => takes_edge(fc, edge.0, edge.1))
     let requires_action = match fc.kind {
       Weak => visited.iter().all(node => fc.enabled[pid_to_s[node]])
       Strong => visited.iter().any(node => fc.enabled[pid_to_s[node]])

@@ -55,10 +55,10 @@ jobs:
           printf 'members = ["library", "consumer"]\n' > "$WS/moon.work"
           cat > "$WS/consumer/moon.mod" << 'EOF'
           name = "consumer/tla-check"
-          version = "0.4.0"
+          version = "0.4.1"
 
           import {
-            "Sam-Hui-dot/moon-tla@0.4.0",
+            "Sam-Hui-dot/moon-tla@0.4.1",
           }
           EOF
           cat > "$WS/consumer/moon.pkg" << 'EOF'
@@ -77,10 +77,23 @@ jobs:
               #|Next == x < 3 /\ x' = x + 1
               #|Safe == x < 2
               #|====
-            let cfg = "INIT Init\nNEXT Next\nINVARIANT Safe"
+            let model_cfg = "INIT Init\nNEXT Next"
+            let cfg = model_cfg + "\nINVARIANT Safe"
+            let diagnostics = @tla.lint_spec_sources(spec, cfg_src=cfg)
+            guard diagnostics.is_empty() else {
+              abort("unexpected lint diagnostics")
+            }
             let res = @tla.check_spec_sources(spec, cfg)
             guard res.trace.length() == 3 else {
               abort("unexpected trace length")
+            }
+            let replay = @tla.validate_trace_sources(
+              spec,
+              @tla.export_trace_itf_json(res),
+              cfg_source=model_cfg,
+            )
+            guard replay.valid else {
+              abort("counterexample trace failed replay")
             }
             let svg = @tla.render_trace_svg(res)
             guard svg.contains("moon-tla-trace") else {

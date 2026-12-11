@@ -459,6 +459,12 @@ fn PcalCompiler::owner(
   let local_vars = []
   let seen : Map[String, Bool] = Map([])
   for i, decl in params + locals {
+    if process is Some(_) && globals.contains(decl.name.text) {
+      raise pcal_error(
+        decl.name,
+        "process variable '\{decl.name.text}' redeclares a global",
+      )
+    }
     guard !seen.contains(decl.name.text) else {
       raise pcal_error(
         decl.name,

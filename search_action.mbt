@@ -232,9 +232,10 @@ fn prepare_search_actions(
         compile(scope, left, action, level + 1, row, guards) &&
         compile(scope, right, action, level + 1, row, guards)
       Bin(And, lhs, rhs) if compile_guards &&
+        search_single_guard(lhs) &&
+        search_reads_current(scope, lhs) &&
         compile_search_predicate(scope, lhs, "action guard", { val: 64, })
-        is Some(check_guard) &&
-        search_reads_current(scope, lhs) => {
+        is Some(check_guard) => {
         let guarded = guards.copy()
         guarded.push(check_guard)
         compile(scope, rhs, action, level + 1, row, guarded)
@@ -257,7 +258,8 @@ fn prepare_search_actions(
               _ => []
             }
             for item in prefix {
-              guard search_reads_current(scope, item) &&
+              guard search_single_guard(item) &&
+                search_reads_current(scope, item) &&
                 compile_search_predicate(scope, item, "action guard", {
                   val: 64,
                 })

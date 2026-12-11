@@ -1646,6 +1646,9 @@ fn replay_lasso(
   states : Array[StoredState],
   trace : Array[TraceStep],
   loop_start : Int32,
+  view : Expr?,
+  constraints : Array[Expr],
+  action_constraints : Array[Expr],
 ) -> Unit raise TlaError {
   let anchor = loop_start - 1
   if anchor < 0 ||
@@ -1672,7 +1675,25 @@ fn replay_lasso(
       }
     }
     let successors = eval_action_states(ctx, before, spec.next_expr)
-    if !successors.iter().any(edge => edge.0 == action && edge.1 == after) {
+    let mut matches = false
+    for (label, candidate) in successors {
+      if label != action {
+        continue
+      }
+      let same_target = match view {
+        Some(projection) =>
+          eval_vars_val(ctx, candidate, projection) ==
+          eval_vars_val(ctx, after, projection)
+        None => candidate == after
+      }
+      if same_target &&
+        constraints_hold(ctx, candidate, constraints) &&
+        action_constraints_hold(ctx, before, candidate, action_constraints) {
+        matches = true
+        break
+      }
+    }
+    if !matches {
       raise CheckError(
         "internal error: liveness trace step \{i + 1} is not an allowed action",
       )
@@ -1685,6 +1706,7 @@ fn reconstruct_bfs_trace(
   var_names : Array[String],
   states : Array[StoredState],
   end_id : Int32,
+  last_step? : (Int32, String),
 ) -> Array[TraceStep] {
   let rev : Array[(Int32, String)] = []
   let mut cur = end_id
@@ -1695,6 +1717,9 @@ fn reconstruct_bfs_trace(
   let forward : Array[(Int32, String)] = []
   for i = rev.length() - 1; i >= 0; i = i - 1 {
     forward.push(rev[i])
+  }
+  if last_step is Some(step) {
+    forward.push(step)
   }
   build_trace_from_ids(var_names, states, forward)
 }
@@ -2268,6 +2293,7 @@ pub fn check_module(
             fp_to_id,
             sym_spec,
             view,
+            spec.next_expr,
             constraints,
             action_constraints,
             graph_properties,
@@ -2275,7 +2301,16 @@ pub fn check_module(
           ) {
           Some((prop_name, ltrace, loop_idx, viol_state)) => {
             if loop_idx is Some(anchor) {
-              replay_lasso(ctx, spec, storage.states, ltrace, anchor)
+              replay_lasso(
+                ctx,
+                spec,
+                storage.states,
+                ltrace,
+                anchor,
+                view,
+                constraints,
+                action_constraints,
+              )
             }
             status = LivenessViolation(prop_name)
             trace = ltrace
