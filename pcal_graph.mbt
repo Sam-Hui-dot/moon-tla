@@ -11,6 +11,8 @@ priv enum PcalOp {
 ///|
 priv struct PcalNode {
   at : PcalToken
+  mut start_line : Int32
+  mut end_line : Int32
   mut label : String?
   mut fairness : String
   mut op : PcalOp
@@ -27,7 +29,14 @@ priv struct PcalGraph {
 ///|
 fn PcalGraph::node(self : PcalGraph, at : PcalToken, op : PcalOp) -> Int32 {
   let index = self.nodes.length()
-  self.nodes.push({ at, label: None, fairness: "", op, })
+  self.nodes.push({
+    at,
+    start_line: at.line,
+    end_line: at.line,
+    label: None,
+    fairness: "",
+    op,
+  })
   index
 }
 
@@ -177,6 +186,18 @@ fn PcalGraph::sequence(
         index
       }
       statement => self.node(line.at, Step(statement, next))
+    }
+    let node = self.nodes[index]
+    node.start_line = line.at.line
+    // Compound statements with nested labels span multiple atomic actions.
+    // Only charge their header and the nodes actually emitted for this step.
+    node.end_line = if pcal_children(line.statement).any(pcal_splits) {
+      match node.op {
+        Test(condition, _, _, _) => condition.last().unwrap().line
+        _ => line.at.line
+      }
+    } else {
+      line.end_line
     }
     self.label_statement(index, line)
     next = index

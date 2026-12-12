@@ -568,10 +568,52 @@ fn has_components(v : TlaVal) -> Bool {
 priv struct StateFingerprints {
   values : Array[TlaVal]
   fingerprints : Array[(UInt64, UInt64)]
+  memo : ComponentMemo?
 }
 
 ///|
-fn cache_state_components(values : Array[TlaVal]) -> StateFingerprints? {
+// A bounded per-search table for recurring small scalar maps, e.g. roles or
+// terms indexed by node. The cheap index is only a hint. Verify the full
+// domain and values before reusing the canonical 128-bit fingerprint.
+priv struct ComponentMemo {
+  slots : FixedArray[(TlaVal, (UInt64, UInt64))?]
+}
+
+///|
+fn component_fingerprint(
+  value : TlaVal,
+  memo : ComponentMemo?,
+) -> (UInt64, UInt64) {
+  guard memo is Some(table) && value is Func(entries) && entries.length() <= 8 else {
+    return fingerprint_val(value)
+  }
+  let mut index = 0
+  for (key, item) in entries {
+    if has_components(key) {
+      return fingerprint_val(value)
+    }
+    let code = match item {
+      Int(i) => i.to_int()
+      Bool(b) => if b { 1 } else { 0 }
+      Str(s) | ModelVal(s) => s.length()
+      _ => return fingerprint_val(value)
+    }
+    index = index * 17 + code
+  }
+  let slot = index & (table.slots.length() - 1)
+  if table.slots[slot] is Some((previous, fp)) && previous == value {
+    return fp
+  }
+  let fp = fingerprint_val(value)
+  table.slots[slot] = Some((value, fp))
+  fp
+}
+
+///|
+fn cache_state_components(
+  values : Array[TlaVal],
+  memo? : ComponentMemo,
+) -> StateFingerprints? {
   let mut fingerprints : Array[(UInt64, UInt64)]? = None
   for i, value in values {
     if has_components(value) {
@@ -583,10 +625,10 @@ fn cache_state_components(values : Array[TlaVal]) -> StateFingerprints? {
           items
         }
       }
-      cache[i] = fingerprint_val(value)
+      cache[i] = component_fingerprint(value, memo)
     }
   }
-  fingerprints.map(items => { values, fingerprints: items, })
+  fingerprints.map(items => { values, fingerprints: items, memo, })
 }
 
 ///|
@@ -604,7 +646,8 @@ fn search_fingerprint(
       let (a, b) = match previous {
         Some(cache) if physical_equal(cache.values[i], value) =>
           cache.fingerprints[i]
-        _ => fingerprint_val(value)
+        Some(cache) => component_fingerprint(value, cache.memo)
+        None => fingerprint_val(value)
       }
       h.mix_u64(8UL)
       h.mix_u64(a)

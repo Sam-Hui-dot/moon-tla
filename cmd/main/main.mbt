@@ -58,15 +58,24 @@ async fn load_tla_with_modules(
   tla_path : String,
   pluscal~ : Bool = false,
 ) -> @moon-tla.TlaModule {
-  let tla_src = @fs.read_file(tla_path).text()
-  let tla_src = if pluscal {
-    @moon-tla.translate_pluscal(tla_src)
+  load_mapped_module(tla_path, pluscal).0
+}
+
+///|
+async fn load_mapped_module(
+  tla_path : String,
+  pluscal : Bool,
+) -> (@moon-tla.TlaModule, @moon-tla.PlusCalSourceMap?) {
+  let source = @fs.read_file(tla_path).text()
+  let (tla_src, origins) = if pluscal {
+    let (translated, map) = @moon-tla.translate_pluscal_mapped(source)
+    (translated, Some(map))
   } else {
-    tla_src
+    (source, None)
   }
   let mods = @moon-tla.parse_modules(tla_src)
   let (lib_mods, _) = load_module_dependencies(mods, tla_path)
-  @moon-tla.expand_instances(mods[0], lib_mods)
+  (@moon-tla.expand_instances(mods[0], lib_mods), origins)
 }
 
 ///|
@@ -228,7 +237,7 @@ async fn cmd_check(args : Array[String]) -> Int32 {
       "--max-graph-nodes must be nonnegative",
     )
   }
-  let tla_mod = load_tla_with_modules(tla_path, pluscal~)
+  let (tla_mod, origins) = load_mapped_module(tla_path, pluscal)
 
   let base_cfg = match cfg_path {
     Some(cp) => @moon-tla.parse_cfg(@fs.read_file(cp).text())
@@ -272,7 +281,7 @@ async fn cmd_check(args : Array[String]) -> Int32 {
   }
 
   let opts = @moon-tla.check_options(max_states~, max_graph_nodes~, coverage~)
-  let result = @moon-tla.check_module(tla_mod, cfg, options=opts)
+  let result = @moon-tla.check_module(tla_mod, cfg, options=opts, origins?)
   let rendered = match format {
     "text" => @moon-tla.render_result_text(result)
     "json" => @json.ToJson::to_json(result).stringify()

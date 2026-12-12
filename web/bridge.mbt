@@ -46,22 +46,16 @@ pub fn check_spec_json(
       use_symmetry=symmetry_mode != 0,
       coverage=coverage_mode != 0,
     )
-    let cfg_src = if pluscal_mode != 0 {
-      let cfg = @moon-tla.parse_cfg(cfg_src)
-      if cfg.specification is None && cfg.init is None && cfg.next is None {
-        cfg_src + "\nSPECIFICATION Spec"
-      } else {
-        cfg_src
-      }
+    let (result, translated) = if pluscal_mode != 0 {
+      @moon-tla.check_pluscal_with_translation(tla_src, cfg_src, options=opts)
     } else {
-      cfg_src
+      (@moon-tla.check_spec_sources(tla_src, cfg_src, options=opts), "")
     }
-    let result = @moon-tla.check_spec_sources(tla_src, cfg_src, options=opts)
     let trace_svg = @moon-tla.render_trace_svg(result)
     let graph_svg = @moon-tla.render_state_graph_svg(result)
     let text = @moon-tla.render_result_text(result)
     let markdown = @moon-tla.render_result_markdown(result)
-    @json.Json::object({
+    let response : Map[String, Json] = {
       "ok": @json.ToJson::to_json(true),
       "result": @json.ToJson::to_json(result),
       "trace_itf": if result.trace.is_empty() {
@@ -73,7 +67,11 @@ pub fn check_spec_json(
       "graph_svg": @json.ToJson::to_json(graph_svg),
       "text": @json.ToJson::to_json(text),
       "markdown": @json.ToJson::to_json(markdown),
-    }).stringify()
+    }
+    if pluscal_mode != 0 {
+      response["translated_tla"] = @json.ToJson::to_json(translated)
+    }
+    @json.Json::object(response).stringify()
   } catch {
     err => json_err(err)
   }
@@ -176,12 +174,7 @@ extern "js" fn register_browser_api(
   #|  globalThis.MoonTla = {
   #|    checkSpec: (tla, cfg, opts) => check(tla, cfg, opts),
   #|    translatePlusCal,
-  #|    checkPlusCal: (tla, cfg, opts) => {
-  #|      const translation = translatePlusCal(tla);
-  #|      if (!translation.ok) return translation;
-  #|      const translated_tla = translation.translated_tla;
-  #|      return { ...check(translated_tla, cfg, opts, 1), translated_tla };
-  #|    },
+  #|    checkPlusCal: (tla, cfg, opts) => check(tla, cfg, opts, 1),
   #|    lintSpec: (tla, cfg = "", opts = {}) => JSON.parse(lintFn(tla, cfg, opts.pluscal ? 1 : 0)),
   #|    replayTrace: (tla, cfg, trace, opts = {}) => JSON.parse(replayFn(tla, cfg, trace, opts.pluscal ? 1 : 0, opts.allowStutter ? 1 : 0, opts.maxCandidates || 100000)),
   #|    parseModule: (tla) => JSON.parse(parseFn(tla)),

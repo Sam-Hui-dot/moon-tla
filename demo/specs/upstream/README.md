@@ -1,6 +1,6 @@
 # Upstream TLA+ Examples
 
-The 116 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+The 134 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
 
 | Local model | Path under upstream `specifications/` | Configuration |
 | --- | --- | --- |
@@ -72,9 +72,9 @@ The 116 example `.tla` files in this directory are byte-for-byte copies from [tl
 
 T5 adds 12 verbatim TLA+ files and 8 verbatim upstream configurations. The other 25 configurations vary parameters while keeping the original operators under test. Use the two FlashProtocol upstream configurations for the original parameter bounds. The new models are checked against Java TLC v1.7.4 for verdict, distinct states, generated states and depth.
 
-The tree contains 130 TLA+ files. Of these, 116 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 280 configuration files, 45 are byte-for-byte copies from Examples.
+The tree contains 148 TLA+ files. Of these, 134 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 317 configuration files, 53 are byte-for-byte copies from Examples.
 
-The TLA+ oracle covers 272 configurations across 68 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 90 configurations across T4 and T7. Local configurations select and bound operators while preserving the example sources.
+The TLA+ oracle covers 303 configurations across 76 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 98 configurations across T4, T7 and T8. Local configurations select and bound operators while preserving the example sources.
 
 The `_libraries` directory supplies pinned CommunityModules source and the proof library modules used by Java SANY. The runnable EWD998 directories include the relevant CommunityModules source alongside the example modules. [Library origins and licenses](../../../THIRD_PARTY_NOTICES.md#3-conformance-library-sources)
 
@@ -106,9 +106,26 @@ The seven additional `.tla` files and the TCP and Echo upstream configurations a
 
 T7 adds 13 verbatim TLA+ files. The Java TLC v1.7.4 release rejects native action composition. The MCCRDT oracle checks that release diagnostic, then compares the original moon-tla run with a finite Java reference generated in a temporary directory. The two-node comparison includes the complete state graph and search counters. [T7 semantics and measurements](../../../docs/conformance.md#11-t7-action-temporal-formulas-and-fairness)
 
+## T8 additions
+
+| Entry | Files under upstream `specifications/` (module names) | Runs | Model and checks |
+| --- | --- | ---: | --- |
+| nbacc_ray97 | `nbacc_ray97/nbacc_ray97` | 2 | Raynal crash-tolerant atomic commitment, N = 1–2. Checks TypeOK. |
+| nbacg_guer01 | `nbacg_guer01/nbacg_guer01` | 2 | Guerraoui atomic commitment with failure detectors, N = 1–2. Checks TypeOK, agreement, both validity properties and termination. |
+| SchedulingAllocator | `allocator/SchedulingAllocator` | 8 | One to three clients and resources, excluding 3 × 3. Checks all three original invariants and three progress properties. |
+| MCGermanCMPWithMutex | `GermanProtocol/{MCGermanCMPWithMutex,GermanCMPWithMutex}` | 3 | One to three concrete nodes and the abstract Other node. Includes symmetry, coherence and Lemma_1. |
+| MCGermanControl | `GermanProtocol/{MCGermanControl,GermanControl,GermanCMPWithMutex}` | 2 | Two or three nodes, coherence and refinement to the CMP abstraction. |
+| MCGermanData | `GermanProtocol/{MCGermanData,GermanData,GermanControl}` | 6 | One or two nodes and one to three data values. All seven invariants and the data-erasure refinement. |
+| MCReachable | `MisraReachability/{MCReachable,Reachable,Reachability}` | 2 | Two or three nodes, all five invariants and termination. |
+| MCParReach | `MisraReachability/{MCParReach,ParReach,Reachable,Reachability}` | 6 | Two or three nodes and one to three workers. Checks Inv and Termination. |
+
+All 18 added module copies and eight original configurations retain the upstream bytes. The Raynal and CMP primary configurations run directly. The other six originals are archived under each entry’s `original/` directory, outside the top-level cfg glob. Local configurations bound constants and choose existing properties. The German refinement runs use the full graph on both sides because moon-tla disables symmetry with properties. The Misra models retain the original choice of a successor function with two outgoing neighbours per node. They do not enumerate all graphs. The parallel checks omit the original `Refines` property because its primed derived variable mapping is unsupported.
+
+Run `python demo/audit_upstream.py PATH_TO_ZIP` with the [pinned archive](https://github.com/tlaplus/Examples/archive/efba04f0a2b0bafea3959d7564c0a3d4019b1cea.zip) to check the archive revision, source bytes, library copies and inventory. Counts include repeated source files in independently runnable model directories.
+
 ## Fresh PlusCal translations
 
-`demo/verify_tlc.py` removes the vendored translation from the algorithm module before compiling with Java `pcal.trans` and MoonBit. It compares both translations with the vendored Java baseline and runs the MoonBit translation through the native checker. The PlusCal suite runs 39 configurations across nine source algorithms.
+`demo/verify_tlc.py` removes the vendored translation from the algorithm module before compiling with Java `pcal.trans` and MoonBit. It compares both translations with the vendored Java baseline and runs the MoonBit translation through the native checker. The PlusCal suite runs 47 configurations across eleven source algorithms.
 
 | PlusCal source | Path under upstream `specifications/` | Configurations |
 | --- | --- | --- |
@@ -121,3 +138,5 @@ T7 adds 13 verbatim TLA+ files. The Java TLC v1.7.4 release rejects native actio
 | `2PCwithBTM` | `transaction_commit/2PCwithBTM.{tla,cfg}` | Original three-resource-manager failure model with type and consistency invariants. |
 | `Slush` | `SlushProtocol/Slush.tla` | Two nodes, one through four iterations, sample size and flip threshold of one, with the upstream type invariant. |
 | `BinarySearch` | `LoopInvariance/{BinarySearch,MCBinarySearch}.tla` | Sixteen finite sequence configurations with the original correctness and termination checks. |
+| `Reachable` | `MisraReachability/{MCReachable,Reachable,Reachability}.tla` | Two bounded instances of Misra’s sequential reachability algorithm. |
+| `ParReach` | `MisraReachability/{MCParReach,ParReach,Reachable,Reachability}.tla` | Six parallel instances with one to three workers. |

@@ -47,6 +47,17 @@ def main():
             assert plain == profiled, (name, "coverage changed model-checking output")
             assert sum(action["generated"] for action in coverage["actions"]) == plain["states_generated"], name
             assert sum(action["distinct"] for action in coverage["actions"]) == plain["distinct_states"], name
+            mapped = [row for row in coverage["actions"] if "source" in row]
+            if pluscal:
+                assert mapped, (name, "missing PlusCal label map")
+                lines = tla.read_text(encoding="utf-8").splitlines()
+                for row in mapped:
+                    origin = row["source"]
+                    first, last = origin["start_line"], origin["end_line"]
+                    assert row["phase"] == "Next" and 1 <= first <= last <= len(lines), (name, row)
+                    assert origin["label"] and origin["process"], (name, row)
+            else:
+                assert not mapped, (name, "unexpected source map on plain TLA+")
             verdict = normalize_moon_verdict(plain)
             if name.startswith(("upstream/", "pluscal/")):
                 proc = subprocess.run([

@@ -236,7 +236,16 @@ fn prepare_fairness(
         next_vals,
       ) => {
         let takes = match slots {
-          Some(slots) => slots.iter().any(slot => curr[slot] != next_vals[slot])
+          Some(slots) => {
+            let mut changed = false
+            for slot in slots {
+              if curr[slot] != next_vals[slot] {
+                changed = true
+                break
+              }
+            }
+            changed
+          }
           None => {
             let before = match projection {
               Some(value) => value
@@ -793,6 +802,18 @@ fn find_instability_lasso(
 }
 
 ///|
+fn temporal_predicate(
+  ctx : EvalCtx,
+  expr : Expr,
+  label : String,
+) -> SearchPredicate {
+  match compile_search_predicate(ctx, expr, label, { val: 512, }) {
+    Some(predicate) => predicate
+    None => state => eval_state_pred_ctx(ctx, state, expr, label)
+  }
+}
+
+///|
 fn eval_state_pred_ctx(
   ctx : EvalCtx,
   state : Array[TlaVal],
@@ -1097,9 +1118,12 @@ fn check_temporal_expr(
       }
       let triggers : Array[Int32] = []
       let q_holds : Array[Bool] = Array::make(n, false)
+      let goal = temporal_predicate(ctx, q, prop_name)
+      let trigger = temporal_predicate(ctx, p, prop_name)
       for i = 0; i < n; i = i + 1 {
-        q_holds[i] = eval_state_pred_ctx(ctx, states[i].vals, q, prop_name)
-        if !q_holds[i] && eval_state_pred_ctx(ctx, states[i].vals, p, prop_name) {
+        let values = states[i].vals
+        q_holds[i] = goal(values)
+        if !q_holds[i] && trigger(values) {
           triggers.push(i)
         }
       }
@@ -1192,7 +1216,15 @@ fn check_temporal_expr(
     other =>
       if expr_requires_ltl_graph(ctx, other) {
         check_general_ltl_gba(
-          ctx, var_names, states, adj, init_ids, prop_name, other, fairness,
+          ctx,
+          var_names,
+          states,
+          adj,
+          init_ids,
+          prop_name,
+          other,
+          fairness,
+          view_targets?,
         )
       } else {
         for i in init_ids {

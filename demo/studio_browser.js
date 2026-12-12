@@ -46,6 +46,12 @@ async (page) => {
   await page.selectOption("#spec-select", "QueensPluscal");
   await page.click("#run-btn");
   await assertText("#kpi-verdict", "PASS");
+  await page.check("#chk-coverage");
+  await page.click("#run-btn");
+  await page.click('[data-tab="coverage"]');
+  await assertText("thead", "PlusCal source");
+  await assertText("tbody", "nxtQ (L");
+  await page.uncheck("#chk-coverage");
   await page.click('[data-tab="translation"]');
   await assertText("#output-body", "BEGIN TRANSLATION");
   await page.click('[data-tab="graph"]');
@@ -138,6 +144,9 @@ async (page) => {
   await assertText("#kpi-verdict", "PASS");
   await page.click('[data-tab="coverage"]');
   await assertText('table[aria-label="Action coverage"]', "Init");
+  if (await page.getByText("PlusCal source", { exact: true }).count()) {
+    throw new Error("PlusCal source column leaked into TLA+");
+  }
   const dead = page.locator("tr.zero-hits");
   if (await dead.count() !== 1) throw new Error("Expected one zero-hit action");
   await assertText("tr.zero-hits", "Dead");
@@ -148,8 +157,20 @@ async (page) => {
   await assertText('[aria-label="Lint diagnostics"]', "[dead-action]");
   await assertText('[aria-label="Lint diagnostics"]', "[undefined-config-operator]");
   await assertText('[aria-label="Lint diagnostics"]', "ALIAS refers to undefined operator 'Missing'");
+  await page.check("#chk-pluscal");
+  await page.fill("#tla-editor", [
+    "---- MODULE Workers ----", "(* --algorithm Workers {",
+    "process (Worker \\in {1, 2}) {", "  Start: goto Done;",
+    "  Unused: skip;", "}", "} *)", "====",
+  ].join("\n"));
+  await page.fill("#cfg-editor", "");
+  await page.click("#run-btn");
+  await page.click('[data-tab="coverage"]');
+  await assertText("tbody", "Worker / Start (L4-4)");
+  await assertText("tr.zero-hits", "Worker / Unused (L5-5)");
+  await assertText("tr.zero-hits", "DEAD");
   if (errors.length || warnings.length || pageErrors.length) {
     throw new Error([...errors, ...warnings, ...pageErrors].join("\n"));
   }
-  return "STUDIO_BROWSER_OK: checker, counterexample, PlusCal, step/back/jump, invariant, ALIAS display, ITF downloads, replay paste/upload and SVG, action coverage, lint; 0 console errors, 0 console warnings, 0 page errors";
+  return "STUDIO_BROWSER_OK: checker, counterexample, PlusCal, step/back/jump, invariant, ALIAS display, ITF downloads, replay paste/upload and SVG, action coverage, PlusCal source ranges, lint; 0 console errors, 0 console warnings, 0 page errors";
 }

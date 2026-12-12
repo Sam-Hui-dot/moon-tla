@@ -130,6 +130,8 @@ def main():
     parser = argparse.ArgumentParser(description="Benchmark native moon-tla against Java TLC v1.7.4")
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--tlc-jar")
+    parser.add_argument("--native-only", action="store_true",
+                        help="Skip Java and alternate native execution order each round")
     parser.add_argument("--moon-bin", type=lambda path: Path(path).resolve(), help="Use an existing native release binary")
     parser.add_argument("--baseline-bin", type=lambda path: Path(path).resolve(), help="Also measure a prior native release binary")
     args = parser.parse_args()
@@ -137,9 +139,11 @@ def main():
         parser.error("--repeats must be at least 1")
     if os.name != "nt" and not hasattr(os, "wait4"):
         parser.error("peak RSS measurement requires Windows or POSIX wait4")
-    jar = ensure_tlc_jar(args.tlc_jar)
+    jar = None if args.native_only else ensure_tlc_jar(args.tlc_jar)
     moon = args.moon_bin or find_moon_tla_bin()
-    engines = [("moon-tla", moon), ("Java TLC", None)]
+    engines = [("moon-tla", moon)]
+    if not args.native_only:
+        engines.append(("Java TLC", None))
     if args.baseline_bin:
         engines.insert(0, ("prior moon-tla", args.baseline_bin))
 
@@ -149,8 +153,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="moon_tla_bench_") as tmp:
         for name, tla, cfg, expected in workloads(Path(tmp)):
             samples = {engine: [] for engine, _ in engines}
-            for _ in range(args.repeats):
-                for engine, binary in engines:
+            for repeat in range(args.repeats):
+                order = reversed(engines) if args.native_only and repeat % 2 else engines
+                for engine, binary in order:
                     if binary is None:
                         result, ms = run_java_tlc(jar, tla, cfg, runner=runner)
                         verdict = result["verdict"]

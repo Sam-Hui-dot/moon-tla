@@ -600,9 +600,16 @@
           return;
         }
         const pct = fraction => (fraction * 100).toFixed(1) + "%";
+        const mapped = coverage.actions.some(row => row.source);
+        const sourceCell = loc => {
+          if (!mapped) return "";
+          if (!loc) return "<td></td>";
+          const path = [loc.process, loc.procedure, loc.label].filter(Boolean).join(" / ");
+          return `<td>${escHtml(path)} (L${loc.start_line}-${loc.end_line})</td>`;
+        };
         const rows = coverage.actions.map(row => `
           <tr class="${row.hits === 0 ? "zero-hits" : ""}">
-            <td>${escHtml(row.phase)}</td><td>${row.branch}</td><td>${escHtml(row.action)}</td>
+            <td>${escHtml(row.phase)}</td><td>${row.branch}</td><td>${escHtml(row.action)}</td>${sourceCell(row.source)}
             <td>${row.hits}</td><td>${row.generated}</td><td>${row.distinct}</td>
             <td>${pct(row.generated_share)}</td><td>${pct(row.distinct_share)}</td>
             <td>${row.dead ? "DEAD" : row.hits === 0 ? "0 hits" : ""}</td>
@@ -610,7 +617,7 @@
         outputBody.innerHTML = `
           ${coverage.complete ? "" : "<p>Partial exploration. Zero hits are inconclusive.</p>"}
           <table class="diff-table" aria-label="Action coverage">
-            <thead><tr><th>Phase</th><th>Branch</th><th>Action</th><th>Hits</th>
+            <thead><tr><th>Phase</th><th>Branch</th><th>Action</th>${mapped ? "<th>PlusCal source</th>" : ""}<th>Hits</th>
               <th>Generated</th><th>Distinct</th><th>% generated</th><th>% distinct</th><th>Status</th>
             </tr></thead><tbody>${rows}</tbody>
           </table>`;

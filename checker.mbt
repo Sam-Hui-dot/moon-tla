@@ -1992,6 +1992,7 @@ pub fn check_module(
   tla_mod : TlaModule,
   cfg : TlaConfig,
   options~ : CheckOptions = check_options(),
+  origins? : PlusCalSourceMap,
 ) -> CheckResult raise TlaError {
   check_extends(tla_mod)
   if tla_mod.variables.is_empty() {
@@ -2096,7 +2097,7 @@ pub fn check_module(
   }
   let fp_to_id = SearchIndex::new()
   let profile : CoverageTracker? = if options.coverage {
-    Some({ rows: [], cursor: { val: -1, }, })
+    Some({ origins, rows: [], cursor: { val: -1, }, })
   } else {
     None
   }
@@ -2195,6 +2196,15 @@ pub fn check_module(
 
   // Breadth-first state-space exploration
   let action_labels : Map[String, Array[(Array[TlaVal], String)]] = Map([])
+  let memo : ComponentMemo? = if storage.compact &&
+    !symmetry_applied &&
+    view is None &&
+    storage.size() > 0 &&
+    storage.values_at(0).any(v => v is Func(_)) {
+    Some({ slots: FixedArray::make(1024, None), })
+  } else {
+    None
+  }
   let mut head = 0
   let mut ordinal = 0
   while status == Ok && head < storage.size() {
@@ -2208,7 +2218,7 @@ pub fn check_module(
     let previous = if symmetry_applied || view is Some(_) {
       None
     } else {
-      cache_state_components(cur_vals)
+      cache_state_components(cur_vals, memo?)
     }
     let mut has_successor = false
     ordinal = 0

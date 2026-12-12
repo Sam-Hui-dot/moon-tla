@@ -1,5 +1,5 @@
 ///|
-/// Module 2 (v0.4.0): General Propositional LTL -> NNF -> GPVW Tableau Generalized B鐪塩hi
+/// Module 2 (v0.4.0): General Propositional LTL -> NNF -> GPVW Tableau Generalized Büchi
 /// Automaton (GBA) -> Product Graph + Emerson-Lei Fair SCC Engine.
 #derive(Debug, Eq)
 priv enum Ltl {

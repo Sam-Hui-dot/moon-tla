@@ -1,4 +1,22 @@
 ///|
+/// Coordinates in the original module, inclusive and one-based.
+#derive(Debug, Eq, ToJson)
+pub(all) struct PlusCalLocation {
+  label : String
+  process : String
+  procedure : String?
+  start_line : Int32
+  end_line : Int32
+}
+
+///|
+/// Generated TLA+ operator names and their PlusCal origins.
+pub struct PlusCalSourceMap {
+  labels : Map[String, PlusCalLocation]
+  groups : Map[String, Bool]
+}
+
+///|
 priv struct PcalVar {
   name : String
   indexed : Bool
@@ -33,6 +51,7 @@ priv struct PcalCompiler {
 
 ///|
 priv struct PcalAction {
+  end_line : Ref[Int32]
   compiler : PcalCompiler
   owner : PcalOwner
   self_id : String
@@ -312,8 +331,12 @@ fn PcalAction::call(
     None =>
       match next.op {
         Stop(label) => "\"\{label}\""
-        Step(Jump(target), _) => self.destination(target)
+        Step(Jump(target), _) => {
+          self.end_line.val = self.end_line.val.max(next.end_line)
+          self.destination(target)
+        }
         Step(Return, _) if self.owner.procedure is Some(_) => {
+          self.end_line.val = self.end_line.val.max(next.end_line)
           action.restore(stack, callee)
           tail = "Tail(\{stack})"
           "Head(\{stack}).pc"
@@ -396,6 +419,7 @@ fn PcalAction::emit(
   if !entry && node.label is Some(label) {
     return self.complete("\"\{label}\"")
   }
+  self.end_line.val = self.end_line.val.max(node.end_line)
   match node.op {
     Stop(label) => self.complete("\"\{label}\"")
     Test(condition_, yes, _, true) if pcal_constant_true(condition_) =>
@@ -539,6 +563,7 @@ fn PcalCompiler::local_init(
   init : Array[String],
 ) -> Unit {
   let context : PcalAction = {
+    end_line: { val: 0, },
     compiler: self,
     owner,
     self_id: id,
@@ -597,9 +622,13 @@ fn PcalCompiler::labels(
   owner : PcalOwner,
   id : String,
   output : Array[String],
+  origins : PlusCalSourceMap,
+  process : String,
+  original : Map[Int32, String],
 ) -> Array[String] raise TlaError {
   let actions = []
   let action : PcalAction = {
+    end_line: { val: 0, },
     compiler: self,
     owner,
     self_id: id,
@@ -611,7 +640,16 @@ fn PcalCompiler::labels(
   for index in owner.nodes {
     let label = self.graph.nodes[index].label.unwrap()
     let name = pcal_operator(label, formal)
+    let node = self.graph.nodes[index]
+    action.end_line.val = node.start_line
     let consequent = action.emit(index, true)
+    origins.labels[label] = {
+      label: original[index],
+      process,
+      procedure: owner.procedure.map(p => p.name.text),
+      start_line: node.start_line,
+      end_line: action.end_line.val,
+    }
     if self.pc {
       let pc = if self.multi { "pc[\{id}]" } else { "pc" }
       output.push("\{name} == (\{pc} = \"\{label}\") /\\ (\{consequent})")
@@ -697,6 +735,7 @@ fn pcal_collect_symbols(
 fn pcal_compile(
   source : PcalSource,
   algorithm : PcalAlgorithm,
+  origins : PlusCalSourceMap,
 ) -> String raise TlaError {
   let multi = !algorithm.processes.is_empty()
   let graph : PcalGraph = {
@@ -853,6 +892,12 @@ fn pcal_compile(
     let _ = compiler.vars.remove(algorithm.globals.length())
   }
   graph.number_labels()
+  let original = Map([])
+  for i, node in graph.nodes {
+    if node.label is Some(label) {
+      original[i] = label
+    }
+  }
   compiler.rename_labels(procedures + processes)
   compiler.validate_calls()
   let domains = algorithm.processes.map(process => {
@@ -934,7 +979,12 @@ fn pcal_compile(
   let next = []
   for owner in procedures {
     let id = if multi { "self" } else { "" }
-    let actions = compiler.labels(owner, id, output)
+    let callers = processes.filter(p => {
+      compiler.called_by(p).contains(owner.name.text)
+    })
+    let process = callers.map(p => p.name.text).join(", ")
+    origins.groups[owner.name.text] = true
+    let actions = compiler.labels(owner, id, output, origins, process, original)
     let name = pcal_operator(owner.name.text, id)
     output.push("\{name} == \{pcal_or(actions)}")
     next.push(if multi { "(\\E self \\in ProcSet : \{name})" } else { name })
@@ -942,8 +992,16 @@ fn pcal_compile(
   let fairness = []
   for i, owner in processes {
     let id = pcal_owner_id(owner, multi)
-    let actions = compiler.labels(owner, id, output)
+    let actions = compiler.labels(
+      owner,
+      id,
+      output,
+      origins,
+      owner.name.text,
+      original,
+    )
     if owner.process is Some(process) {
+      origins.groups[owner.name.text] = true
       let name = pcal_operator(
         process.name.text,
         if process.domain {
@@ -1060,9 +1118,18 @@ fn PcalCompiler::validate_calls(self : PcalCompiler) -> Unit raise TlaError {
 /// Translate the PlusCal algorithm in a complete TLA+ module, replacing an
 /// existing translation region or inserting one after the algorithm comment.
 pub fn translate_pluscal(source : String) -> String raise TlaError {
+  translate_pluscal_mapped(source).0
+}
+
+///|
+/// Return the translated module and its label map before source coordinates are lost.
+pub fn translate_pluscal_mapped(
+  source : String,
+) -> (String, PlusCalSourceMap) raise TlaError {
+  let origins = { labels: Map([]), groups: Map([]), }
   let module_ = scan_pcal_source(source)
   let algorithm = parse_pcal(module_)
-  let generated = pcal_compile(module_, algorithm)
+  let generated = pcal_compile(module_, algorithm, origins)
   let (start, end) = match module_.regions.get(0) {
     Some((start, end)) if start >= module_.comment_end &&
       module_.regions.length() == 1 => (start, end)
@@ -1076,7 +1143,10 @@ pub fn translate_pluscal(source : String) -> String raise TlaError {
   let before = pcal_slice(module_.chars, 0, start)
   let after = pcal_slice(module_.chars, end, module_.chars.length())
   let separator = if before.has_suffix("\n") { "" } else { "\n" }
-  "\{before}\{separator}\\* BEGIN TRANSLATION\n\{generated}\\* END TRANSLATION\n\{after}"
+  (
+    "\{before}\{separator}\\* BEGIN TRANSLATION\n\{generated}\\* END TRANSLATION\n\{after}",
+    origins,
+  )
 }
 
 ///|
@@ -1086,7 +1156,17 @@ pub fn check_pluscal_spec(
   cfg : String,
   options~ : CheckOptions = check_options(),
 ) -> CheckResult raise TlaError {
-  let translated = translate_pluscal(source)
+  check_pluscal_with_translation(source, cfg, options~).0
+}
+
+///|
+/// Check and retain the exact translation used for reporting.
+pub fn check_pluscal_with_translation(
+  source : String,
+  cfg : String,
+  options~ : CheckOptions = check_options(),
+) -> (CheckResult, String) raise TlaError {
+  let (translated, origins) = translate_pluscal_mapped(source)
   let config = parse_cfg(cfg)
   let config = if config.specification is None &&
     config.init is None &&
@@ -1095,5 +1175,13 @@ pub fn check_pluscal_spec(
   } else {
     config
   }
-  check_source_config(translated, config, [], options)
+  (
+    check_module(
+      load_source_modules(translated, []),
+      config,
+      options~,
+      origins~,
+    ),
+    translated,
+  )
 }

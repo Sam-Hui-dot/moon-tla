@@ -5,6 +5,45 @@ type SearchValue = (Array[TlaVal]) -> TlaVal raise TlaError
 type SearchPredicate = (Array[TlaVal]) -> Bool raise TlaError
 
 ///|
+// Statically bound keys recur across states. Cache the position, never the
+// value: a different domain can move or drop a key on the very next edge.
+fn fixed_search_lookup(
+  ctx : EvalCtx,
+  target : Expr,
+  key : TlaVal,
+  field : String?,
+) -> SearchValue? {
+  guard compile_search_value(ctx, target) is Some(read) else { return None }
+  let mut position = 0
+  Some(state => {
+    let base = if target is VarSlot(slot) { state[slot] } else { read(state) }
+    match base {
+      Func(entries) => {
+        if position < entries.length() && entries[position].0 == key {
+          return entries[position].1
+        }
+        let i = func_entry_index(entries, key)
+        if i >= 0 {
+          position = i
+          return entries[i].1
+        }
+      }
+      Tuple(items) if key is Int(i) && i >= 1L && i <= items.length().to_int64() =>
+        return items[i.to_int() - 1]
+      _ => ()
+    }
+    if field is Some(name) {
+      raise EvalError(
+        "field '\{name}' not present in record \{format_val(base)}",
+      )
+    }
+    raise EvalError(
+      "key \{format_val(key)} not in domain of \{format_val(base)}",
+    )
+  })
+}
+
+///|
 // Lower state reads and statically bound constants to closures. In a search,
 // these expressions run once per state or per enabled action. Unsupported
 // expressions stay on the ordinary evaluator or constraint solver.
@@ -27,6 +66,8 @@ fn compile_search_value(ctx : EvalCtx, expr : Expr) -> SearchValue? {
       guard search_constant(ctx, name) is Some(value) else { return None }
       Some(_ => value)
     }
+    FuncApply(target, [Ident(name)]) if search_constant(ctx, name) is Some(key) =>
+      fixed_search_lookup(ctx, target, key, None)
     FuncApply(target, [key]) => {
       guard compile_search_value(ctx, target) is Some(f) &&
         compile_search_value(ctx, key) is Some(k) else {
@@ -44,20 +85,8 @@ fn compile_search_value(ctx : EvalCtx, expr : Expr) -> SearchValue? {
         }
       })
     }
-    RecordField(target, field) => {
-      guard compile_search_value(ctx, target) is Some(f) else { return None }
-      let key = TlaVal::Str(field)
-      Some(state => {
-        let target = f(state)
-        match func_lookup(target, key) {
-          Some(value) => value
-          None =>
-            raise EvalError(
-              "field '\{field}' not present in record \{format_val(target)}",
-            )
-        }
-      })
-    }
+    RecordField(target, field) =>
+      fixed_search_lookup(ctx, target, Str(field), Some(field))
     Except(target, [{ path: [part], value, }]) => {
       guard compile_search_value(ctx, target) is Some(read) &&
         compile_search_value(ctx, value) is Some(rhs) else {

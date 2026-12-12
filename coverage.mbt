@@ -11,6 +11,7 @@ pub(all) struct ActionCoverageRow {
   generated_share : Double
   distinct_share : Double
   dead : Bool
+  source : PlusCalLocation?
 }
 
 ///|
@@ -33,6 +34,7 @@ priv struct CoverageCounter {
 
 ///|
 priv struct CoverageTracker {
+  origins : PlusCalSourceMap?
   rows : Array[CoverageCounter]
   cursor : Ref[Int32]
 }
@@ -69,6 +71,10 @@ fn CoverageTracker::finish(
     generated_share: row.generated.to_double() / generated.max(1).to_double(),
     distinct_share: row.distinct.to_double() / distinct.max(1).to_double(),
     dead: complete && row.hits == 0,
+    source: match self.origins {
+      Some(map) if row.phase == "Next" => map.labels.get(row.action)
+      _ => None
+    },
   })
   { complete, actions, }
 }
@@ -85,6 +91,10 @@ fn profile_expression(
 ) -> (EvalCtx, Expr) {
   guard tracker is Some(profile) else { return (ctx, expr) }
   let start = profile.rows.length()
+  let defs = ctx.defs.copy()
+  // Keep the call and its bindings intact. Only instrument the alternatives
+  // inside generated process/procedure wrappers, once per definition.
+  let marked = Map([])
   fn mark(body : Expr, fallback : String) -> Expr {
     match body {
       DisjList(items) => DisjList(items.map(e => mark(e, fallback)))
@@ -98,6 +108,16 @@ fn profile_expression(
           arms.map(arm => (arm.0, mark(arm.1, fallback))),
           other.map(e => mark(e, fallback)),
         )
+      Ident(name) | Call(name, _) if phase == "Next" &&
+        profile.origins is Some(map) &&
+        map.groups.contains(name) &&
+        ctx.defs.get(name) is Some(op) => {
+        if !marked.contains(name) {
+          marked[name] = true
+          defs[name] = { ..op, body: mark(op.body, name), }
+        }
+        body
+      }
       _ => {
         let id = profile.rows.length()
         let action = match body {
@@ -122,10 +142,9 @@ fn profile_expression(
     op.params.is_empty() &&
     !ctx.consts.contains(name) &&
     !ctx.var_index.contains(name) {
-    let defs = ctx.defs.copy()
     defs[name] = { ..op, body: mark(op.body, name), }
     ({ ..ctx, defs, }, expr)
   } else {
-    (ctx, mark(expr, phase))
+    ({ ..ctx, defs, }, mark(expr, phase))
   }
 }

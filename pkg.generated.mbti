@@ -9,11 +9,13 @@ import {
 // Values
 pub fn cfg_value_to_val(CfgValue) -> TlaVal
 
-pub fn check_module(TlaModule, TlaConfig, options? : CheckOptions) -> CheckResult raise TlaError
+pub fn check_module(TlaModule, TlaConfig, options? : CheckOptions, origins? : PlusCalSourceMap) -> CheckResult raise TlaError
 
 pub fn check_options(max_states? : Int32, max_graph_nodes? : Int32, check_deadlock? : Bool?, use_symmetry? : Bool, coverage? : Bool) -> CheckOptions
 
 pub fn check_pluscal_spec(String, String, options? : CheckOptions) -> CheckResult raise TlaError
+
+pub fn check_pluscal_with_translation(String, String, options? : CheckOptions) -> (CheckResult, String) raise TlaError
 
 pub fn check_spec_sources(String, String, options? : CheckOptions) -> CheckResult raise TlaError
 
@@ -85,6 +87,8 @@ pub fn simulation_from_sources(String, String, pluscal? : Bool, extra_module_sou
 
 pub fn translate_pluscal(String) -> String raise TlaError
 
+pub fn translate_pluscal_mapped(String) -> (String, PlusCalSourceMap) raise TlaError
+
 pub fn validate_trace(TlaModule, ItfTrace, config? : TlaConfig, allow_stutter? : Bool, max_candidates? : Int32) -> TraceValidation raise TlaError
 
 pub fn validate_trace_sources(String, String, cfg_source? : String, pluscal? : Bool, extra_module_sources? : Array[String], allow_stutter? : Bool, max_candidates? : Int32) -> TraceValidation raise TlaError
@@ -121,6 +125,7 @@ pub(all) struct ActionCoverageRow {
   generated_share : Double
   distinct_share : Double
   dead : Bool
+  source : PlusCalLocation?
 }
 
 #derive(Eq, @debug.Debug)
@@ -387,6 +392,20 @@ pub(all) struct OpDef {
 pub fn OpDef::equal(Self, Self) -> Bool
 pub fn OpDef::not_equal(Self, Self) -> Bool
 pub fn OpDef::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PlusCalLocation {
+  label : String
+  process : String
+  procedure : String?
+  start_line : Int32
+  end_line : Int32
+}
+
+pub struct PlusCalSourceMap {
+  labels : Map[String, PlusCalLocation]
+  groups : Map[String, Bool]
+}
 
 #derive(@json.ToJson)
 pub struct ReplayCandidate {

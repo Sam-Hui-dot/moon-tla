@@ -16,6 +16,8 @@ PLUSCAL_MODELS = (
     ("2PCwithBTM", "2PCwithBTM"),
     ("Slush", "Slush"),
     ("MCBinarySearch", "BinarySearch"),
+    ("MCReachable", "Reachable"),
+    ("MCParReach", "ParReach"),
 )
 EXPECTED_FAILURES = {
     ("MCChangRoberts", "Termination"): "LIVENESS:Termination",

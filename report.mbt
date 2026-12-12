@@ -130,12 +130,21 @@ fn append_coverage(
   fn line(values : Array[String]) -> Unit {
     sb.write_string(border + values.join(sep) + end + "\n")
   }
-  line([
+  let mapped = coverage.actions.any(row => row.source is Some(_))
+  let header = [
     "Phase", "Branch", "Action", "Hits", "Generated", "Distinct", "% generated",
     "% distinct", "Status",
-  ])
+  ]
+  let rule = [
+    "---", "---:", "---", "---:", "---:", "---:", "---:", "---:", "---",
+  ]
+  if mapped {
+    header.push("PlusCal source")
+    rule.push("---")
+  }
+  line(header)
   if markdown {
-    line(["---", "---:", "---", "---:", "---:", "---:", "---:", "---:", "---"])
+    line(rule)
   }
   for row in coverage.actions {
     let status = if row.dead {
@@ -145,7 +154,7 @@ fn append_coverage(
     } else {
       ""
     }
-    line([
+    let cells = [
       row.phase,
       row.branch.to_string(),
       row.action,
@@ -155,7 +164,22 @@ fn append_coverage(
       coverage_percent(row.generated_share),
       coverage_percent(row.distinct_share),
       status,
-    ])
+    ]
+    if mapped {
+      cells.push(
+        match row.source {
+          None => ""
+          Some(loc) => {
+            let routine = match loc.procedure {
+              Some(name) => " / \{name}"
+              None => ""
+            }
+            "\{loc.process}\{routine} / \{loc.label} (L\{loc.start_line}-\{loc.end_line})"
+          }
+        },
+      )
+    }
+    line(cells)
   }
 }
 

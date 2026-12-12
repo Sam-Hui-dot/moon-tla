@@ -499,7 +499,16 @@ fn PcalParser::if_statement(
   let then_body = self.branch_body(ends)
   let else_body = if self.eat("elsif") {
     let at = self.peek(0)
-    [{ at, label: None, fairness: "", statement: self.if_statement(ends), }]
+    let statement = self.if_statement(ends)
+    [
+      {
+        at,
+        label: None,
+        fairness: "",
+        statement,
+        end_line: self.peek(-1).line,
+      },
+    ]
   } else if self.eat("else") {
     self.branch_body(ends)
   } else {
@@ -666,7 +675,7 @@ fn PcalParser::statement(
         "unsupported or unexpected statement '\{token.text}'",
       )
   }
-  { at, label, fairness, statement, }
+  { at, label, fairness, statement, end_line: self.peek(-1).line, }
 }
 
 ///|

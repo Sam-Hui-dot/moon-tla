@@ -105,7 +105,17 @@ T6_MODELS = (
     "EWD687aPlusCal", "Slush",
 )
 T7_MODELS = ("APTokenRing", "bcastFolklore", "cf1s_folklore", "good", "MCCRDT", "MCInnerSerial")
-UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS))
+T8_MODELS = (
+    "nbacc_ray97", "nbacg_guer01", "SchedulingAllocator", "MCGermanCMPWithMutex",
+    "MCGermanControl", "MCGermanData", "MCReachable", "MCParReach",
+)
+T8_GRAPH_CASES = {
+    "upstream/nbacc_ray97.N1", "upstream/nbacg_guer01.N2",
+    "upstream/SchedulingAllocator.C2R2", "upstream/MCGermanCMPWithMutex.N1",
+    "upstream/MCGermanControl.N2", "upstream/MCGermanData.N2D2",
+    "upstream/MCReachable.N2", "upstream/MCParReach.N2P2",
+}
+UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS))
 # Keep these original configs for provenance and use the bounded cases in CI.
 T7_ARCHIVED_CONFIGS = {
     ("bcastFolklore", "bcastFolklore"),
@@ -160,7 +170,11 @@ def oracle_cases():
     for name in UPSTREAM_MODELS:
         tla = UPSTREAM_DIR / name / f"{name}.tla"
         primary_cfg = tla.with_suffix(".cfg")
-        configs = [primary_cfg, *sorted(cfg for cfg in tla.parent.glob("*.cfg") if cfg != primary_cfg)]
+        # Models with an archived original may have only named bounded runs.
+        # Keep a missing primary an error unless it is explicitly archived.
+        configs = sorted(tla.parent.glob("*.cfg"), key=lambda cfg: (cfg != primary_cfg, cfg.name))
+        if not configs or not (primary_cfg.is_file() or (tla.parent / "original" / primary_cfg.name).is_file()):
+            raise FileNotFoundError(f"Missing configuration for {name}")
         for cfg in configs:
             if (name, cfg.stem) in T7_ARCHIVED_CONFIGS:
                 continue
@@ -449,7 +463,7 @@ def main() -> None:
     for name, tla, cfg, strict_witness in oracle_cases():
         # The verbatim eight-process SimpleRegular configuration exceeds the CLI default.
         max_states = 400000 if tla.stem == "SimpleRegular" and cfg.stem == "SimpleRegular" else None
-        if (tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS) or name in T7_GRAPH_CASES:
+        if (tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS) or name in T7_GRAPH_CASES | T8_GRAPH_CASES:
             # Run ordinary search for timing, then export both complete graphs.
             m_res, m_ms = run_moon_tla(bin_path, tla, cfg, graph_nodes=0)
             with tempfile.TemporaryDirectory(prefix="tlc_graph_") as tmp:
@@ -611,7 +625,7 @@ def main() -> None:
         f"regressions: {', '.join(supplemental)}. The additional runs allow differences in a valid "
         "lasso or the exploration prefix through the first safety violation.",
         "",
-        f"Complete graph comparison passed for {sum(row['graph'] is not None for row in rows)} T4 configurations.",
+        f"Complete graph comparison passed for {sum(row['graph'] is not None for row in rows)} configurations across T4, T7 and T8.",
         "",
         "| Model | Verdict (Both) | Distinct (moon / TLC) | Generated (moon / TLC) | Diameter (moon / TLC) | Witness states (moon / TLC) | Native `moon-tla` | JVM `TLC v1.7.4` | Ratio |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",

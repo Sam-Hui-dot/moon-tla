@@ -55,6 +55,7 @@ priv enum PcalStmt {
 
 ///|
 priv struct PcalLine {
+  end_line : Int32
   at : PcalToken
   label : PcalToken?
   fairness : String

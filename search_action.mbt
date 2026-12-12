@@ -248,7 +248,7 @@ fn prepare_search_actions(
         })
         if !search_operations(scope, expr, writes, operations) ||
           !writes.iter().all(x => x) {
-          let body = if row < 0 { expr } else { ProfileBranch(row, expr) }
+          let mut body = expr
           let tests = guards.copy()
           // A pure leading guard can reject this branch before allocating
           // the solver's partial state or evaluating any assignments.
@@ -269,6 +269,20 @@ fn prepare_search_actions(
               }
               tests.push(check_guard)
             }
+            // These leading conjuncts were compiled only when they read the
+            // current state and have at most one witness. Don't solve them twice.
+            let count = tests.length() - guards.length()
+            if count > 0 {
+              match expr {
+                ConjList(items) if count < items.length() =>
+                  body = ConjList(items[count:].to_owned())
+                Bin(And, _, rest) => body = rest
+                _ => ()
+              }
+            }
+          }
+          if row >= 0 {
+            body = ProfileBranch(row, body)
           }
           optimized = optimized || !tests.is_empty()
           actions.push(Solve(action, scope.locals, body, tests))
