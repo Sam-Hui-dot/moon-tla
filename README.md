@@ -271,7 +271,7 @@ Add `Sam-Hui-dot/moon-tla` in `moon.mod`:
 
 ```moonbit
 import {
-  "Sam-Hui-dot/moon-tla@0.4.1",
+  "Sam-Hui-dot/moon-tla@0.5.0",
 }
 ```
 
