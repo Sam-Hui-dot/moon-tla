@@ -104,6 +104,8 @@ The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `de
 
 Across both suites, 375 cases match all counters and witness metrics. Six counterexample cases allow different valid lassos or different exploration prefixes up to the first safety violation. All 39 new T8 cases match exactly.
 
+[The oracle manifest](demo/oracle_cases.json) lists the expected TLA+, PlusCal and graph comparison IDs. Both discovery and completed checks must match those lists, including when a configuration goes missing or a duplicate replaces another case. Only the six IDs in `ALLOWED_DIFFERENCES` in [verify_tlc.py](demo/verify_tlc.py) may differ on the metrics described above. An exact match on any of those cases also passes. CI allows 30 minutes for the TLC oracle and 15 minutes for each other matrix job.
+
 The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 47-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
 
 ## ITF trace export and replay
@@ -155,7 +157,7 @@ Coverage is opt-in. The report lists the initial predicate and the outer alterna
 
 The MoonBit API uses `check_options(coverage=true)` and `result.coverage`. The CLI supports plain text, Markdown and JSON, where `coverage.actions` contains the rows and the share fields are fractions from zero to one. Studio has an **Action coverage** checkbox and a results tab that highlights zero hits.
 
-With `--pluscal --coverage`, **Action Coverage** shows the original label and inclusive line range alongside each generated action. For example, the Queens preset shows `Queens / nxtQ (L51-64)`. Process sets aggregate bindings for each label. The optional JSON object `coverage.actions[].source` contains `label`, `process`, `start_line`, `end_line` and, inside a procedure, `procedure`. A sequential algorithm uses its algorithm name. Shared procedures list their possible callers. Unlabelled statements use the automatic label. Plain TLA+ and synthetic rows such as `Terminating` omit this object. Use `translate_pluscal_mapped` to inspect the translation and map without running a search.
+With `--pluscal --coverage`, **Action Coverage** shows the original label and inclusive line range alongside each generated action. For example, the Queens preset shows `Queens / nxtQ (L51-64)`. Process sets aggregate bindings for each label. The optional JSON object `coverage.actions[].source` contains `label`, `process`, `start_line`, `end_line` and, inside a procedure, `procedure`. A sequential algorithm uses its algorithm name. Shared procedures list their possible callers. An uncalled procedure has an empty `process` string. Actions split from one macro invocation refer to that call site. Unlabelled statements use the automatic label. Plain TLA+ and synthetic rows such as `Terminating` omit this object. Use `translate_pluscal_mapped` to inspect the translation and map without running a search. Pass both outputs to `check_translated_pluscal` with the configuration to check that same translation.
 
 `lint` and `lint_spec_sources` check next-state assignments and UNCHANGED, unassigned primed reads, unused declarations and LOCAL operators, duplicate declarations, missing entry points and configuration targets, constant actions, unreachable branches and select unsupported syntax. The diagnostics include a code, severity, source, line, column and fix suggestion. Pass `--pluscal` to analyze a fresh translation. Locations inside the translation are marked `generated-tla`. The Studio **Lint** tab checks the current editors independently of model checking. The CLI exits with 0 for no findings, 1 for warnings, and 2 for errors. Use `--exit-zero` when collecting structured findings in bulk.
 
@@ -327,7 +329,7 @@ moon-tla check demo/specs/upstream/QueensPluscal/QueensPluscal.tla --pluscal \
   --cfg demo/specs/upstream/QueensPluscal/QueensPluscal.cfg
 ```
 
-In MoonBit, call `translate_pluscal(source)` or `check_pluscal_spec(source, cfg)`. In the browser studio, choose a PlusCal preset or enable **PlusCal**, then select **Translate and Check**. **Generated TLA+** shows the complete translated module, and the timeline and state graph tabs display the check results.
+In MoonBit, call `translate_pluscal(source)` or `check_pluscal_spec(source, cfg)`. In the browser studio, choose a PlusCal preset or enable **PlusCal**, then select **Translate and Check**. **Generated TLA+** shows the complete translated module, and the timeline and state graph tabs display the check results. If translation succeeds but checking fails, `MoonTla.checkPlusCal` returns `ok: false`, the error and `translated_tla`. The generated module remains available for inspection.
 
 The compiler supports C- and P-syntax, scalar and set processes, process-local state, weak and strong fairness, nondeterministic initialization, branch and loop statements, parallel updates, macros, and procedure stacks. Translation errors report the source line and column. [Supported constructs and boundaries](docs/conformance.md#2-当前边界)
 
@@ -366,6 +368,7 @@ done
 python3 demo/build_web.py
 
 # Compare the 334 TLA+ and 47 freshly translated PlusCal configurations
+python3 demo/test_oracle.py
 python3 demo/verify_tlc.py
 ```
 

@@ -11,6 +11,8 @@ priv enum PcalOp {
 ///|
 priv struct PcalNode {
   at : PcalToken
+  // Outermost call first, then nested calls and the original statement.
+  source_order : Array[Int32]
   mut start_line : Int32
   mut end_line : Int32
   mut label : String?
@@ -31,6 +33,7 @@ fn PcalGraph::node(self : PcalGraph, at : PcalToken, op : PcalOp) -> Int32 {
   let index = self.nodes.length()
   self.nodes.push({
     at,
+    source_order: [at.start],
     start_line: at.line,
     end_line: at.line,
     label: None,
@@ -87,7 +90,7 @@ fn pcal_children(stmt : PcalStmt) -> Array[Array[PcalLine]] {
   match stmt {
     Branch(_, left, right) => [left, right]
     Either(arms) => arms
-    Bind(_, body) | Loop(_, body) | Block(body) => [body]
+    Bind(_, body) | Loop(_, body) | Block(body) | Expansion(body) => [body]
     _ => []
   }
 }
@@ -161,7 +164,40 @@ fn PcalGraph::sequence(
       self.label(next, None, "")
     }
     let index = match line.statement {
-      Block(lines) => self.sequence(lines, next, in_with)
+      Block(lines) | Expansion(lines) => {
+        let first = self.nodes.length()
+        let head = self.sequence(lines, next, in_with)
+        // Empty wrappers borrow their continuation. Only an explicit label
+        // can extend that statement, and an exit is never a statement.
+        if head == next {
+          if line.label is None {
+            continue
+          }
+          guard !(self.nodes[head].op is Stop(_)) else {
+            raise pcal_error(
+              line.at,
+              "label on empty block has no following statement",
+            )
+          }
+          self.nodes[head].start_line = line.at.line
+        } else if line.statement is Expansion(_) {
+          // Every step of a split macro belongs to its outermost call site.
+          for j = first; j < self.nodes.length(); j = j + 1 {
+            self.nodes[j].start_line = line.at.line
+            self.nodes[j].end_line = line.end_line
+            self.nodes[j].source_order.insert(0, line.at.start)
+          }
+        } else if line.label is Some(_) {
+          let node = self.nodes[head]
+          node.start_line = line.at.line
+          if !pcal_splits(lines) {
+            node.end_line = line.end_line
+          }
+        }
+        self.label_statement(head, line)
+        next = head
+        continue
+      }
       Branch(condition_, left, right) => {
         let yes = self.sequence(left, next, in_with)
         let no = self.sequence(right, next, in_with)
@@ -234,6 +270,9 @@ fn PcalGraph::build(
     body
   }
   let head = self.sequence(body, tail, false)
+  guard head != tail else {
+    raise pcal_error(at, "empty process or procedure body")
+  }
   self.label(head, None, "")
   head
 }
@@ -311,6 +350,8 @@ fn PcalGraph::split_assignments(
       Bind(decls, body) =>
         Bind(decls, self.split_assignments(body, writes, true))
       Block(body) => Block(self.split_assignments(body, writes, in_with))
+      Expansion(body) =>
+        Expansion(self.split_assignments(body, writes, in_with))
       Loop(condition, body) =>
         Loop(condition, self.split_assignments(body, Map([]), in_with))
       _ => line.statement
@@ -329,6 +370,23 @@ fn PcalGraph::split_assignments(
 }
 
 ///|
+fn PcalGraph::compare_source(
+  self : PcalGraph,
+  left : Int32,
+  right : Int32,
+) -> Int32 {
+  let a = self.nodes[left].source_order
+  let b = self.nodes[right].source_order
+  // Array.compare orders by length first. Compare the call path lexically.
+  for i in 0..<a.length().min(b.length()) {
+    if a[i] != b[i] {
+      return a[i].compare(b[i])
+    }
+  }
+  a.length().compare(b.length())
+}
+
+///|
 fn PcalGraph::number_labels(self : PcalGraph) -> Unit {
   if self.add_labels {
     let indices = []
@@ -337,9 +395,7 @@ fn PcalGraph::number_labels(self : PcalGraph) -> Unit {
         indices.push(index)
       }
     }
-    indices.sort_by((left, right) => {
-      self.nodes[left].at.start.compare(self.nodes[right].at.start)
-    })
+    indices.sort_by((left, right) => self.compare_source(left, right))
     self.automatic = 0
     for index in indices {
       let label = self.fresh_label()

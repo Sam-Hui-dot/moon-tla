@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-from verify_pcal import PLUSCAL_MODELS, strip_pluscal_translation
+from verify_pcal import pluscal_cases, strip_pluscal_translation
 from verify_tlc import (
     OUT_DIR, UPSTREAM_DIR, find_moon_tla_bin, normalize_moon_verdict, oracle_cases, run_moon_tla,
 )
@@ -17,7 +17,7 @@ def models(binary, directory):
     for name, tla, cfg, _ in oracle_cases():
         limit = 400_000 if name == "upstream/SimpleRegular" else None
         yield name, tla, cfg, False, limit
-    for entry, algorithm in PLUSCAL_MODELS:
+    for entry, algorithm, configs in pluscal_cases(UPSTREAM_DIR):
         source = UPSTREAM_DIR / entry
         stage = directory / entry
         stage.mkdir()
@@ -27,7 +27,7 @@ def models(binary, directory):
         raw.write_text(strip_pluscal_translation(raw.read_text(encoding="utf-8")), encoding="utf-8")
         if entry != algorithm:
             subprocess.run([binary, "translate", raw, "--out", raw], check=True)
-        for cfg in sorted(source.glob("*.cfg")):
+        for cfg in configs:
             yield f"pluscal/{entry}.{cfg.stem}", stage / f"{entry}.tla", cfg, entry == algorithm, None
 
 

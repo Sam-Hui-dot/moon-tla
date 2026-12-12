@@ -9,7 +9,7 @@ jobs:
   check:
     name: ${{ matrix.check }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.check == 'tlc-oracle' && 30 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -139,6 +139,7 @@ jobs:
       - name: Differential oracle against official Java TLC v1.7.4
         if: matrix.check == 'tlc-oracle'
         run: |
+          python3 demo/test_oracle.py
           python3 demo/verify_tlc.py
           cat demo/out/tlc-oracle-summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Deterministic differential and diagnostic gates

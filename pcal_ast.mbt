@@ -47,6 +47,7 @@ priv enum PcalStmt {
   Bind(Array[PcalDecl], Array[PcalLine])
   Loop(PcalExpr, Array[PcalLine])
   Block(Array[PcalLine])
+  Expansion(Array[PcalLine])
   Jump(PcalToken)
   Call(PcalToken, Array[PcalExpr])
   Return

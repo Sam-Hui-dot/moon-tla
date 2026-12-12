@@ -34,7 +34,7 @@ PRESET_META = [
         "tag": "Buggy",
         "pair": "RaftElection",
         "check_deadlock": True,
-        "description": "1-line defect injected in Vote: a node forgets to check votedFor[n] = \"none\", allowing two candidates to win majorities in the same term and violating ElectionSafety.",
+        "description": "GrantVote omits the guard currentTerm[cand] > currentTerm[voter] \\/ votedFor[voter] \\in {Nil, cand}, allowing two candidates to win majorities in the same term and violating ElectionSafety.",
     },
     {
         "id": "RaftElection",
@@ -251,6 +251,12 @@ def main() -> None:
         "const fair = '---- MODULE FairDefault ----\\n(* --fair algorithm FairDefault { { Start: skip; } } *)\\n====';\n"
         "const defaultSpec = M.checkPlusCal(fair, 'PROPERTY Termination');\n"
         "if (!defaultSpec.ok || !defaultSpec.result.status_text.startsWith('No errors')) throw new Error('PlusCal should use Spec by default');\n"
+        "const badCfg = M.checkPlusCal(fair, 'SPECIFICATION');\n"
+        "if (badCfg.ok || !badCfg.error || badCfg.translated_tla !== defaultSpec.translated_tla) fail('missing config error or translation');\n"
+        "const badCheck = M.checkPlusCal(fair, 'INVARIANT UndefinedOp');\n"
+        "if (badCheck.ok || !badCheck.error?.includes('UndefinedOp') || badCheck.translated_tla !== defaultSpec.translated_tla) fail('missing check error or translation');\n"
+        "const badSource = M.checkPlusCal('---- MODULE NoAlgorithm ----\\n====', '');\n"
+        "if (badSource.ok || !badSource.error || 'translated_tla' in badSource) fail('unexpected translation on invalid input');\n"
         "for (const s of globalThis.MOON_TLA_SAMPLES) {\n"
         "  const check = s.pluscal ? M.checkPlusCal : M.checkSpec;\n"
         "  const res = check(s.tla, s.cfg, { maxStates: 100000, maxGraphNodes: 80 });\n"
@@ -264,6 +270,7 @@ def main() -> None:
         "}\n"
     )
     subprocess.run(["node", "-e", smoke], cwd=ROOT, check=True)
+    subprocess.run(["node", "demo/test_studio.cjs"], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

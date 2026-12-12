@@ -652,8 +652,6 @@
           outputBody.firstElementChild.textContent = lastResponse.translated_tla;
           return;
         }
-        dlItfBtn.disabled = !lastResponse.trace_itf;
-        reuseTrace.disabled = dlItfBtn.disabled;
         if (!lastResponse.ok) {
           outputBody.innerHTML = `<div class="err-box">${escHtml(lastResponse.error)}</div>`;
           return;
@@ -715,6 +713,7 @@
 
       function runCheck() {
         if (mode.value === "debug") {
+          dlItfBtn.disabled = reuseTrace.disabled = true;
           return startDebug(tlaEditor.value, cfgEditor.value, {
             pluscal: chkPlusCal.checked, maxChoices: Number(maxStatesInput.value),
           });
@@ -731,6 +730,8 @@
           coverage: chkCoverage.checked,
         });
         const elapsed = performance.now() - t0;
+        // The translation and lint views can return before rendering a trace.
+        dlItfBtn.disabled = reuseTrace.disabled = !lastResponse.ok || !lastResponse.trace_itf;
         kpiTime.textContent = `${elapsed.toFixed(1)} ms`;
 
         if (!lastResponse.ok) {
@@ -773,7 +774,6 @@
         document.getElementById("coverage-option").hidden = debugging;
         outputBody.hidden = debugging;
         debugBody.hidden = !debugging;
-        reuseTrace.disabled = debugging || !lastResponse?.trace_itf;
         updateRunLabel();
         runCheck();
       });

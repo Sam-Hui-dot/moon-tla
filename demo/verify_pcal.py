@@ -5,6 +5,9 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from oracle_manifest import require_cases
+
+
 # (TLC entry module, module containing the verbatim PlusCal algorithm)
 PLUSCAL_MODELS = (
     ("MCChangRoberts", "ChangRoberts"),
@@ -29,6 +32,14 @@ TRANSLATION_REGION = re.compile(
     r".*?^[ \t]*\\\*+[ \t]*END TRANSLATION\b[^\n]*(?:\n|$)",
     re.MULTILINE | re.DOTALL,
 )
+
+
+def pluscal_cases(upstream):
+    cases = [(entry, algorithm, sorted((upstream / entry).glob("*.cfg")))
+             for entry, algorithm in PLUSCAL_MODELS]
+    require_cases("pluscal", (f"{algorithm}/{cfg.stem}"
+                              for _, algorithm, configs in cases for cfg in configs))
+    return cases
 
 
 def strip_pluscal_translation(source: str) -> str:
@@ -85,7 +96,7 @@ def verify_chang_roberts_graph(paths: list[Path], moon: dict) -> dict:
 
 def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moon):
     rows = []
-    for entry, algorithm in PLUSCAL_MODELS:
+    for entry, algorithm, configs in pluscal_cases(upstream):
         vendor = upstream / entry
         with tempfile.TemporaryDirectory(prefix="moon-pcal-oracle-") as temporary:
             root = Path(temporary)
@@ -108,7 +119,7 @@ def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moo
             for compiled in (java_src, moon_src):
                 strip_pluscal_translation(compiled.read_text(encoding="utf-8"))
 
-            for cfg in sorted(vendor.glob("*.cfg")):
+            for cfg in configs:
                 name = f"{algorithm}/{cfg.stem}"
                 source = f"{entry}.tla"
                 for directory in stages.values():
@@ -172,6 +183,7 @@ def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moo
                 )
                 if graph:
                     print(f"PLUSCAL_GRAPH_OK {name} {graph}")
+    require_cases("pluscal", (row["name"] for row in rows))
     return rows
 
 

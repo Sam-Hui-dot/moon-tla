@@ -21,6 +21,8 @@ pub fn check_spec_sources(String, String, options? : CheckOptions) -> CheckResul
 
 pub fn check_spec_sources_with_modules(String, String, Array[String], options? : CheckOptions) -> CheckResult raise TlaError
 
+pub fn check_translated_pluscal(String, PlusCalSourceMap, String, options? : CheckOptions) -> CheckResult raise TlaError
+
 pub fn compare_val(TlaVal, TlaVal) -> Int32
 
 pub fn default_config(init? : String, next? : String, invariants? : Array[String], properties? : Array[String], constants? : Array[(String, CfgValue)], constraints? : Array[String], action_constraints? : Array[String], view? : String?, trace_alias? : String?, postcondition? : String?, check_deadlock? : Bool) -> TlaConfig

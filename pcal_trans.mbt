@@ -536,9 +536,7 @@ fn PcalCompiler::owner(
       raise pcal_error(node.at, "return is only valid inside a procedure")
     }
   }
-  nodes.sort_by((left, right) => {
-    self.graph.nodes[left].at.start.compare(self.graph.nodes[right].at.start)
-  })
+  nodes.sort_by((left, right) => self.graph.compare_source(left, right))
   {
     name,
     scope,
@@ -1167,6 +1165,17 @@ pub fn check_pluscal_with_translation(
   options~ : CheckOptions = check_options(),
 ) -> (CheckResult, String) raise TlaError {
   let (translated, origins) = translate_pluscal_mapped(source)
+  (check_translated_pluscal(translated, origins, cfg, options~), translated)
+}
+
+///|
+/// Check a translation and label map returned by translate_pluscal_mapped.
+pub fn check_translated_pluscal(
+  translated : String,
+  origins : PlusCalSourceMap,
+  cfg : String,
+  options~ : CheckOptions = check_options(),
+) -> CheckResult raise TlaError {
   let config = parse_cfg(cfg)
   let config = if config.specification is None &&
     config.init is None &&
@@ -1175,13 +1184,5 @@ pub fn check_pluscal_with_translation(
   } else {
     config
   }
-  (
-    check_module(
-      load_source_modules(translated, []),
-      config,
-      options~,
-      origins~,
-    ),
-    translated,
-  )
+  check_module(load_source_modules(translated, []), config, options~, origins~)
 }

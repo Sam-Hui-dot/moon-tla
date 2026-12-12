@@ -1,9 +1,13 @@
 ///|
-fn json_err(err : Error) -> String {
-  @json.Json::object({
+fn json_err(err : Error, translated? : String) -> String {
+  let response : Map[String, Json] = {
     "ok": @json.ToJson::to_json(false),
     "error": @json.ToJson::to_json(@moon-tla.error_message(err)),
-  }).stringify()
+  }
+  if translated is Some(source) {
+    response["translated_tla"] = @json.ToJson::to_json(source)
+  }
+  @json.Json::object(response).stringify()
 }
 
 ///|
@@ -33,6 +37,7 @@ pub fn check_spec_json(
   pluscal_mode : Int32,
   coverage_mode : Int32,
 ) -> String {
+  let mut translation = None
   try {
     let dl_ov : Bool? = if deadlock_mode < 0 {
       None
@@ -46,10 +51,17 @@ pub fn check_spec_json(
       use_symmetry=symmetry_mode != 0,
       coverage=coverage_mode != 0,
     )
-    let (result, translated) = if pluscal_mode != 0 {
-      @moon-tla.check_pluscal_with_translation(tla_src, cfg_src, options=opts)
+    let result = if pluscal_mode != 0 {
+      let (translated, origins) = @moon-tla.translate_pluscal_mapped(tla_src)
+      translation = Some(translated)
+      @moon-tla.check_translated_pluscal(
+        translated,
+        origins,
+        cfg_src,
+        options=opts,
+      )
     } else {
-      (@moon-tla.check_spec_sources(tla_src, cfg_src, options=opts), "")
+      @moon-tla.check_spec_sources(tla_src, cfg_src, options=opts)
     }
     let trace_svg = @moon-tla.render_trace_svg(result)
     let graph_svg = @moon-tla.render_state_graph_svg(result)
@@ -68,12 +80,12 @@ pub fn check_spec_json(
       "text": @json.ToJson::to_json(text),
       "markdown": @json.ToJson::to_json(markdown),
     }
-    if pluscal_mode != 0 {
+    if translation is Some(translated) {
       response["translated_tla"] = @json.ToJson::to_json(translated)
     }
     @json.Json::object(response).stringify()
   } catch {
-    err => json_err(err)
+    err => json_err(err, translated?=translation)
   }
 }
 

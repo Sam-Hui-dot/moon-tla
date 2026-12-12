@@ -171,7 +171,7 @@ fn pcal_expand_macros(
           expansion,
         )
         let _ = expansion.pop()
-        Block(expanded)
+        Expansion(expanded)
       }
       Assign(assigns) => {
         let expanded = []

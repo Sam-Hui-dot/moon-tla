@@ -11,6 +11,7 @@ import urllib.request
 from itertools import combinations
 from pathlib import Path
 
+from oracle_manifest import require_cases
 from verify_graph import value_key, verify_graph
 from verify_pcal import PLUSCAL_MODELS, pluscal_report, verify_pluscal
 
@@ -163,7 +164,18 @@ ReductionNext ==
 
 
 
+def compare_graph(name, tla):
+    return (tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS) or name in T7_GRAPH_CASES | T8_GRAPH_CASES
+
+
 def oracle_cases():
+    cases = list(discover_cases())
+    require_cases("tla", (name for name, *_ in cases))
+    require_cases("graphs", (name for name, tla, *_ in cases if compare_graph(name, tla)))
+    return cases
+
+
+def discover_cases():
     for name in SPEC_ORDER:
         tla = SPECS_DIR / f"{name}.tla"
         yield name, tla, tla.with_suffix(".cfg"), name == "BoundedView"
@@ -418,6 +430,14 @@ def verify_in_sync_witness(moon, java):
 
 
 
+# Valid counterexamples may use a different lasso or safety search prefix.
+ALLOWED_DIFFERENCES = {
+    "StarvationBuggy", "StabilityBuggy", "ComplexLtlBuggy",
+    "upstream/MCDistributedReplicatedLog",
+    "PlusCal/QueensPluscal/NoSolutions", "PlusCal/QueensPluscal/UnfairTermination",
+}
+
+
 def exact_oracle_matches(rows, pcal_rows):
     """Report cases with equal counters and witness length/anchor across all runs."""
     supplemental = [
@@ -430,7 +450,17 @@ def exact_oracle_matches(rows, pcal_rows):
         if any(stats != row["stats"][0] for stats in row["stats"])
         or any(witness != row["witnesses"][0] for witness in row["witnesses"])
     ]
+    unexpected = set(supplemental) - ALLOWED_DIFFERENCES
+    if unexpected:
+        raise AssertionError(f"Unexpected oracle differences: {sorted(unexpected)}")
     return len(rows) + len(pcal_rows) - len(supplemental), supplemental
+
+
+def verify_results(rows, pcal_rows):
+    require_cases("tla", (row["name"] for row in rows))
+    require_cases("graphs", (row["name"] for row in rows if row["graph"] is not None))
+    require_cases("pluscal", (row["name"] for row in pcal_rows))
+    return exact_oracle_matches(rows, pcal_rows)
 
 
 def main() -> None:
@@ -442,6 +472,7 @@ def main() -> None:
     if shutil.which("java") is None:
         raise RuntimeError("Java runtime (`java`) not found in PATH")
 
+    cases = [] if args.pluscal_only else oracle_cases()
     jar = ensure_tlc_jar(args.tlc_jar)
     bin_path = find_moon_tla_bin()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -450,6 +481,8 @@ def main() -> None:
         bin_path, jar, UPSTREAM_DIR,
         run_java=run_java_tlc, run_moon=run_moon_tla, normalize_moon=normalize_moon_verdict,
     )
+    if args.pluscal_only:
+        exact_oracle_matches([], pcal_rows)
     (OUT_DIR / "pcal-oracle-results.json").write_text(json.dumps(pcal_rows, indent=2), encoding="utf-8")
     (OUT_DIR / "pcal-oracle-summary.md").write_text(pluscal_report(pcal_rows), encoding="utf-8")
     print(f"PlusCal: {len(PLUSCAL_MODELS)} algorithms, {len(pcal_rows)}/{len(pcal_rows)} configurations")
@@ -460,10 +493,10 @@ def main() -> None:
     total_moon_ms = 0.0
     total_tlc_ms = 0.0
 
-    for name, tla, cfg, strict_witness in oracle_cases():
+    for name, tla, cfg, strict_witness in cases:
         # The verbatim eight-process SimpleRegular configuration exceeds the CLI default.
         max_states = 400000 if tla.stem == "SimpleRegular" and cfg.stem == "SimpleRegular" else None
-        if (tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS) or name in T7_GRAPH_CASES | T8_GRAPH_CASES:
+        if compare_graph(name, tla):
             # Run ordinary search for timing, then export both complete graphs.
             m_res, m_ms = run_moon_tla(bin_path, tla, cfg, graph_nodes=0)
             with tempfile.TemporaryDirectory(prefix="tlc_graph_") as tmp:
@@ -611,9 +644,7 @@ def main() -> None:
             check=True,
         )
 
-    exact, supplemental = exact_oracle_matches(rows, pcal_rows)
-    if exact < 300:
-        raise AssertionError(f"Expected at least 300 exact matches, got {exact}; supplemental: {supplemental}")
+    exact, supplemental = verify_results(rows, pcal_rows)
     upstream_configs = sum(row["name"].startswith("upstream/") for row in rows)
     agg_speedup = total_tlc_ms / total_moon_ms if total_moon_ms > 0 else 0.0
     md_lines = [
