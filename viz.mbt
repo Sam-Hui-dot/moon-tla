@@ -44,14 +44,18 @@ fn status_palette(status : CheckStatus) -> (String, String, String) {
 ///|
 /// Render a native SVG counterexample sequence timeline with per-step variable diffs
 /// (or a verification summary badge if no counterexample exists).
-pub fn render_trace_svg(result : CheckResult) -> String {
-  render_timeline_svg(result, status_palette(result.status))
+pub fn render_trace_svg(
+  result : CheckResult,
+  root_step~ : Int32? = None,
+) -> String {
+  render_timeline_svg(result, status_palette(result.status), root_step~)
 }
 
 ///|
 fn render_timeline_svg(
   result : CheckResult,
   palette : (String, String, String),
+  root_step~ : Int32? = None,
 ) -> String {
   let width = 880
   let pad = 24
@@ -172,7 +176,10 @@ fn render_timeline_svg(
       Some(ls) => ls == step.step
       None => false
     }
-    let stroke = if is_last {
+    let root = root_step == Some(step.step)
+    let stroke = if root {
+      "#fbbf24"
+    } else if is_last {
       accent
     } else if i == 0 {
       "#38bdf8"
@@ -181,9 +188,22 @@ fn render_timeline_svg(
     } else {
       "#334155"
     }
-    let fill = if is_last { "#1f1220" } else { "#1e293b" }
-    let stroke_w = if is_last || i == 0 || is_loop_anchor { "1.8" } else { "1" }
+    let fill = if root {
+      "#302413"
+    } else if is_last {
+      "#1f1220"
+    } else {
+      "#1e293b"
+    }
+    let stroke_w = if root {
+      "2.5"
+    } else if is_last || i == 0 || is_loop_anchor {
+      "1.8"
+    } else {
+      "1"
+    }
 
+    sb.write_string("<g data-trace-step=\"\{step.step}\">\n")
     // Transition arrow from previous card
     if i > 0 {
       let prev_bottom = card_ys[i - 1] + card_hs[i - 1]
@@ -203,7 +223,9 @@ fn render_timeline_svg(
     sb.write_string(
       "<rect x=\"\{card_x}\" y=\"\{y}\" width=\"\{card_w}\" height=\"\{h}\" rx=\"8\" fill=\"\{fill}\" stroke=\"\{stroke}\" stroke-width=\"\{stroke_w}\"/>\n",
     )
-    let tag_text = if i == 0 {
+    let tag_text = if root {
+      "ROOT CAUSE"
+    } else if i == 0 {
       "INIT"
     } else if is_last {
       badge
@@ -212,7 +234,9 @@ fn render_timeline_svg(
     } else {
       "STEP \{i}"
     }
-    let tag_color = if i == 0 {
+    let tag_color = if root {
+      "#fbbf24"
+    } else if i == 0 {
       "#38bdf8"
     } else if is_last {
       accent
@@ -248,14 +272,16 @@ fn render_timeline_svg(
         "<text x=\"\{card_x + 16}\" y=\"\{row_y}\" font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"12\" fill=\"#94a3b8\">(no variable changes — stutter step)</text>\n",
       )
     } else {
+      let diff_color = if root { "#fde68a" } else { "#fda4af" }
       for d in step.diffs {
         let diff_line = "\{d.name}: \{d.before}  ->  \{d.after}"
         sb.write_string(
-          "<text x=\"\{card_x + 16}\" y=\"\{row_y}\" font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"12\" font-weight=\"600\" fill=\"#fda4af\">Δ \{xml_escape(truncate_str(diff_line, 90))}</text>\n",
+          "<text x=\"\{card_x + 16}\" y=\"\{row_y}\" font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"12\" font-weight=\"600\" fill=\"\{diff_color}\">Δ \{xml_escape(truncate_str(diff_line, 90))}</text>\n",
         )
         row_y += 20
       }
     }
+    sb.write_string("</g>\n")
   }
 
   // Draw lasso loop-back arc if liveness cycle

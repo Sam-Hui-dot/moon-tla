@@ -6,11 +6,19 @@ Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples an
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
 - **Replay production and simulation traces** from ITF JSON against the same TLA+ or PlusCal model used for checking. Export checker counterexamples with typed state values and replay full traces or selected variables.
 - **Verified against Java TLC v1.7.4** across **381 configurations**, including 334 TLA+ checks and 47 fresh-translation cases across eleven upstream PlusCal algorithms. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
-- **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and one-line protocol defects (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
+- **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and switch between safe and faulty models (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
-## Counterexample Visualization Preview
+## Diagnose three protocol failures
 
-Running `moon-tla` on `demo/specs/RaftSplitBrainBuggy.tla` (3-node Raft election with the single-vote-per-term guard omitted) detects the shortest 6-step dual-leader counterexample (`ElectionSafety`) and renders native SVGs directly from MoonBit:
+Run `python demo/build_web.py` and open `docs/index.html`. Select a safe preset below, confirm **PASS**, then click **Inject Bug**. Click a transition above the SVG to jump to its state. Expand the action to inspect the changed variables. **Switch to Safe** restores the reference model and reruns the check.
+
+| Safe → faulty preset | Studio diagnosis (initial state 1) | Reference fix | Java TLC v1.7.4 |
+| --- | --- | --- | --- |
+| `RaftElection` → `RaftSplitBrainBuggy` | 3 → 4 · `GrantVote(n1, n2)`. In term 1, n1 voted for n1, then n2. n1 and n2 both won majorities in that term. | In `GrantVote`, require `currentTerm[cand] > currentTerm[voter] \/ votedFor[voter] \in {Nil, cand}`. | `OK` → `INVARIANT:ElectionSafety` |
+| `TwoPhase` → `TwoPhaseBuggy` | 3 → 4 · TMCommit ran with acknowledgements from {r1} and none from {r2, r3}. r1 committed and r2 aborted. | Require `tmPrepared = RM` in `TMCommit`. | `OK` → `INVARIANT:TCConsistent` |
+| `PetersonLiveness` → `StarvationBuggy` | 3 → 4 · `ProcStep(0)`. States 2–8 loop back to state 2. Process 1 stays in wait while 0 takes the lock and enters cs on every cycle. | Both models use weak fairness. Peterson sets the turn and checks `~flag[Other(i)] \/ turn = i` in `EnterCS`. | `OK` → `LIVENESS` |
+
+Run `python -u demo/verify_tlc.py` for the differential suite including these pairs. TLC printed six states and returned to state 4 for `StarvationBuggy`. Both witnesses violate `StarvationFree`. For unrecognized failures, Studio keeps the summary and raw trace without suggesting a fix.
 
 ![Raft Split-Brain Counterexample Trace](docs/assets/raft-splitbrain-trace.svg)
 

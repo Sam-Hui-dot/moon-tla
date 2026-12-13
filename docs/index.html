@@ -265,6 +265,25 @@
       padding: 14px;
       background: #090f1d;
     }
+    .diagnosis {
+      border-left: 3px solid var(--accent);
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      background: var(--panel);
+      font-size: 13px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+    }
+    .diagnosis p { margin: 0 0 8px; }
+    .diagnosis button { margin: 0 5px 6px 0; white-space: normal; }
+    .diagnosis summary { cursor: pointer; color: #fde68a; }
+    .diagnosis code { color: #6ee7b7; }
+    .diagnosis .repair { margin: 8px 0 0; }
+    .diagnosis .root, .diff-table .root, .root .diff-chip {
+      border-color: var(--warn);
+      background: #302413;
+      color: #fde68a;
+    }
     .svg-wrap {
       overflow: auto;
       text-align: center;
@@ -569,7 +588,7 @@
         if (spec.pair && byId.has(spec.pair)) {
           const target = byId.get(spec.pair);
           pairBtn.style.display = "inline-block";
-          if (spec.tag === "Safe") {
+          if (spec.tag === "Safe" || target.tag.endsWith("Bug")) {
             pairBtn.className = "toggle-bug";
             pairBtn.textContent = "Inject Bug (" + target.id + ")";
           } else {
@@ -578,6 +597,7 @@
           }
           pairBtn.onclick = () => {
             loadPreset(target.id);
+            selectTab("trace");
             runCheck();
           };
         } else {
@@ -641,6 +661,31 @@
         }).join("")}</ul>`;
       }
 
+      function renderDiagnosis(d) {
+        if (!d) return "";
+        const summary = `<p>${escHtml(d.summary)}</p>`;
+        const root = d.events.find(e => e.step === d.root_step);
+        if (!root) return `<div class="diagnosis">${summary}</div>`;
+        const events = d.events.map(e => `
+          <button data-jump="${e.step}" class="${e === root ? "root" : ""}">
+            ${e === root ? "Root · " : ""}${e.from_step} → ${e.step} · ${escHtml(e.label)}
+          </button>`).join("");
+        const changes = root.diffs.map(diff => `
+          <div><strong>${escHtml(diff.name)}</strong> · ${escHtml(diff.before)} → ${escHtml(diff.after)}</div>`).join("");
+        return `<section class="diagnosis" aria-label="Counterexample diagnosis">
+          ${summary}${events}
+          <details><summary>${escHtml(root.action)} · Δ ${root.diffs.map(d => escHtml(d.name)).join(", ")}</summary>
+            ${changes}
+          </details>
+          <p class="repair">${escHtml(d.repair)} <code>${escHtml(d.guard_condition)}</code></p>
+        </section>`;
+      }
+
+      outputBody.addEventListener("click", event => {
+        const step = event.target.closest("button[data-jump]")?.dataset.jump;
+        if (step) outputBody.querySelector(`[data-trace-step="${step}"]`)?.scrollIntoView({ block: "center" });
+      });
+
       function renderActiveTab() {
         if (activeTab === "lint") {
           renderLint();
@@ -660,7 +705,7 @@
         if (activeTab === "coverage") {
           renderCoverage(res.coverage);
         } else if (activeTab === "trace") {
-          outputBody.innerHTML = `<div class="svg-wrap">${lastResponse.trace_svg}</div>`;
+          outputBody.innerHTML = renderDiagnosis(lastResponse.diagnosis) + `<div class="svg-wrap">${lastResponse.trace_svg}</div>`;
         } else if (activeTab === "graph") {
           outputBody.innerHTML = `<div class="svg-wrap">${lastResponse.graph_svg}</div>`;
         } else if (activeTab === "diff") {
@@ -675,24 +720,25 @@
             const phaseTag = loopStart !== null && loopStart !== undefined
               ? (isCycle ? ` <span class="diff-chip" style="background:rgba(192,132,252,0.2);color:#d8b4fe;">CYCLE</span>` : ` <span class="diff-chip" style="background:rgba(56,189,248,0.16);color:#7dd3fc;">PREFIX</span>`)
               : "";
-            const rowStyle = isCycle ? ` style="background:rgba(192,132,252,0.08);"` : "";
+            const root = st.step === lastResponse.diagnosis?.root_step;
+            const rowStyle = root ? ' class="root"' : isCycle ? ` style="background:rgba(192,132,252,0.08);"` : "";
             const diffs = st.step === 1
               ? `<span style="color:#38bdf8;">(initial state)</span>`
               : (st.diffs.length === 0
                 ? `<span style="color:#94a3b8;">(stutter)</span>`
                 : st.diffs.map((d) => `<span class="diff-chip">${escHtml(d.name)}: ${escHtml(d.before)} &rarr; ${escHtml(d.after)}</span>`).join(""));
             const bindings = st.bindings.map((b) => `<div><strong>${escHtml(b.name)}</strong> = ${escHtml(b.value)}</div>`).join("");
-            html += `<tr${rowStyle}><td>${st.step}${phaseTag}</td><td>${escHtml(st.action)}</td><td>${diffs}</td><td class="state-kv">${bindings}</td></tr>`;
+            html += `<tr data-trace-step="${st.step}"${rowStyle}><td>${st.step}${root ? " ROOT" : ""}${phaseTag}</td><td>${escHtml(st.action)}</td><td>${diffs}</td><td class="state-kv">${bindings}</td></tr>`;
           }
           html += `</tbody></table>`;
-          outputBody.innerHTML = html;
+          outputBody.innerHTML = renderDiagnosis(lastResponse.diagnosis) + html;
         } else if (activeTab === "translation") {
           outputBody.textContent = "Enable PlusCal and run Translate and Check to see the generated module.";
         } else {
           const content = reportFmt === "markdown"
             ? lastResponse.markdown
             : reportFmt === "json"
-              ? JSON.stringify(res, null, 2)
+              ? JSON.stringify({ ...res, diagnosis: lastResponse.diagnosis }, null, 2)
               : lastResponse.text;
           outputBody.innerHTML = `
             <div style="margin-bottom:10px;display:flex;gap:6px;">
@@ -751,17 +797,24 @@
         renderActiveTab();
       }
 
+      function selectTab(name) {
+        activeTab = name;
+        document.querySelectorAll(".tab-btn").forEach(b => {
+          if (b.getAttribute("data-tab") === name) b.classList.add("active");
+          else b.classList.remove("active");
+        });
+      }
+
       document.querySelectorAll(".tab-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          activeTab = btn.getAttribute("data-tab");
+          selectTab(btn.getAttribute("data-tab"));
           renderActiveTab();
         });
       });
 
       specSelect.addEventListener("change", () => {
         loadPreset(specSelect.value);
+        selectTab("trace");
         runCheck();
       });
 

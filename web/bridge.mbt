@@ -63,13 +63,22 @@ pub fn check_spec_json(
     } else {
       @moon-tla.check_spec_sources(tla_src, cfg_src, options=opts)
     }
-    let trace_svg = @moon-tla.render_trace_svg(result)
+    let diagnosis = @moon-tla.diagnose_counterexample(result)
+    let root_step = match diagnosis {
+      Some(d) => d.root_step
+      None => None
+    }
+    let trace_svg = @moon-tla.render_trace_svg(result, root_step~)
     let graph_svg = @moon-tla.render_state_graph_svg(result)
     let text = @moon-tla.render_result_text(result)
     let markdown = @moon-tla.render_result_markdown(result)
     let response : Map[String, Json] = {
       "ok": @json.ToJson::to_json(true),
       "result": @json.ToJson::to_json(result),
+      "diagnosis": match diagnosis {
+        Some(d) => @json.ToJson::to_json(d)
+        None => Json::null()
+      },
       "trace_itf": if result.trace.is_empty() {
         Json::null()
       } else {
