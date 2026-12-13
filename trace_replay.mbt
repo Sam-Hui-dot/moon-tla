@@ -84,7 +84,7 @@ fn ReplayModel::visit(
     emit(label, values)
   }
   let continue_next = solver.solve(ctx, expr, partial, ps => {
-    solver.finish(ps, 0, accept)
+    solver.finish(ps, accept)
   })
   if continue_next &&
     self.allow_stutter &&

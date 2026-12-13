@@ -9,11 +9,16 @@ jobs:
   check:
     name: ${{ matrix.check }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.check == 'tlc-oracle' && 30 || 15 }}
+    timeout-minutes: ${{ matrix.shard && 30 || 15 }}
     strategy:
       fail-fast: false
       matrix:
-        check: [targets, studio, tlc-oracle, diff-oracle]
+        check: [targets, studio, tlc-oracle-1, tlc-oracle-2, diff-oracle]
+        include:
+          - check: tlc-oracle-1
+            shard: '1/2'
+          - check: tlc-oracle-2
+            shard: '2/2'
     env:
       MOON_WORK: 'off'
     steps:
@@ -27,7 +32,7 @@ jobs:
         with:
           python-version: '3.12'
       - uses: actions/setup-java@v5
-        if: matrix.check == 'tlc-oracle' || matrix.check == 'diff-oracle'
+        if: matrix.shard || matrix.check == 'diff-oracle'
         with:
           distribution: temurin
           java-version: '17'
@@ -137,11 +142,11 @@ jobs:
         run: |
           python3 demo/build_web.py
       - name: Differential oracle against official Java TLC v1.7.4
-        if: matrix.check == 'tlc-oracle'
+        if: matrix.shard
         run: |
           python3 demo/test_oracle.py
-          python3 demo/verify_tlc.py
-          cat demo/out/tlc-oracle-summary.md >> "$GITHUB_STEP_SUMMARY"
+          python3 demo/verify_tlc.py --shard "${{ matrix.shard }}"
+          cat demo/out/shard-*/tlc-oracle-summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Deterministic differential and diagnostic gates
         if: matrix.check == 'diff-oracle'
         shell: bash

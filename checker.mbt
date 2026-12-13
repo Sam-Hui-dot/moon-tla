@@ -306,22 +306,42 @@ fn PartialState::keep_unchanged(
   ctx : EvalCtx,
   curr : Array[TlaVal],
   target : Expr,
+  depth~ : Int32 = 0,
 ) -> Bool raise TlaError {
+  if depth > 256 {
+    raise CheckError("cyclic UNCHANGED variable-tuple operator")
+  }
   match target {
-    VarSlot(idx) => self.keep_slot(curr, idx)
+    VarSlot(idx) => return self.keep_slot(curr, idx)
     TupleLit(items) => {
       for item in items {
-        if !self.keep_unchanged(ctx, curr, item) {
+        if !self.keep_unchanged(ctx, curr, item, depth=depth + 1) {
           return false
         }
       }
+      return true
+    }
+    Ident(name) if !ctx.locals.contains(name) && !ctx.consts.contains(name) => {
+      if ctx.var_index.get(name) is Some(idx) {
+        return self.keep_slot(curr, idx)
+      }
+      if ctx.lookup_op(name) is Some(op) &&
+        op.params.is_empty() &&
+        (op.body is TupleLit(_) || op.body is Ident(_) || op.body is VarSlot(_)) {
+        return self.keep_unchanged(ctx, curr, op.body, depth=depth + 1)
+      }
+    }
+    _ => ()
+  }
+  // A derived component constrains the completed edge without assigning
+  // the variables it reads. Retry after the other conjuncts have run.
+  let constraint = Unary(Unchanged, target)
+  expect_bool(eval_expr(ctx, constraint), "UNCHANGED") catch {
+    err if is_unassigned_err(err) => {
+      self.push_deferred(constraint, ctx)
       true
     }
-    _ => {
-      let slots : Array[Int32] = []
-      collect_unchanged_vars(ctx, target, slots)
-      slots.iter().all(idx => self.keep_slot(curr, idx))
-    }
+    err => raise err
   }
 }
 
@@ -538,12 +558,13 @@ fn StateSolver::solve(
             )
           }
           let ectx = ctx
-          if arg_exprs.iter().any(e => e is VarSlot(_) || e is NextVarSlot(_)) {
+          if arg_exprs.any(e => e is VarSlot(_) || e is NextVarSlot(_)) ||
+            ctx.substitute_args(op, arg_exprs) {
             let mut scope = { ..ctx, depth: ctx.depth + 1, }
             let subst : Map[String, Expr] = Map([])
             for i, e in arg_exprs {
               match e {
-                VarSlot(_) | NextVarSlot(_) => subst[op.params[i]] = e
+                _ if ectx.state_argument(e) => subst[op.params[i]] = e
                 _ => scope = scope.with_local(op.params[i], eval_expr(ectx, e))
               }
             }
@@ -710,28 +731,45 @@ fn StateSolver::format_label(
 }
 
 ///|
-fn StateSolver::finish(
+fn StateSolver::resolve_deferred(
   self : StateSolver,
   ps : PartialState,
   round : Int32,
-  emit : (String, Array[TlaVal]) -> Bool raise TlaError,
+  emit : (PartialState) -> Bool raise TlaError,
+  allow_partial~ : Bool = false,
 ) -> Bool raise TlaError {
   let phase = if self.is_init { "Init" } else { "Next" }
   if ps.deferred is Some(deferred) {
     if round > self.var_names.length() {
+      if allow_partial {
+        return emit(ps)
+      }
       raise CheckError(
         "unresolved deferred constraint in \{phase}: \{@debug.to_string(deferred[0].expr)}",
       )
     }
     fn retry(i : Int32, seed : PartialState) -> Bool raise TlaError {
       if i == deferred.length() {
-        self.finish(seed, round + 1, emit)
+        self.resolve_deferred(seed, round + 1, emit, allow_partial~)
       } else {
         let d = deferred[i]
         self.solve(d.scope, d.expr, seed, next => retry(i + 1, next))
       }
     }
     return retry(0, { ..ps, deferred: None, })
+  }
+  emit(ps)
+}
+
+///|
+fn StateSolver::finish(
+  self : StateSolver,
+  ps : PartialState,
+  emit : (String, Array[TlaVal]) -> Bool raise TlaError,
+) -> Bool raise TlaError {
+  let phase = if self.is_init { "Init" } else { "Next" }
+  if ps.deferred is Some(_) {
+    return self.resolve_deferred(ps, 0, next => self.finish(next, emit))
   }
   let vals : Array[TlaVal] = Array(capacity=self.var_names.length())
   for i, slot in ps.vals {
@@ -768,7 +806,7 @@ fn StateSolver::run(
     deferred: None,
     action,
   }
-  self.solve(ctx, expr, empty, ps => self.finish(ps, 0, emit))
+  self.solve(ctx, expr, empty, ps => self.finish(ps, emit))
 }
 
 ///|
@@ -1402,6 +1440,7 @@ fn build_eval_ctx(
   }
   let base_ctx : EvalCtx = {
     defs,
+    action_params: Set([]),
     consts,
     var_index,
     curr: None,
@@ -1411,6 +1450,14 @@ fn build_eval_ctx(
     at_val: None,
     final_stats: None,
     depth: 0,
+  }
+  // Compute once per module, including operators that prime an argument
+  // indirectly through another definition or an inner ENABLED action.
+  for _, op in defs {
+    if !op.params.is_empty() &&
+      expr_reads_next(base_ctx, op.body, active=Set([op.name])) {
+      base_ctx.action_params.insert(op.name)
+    }
   }
   // Pre-evaluate constant 0-arg value definitions (e.g. Quorum, Ballot, Procs) once at startup
   for d in tla_mod.defs {
@@ -1445,6 +1492,7 @@ fn eval_state_pred(
 ) -> Bool raise TlaError {
   let sctx : EvalCtx = {
     defs: ctx.defs,
+    action_params: ctx.action_params,
     consts: ctx.consts,
     var_index: ctx.var_index,
     curr: Some(state),

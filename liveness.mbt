@@ -159,6 +159,7 @@ fn eval_vars_val(
 ) -> TlaVal raise TlaError {
   let sctx : EvalCtx = {
     defs: ctx.defs,
+    action_params: ctx.action_params,
     consts: ctx.consts,
     var_index: ctx.var_index,
     curr: Some(state),
@@ -225,39 +226,60 @@ fn prepare_fairness(
   if plans.is_empty() {
     return prepared
   }
+  let candidates = if plans.any(p => p.2 is None) {
+    states.map(st => st.vals)
+  } else {
+    []
+  }
   for u in 0..<n {
     let curr = states[u].vals
     let mut previous : StateFingerprints? = None
     for i, (fc, fctx, slots, plan) in plans {
       let obligation = prepared[i]
-      let mut projection = None
+      guard slots is Some(indices) else {
+        // A projected action generally cannot generate a complete concrete
+        // successor. Test actual edges separately from existential enabledness.
+        let taken = Bin(
+          And,
+          Unary(Not, Unary(Unchanged, fc.vars_expr)),
+          fc.action_expr,
+        )
+        for j, (w, label) in adj[u] {
+          let target = ltl_edge_target(states, adj, view_targets, u, j)
+          if eval_edge_pred_ctx(fctx, curr, target, taken, "fairness action") {
+            obligation.enabled[u] = true
+            if obligation.view_taken_edges is Some(edges) &&
+              obligation.view_taken_ordinals is Some(ordinals) {
+              edges.insert((u, w, label))
+              ordinals.insert((u, j))
+            } else {
+              match obligation.taken_edges[u] {
+                Some(targets) => targets.push(w)
+                None => obligation.taken_edges[u] = Some([w])
+              }
+            }
+          }
+        }
+        if !obligation.enabled[u] {
+          obligation.enabled[u] = action_enabled(
+            fctx,
+            curr,
+            fc.action_expr,
+            vars=fc.vars_expr,
+            candidates~,
+            names=var_names,
+          )
+        }
+        if obligation.taken_edges[u] is Some(targets) && targets.length() > 16 {
+          targets.sort()
+        }
+        continue
+      }
       visit_search_actions(plan, fctx, curr, fc.action_expr, var_names, (
         _,
         next_vals,
       ) => {
-        let takes = match slots {
-          Some(slots) => {
-            let mut changed = false
-            for slot in slots {
-              if curr[slot] != next_vals[slot] {
-                changed = true
-                break
-              }
-            }
-            changed
-          }
-          None => {
-            let before = match projection {
-              Some(value) => value
-              None => {
-                let value = eval_vars_val(fctx, curr, fc.vars_expr)
-                projection = Some(value)
-                value
-              }
-            }
-            before != eval_vars_val(fctx, next_vals, fc.vars_expr)
-          }
-        }
+        let takes = indices.any(slot => curr[slot] != next_vals[slot])
         if takes {
           obligation.enabled[u] = true
           if constraints_hold(ctx, next_vals, constraints) &&
@@ -822,6 +844,7 @@ fn eval_state_pred_ctx(
 ) -> Bool raise TlaError {
   let sctx : EvalCtx = {
     defs: ctx.defs,
+    action_params: ctx.action_params,
     consts: ctx.consts,
     var_index: ctx.var_index,
     curr: Some(state),

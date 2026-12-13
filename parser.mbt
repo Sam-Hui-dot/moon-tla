@@ -969,14 +969,14 @@ fn Parser::parse_atom(self : Parser) -> Expr raise TlaError {
       }
       if (name.has_prefix("WF_") || name.has_prefix("SF_")) &&
         name.length() > 3 &&
-        self.peek_at(1).kind == LParen {
+        (self.peek_at(1).kind == LParen || self.peek_at(1).kind == Bang) {
         let _ = self.advance()
         let kind : FairnessKind = if name.has_prefix("WF_") {
           Weak
         } else {
           Strong
         }
-        let vars_name = name[3:].to_owned()
+        let vars_name = self.qualified_subscript(name[3:].to_owned())
         self.expect_kind(LParen, "'('")
         let action = self.parse_expr(0)
         self.expect_kind(RParen, "')'")
@@ -1201,14 +1201,7 @@ fn Parser::parse_action_subscript(self : Parser) -> Expr raise TlaError {
       if s == "_" {
         self.parse_atom()
       } else {
-        let subscript = StringBuilder()
-        subscript.write_string(s[1:].to_owned())
-        while self.peek().kind == Bang {
-          let _ = self.advance()
-          subscript.write_char('!')
-          subscript.write_string(self.expect_ident())
-        }
-        Ident(subscript.to_string())
+        Ident(self.qualified_subscript(s[1:].to_owned()))
       }
     }
     _ => {
@@ -1218,4 +1211,19 @@ fn Parser::parse_action_subscript(self : Parser) -> Expr raise TlaError {
       )
     }
   }
+}
+
+///|
+fn Parser::qualified_subscript(
+  self : Parser,
+  first : String,
+) -> String raise TlaError {
+  let subscript = StringBuilder()
+  subscript.write_string(first)
+  while self.peek().kind == Bang {
+    let _ = self.advance()
+    subscript.write_char('!')
+    subscript.write_string(self.expect_ident())
+  }
+  subscript.to_string()
 }

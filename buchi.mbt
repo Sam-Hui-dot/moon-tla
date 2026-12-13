@@ -62,13 +62,30 @@ fn expr_contains_temporal(ctx : EvalCtx, expr : Expr, depth : Int32) -> Bool {
 
 ///|
 /// ENABLED binds the next state. Other action forms read the outer edge.
-fn expr_reads_next(ctx : EvalCtx, expr : Expr, depth~ : Int32 = 0) -> Bool {
+fn expr_reads_next(
+  ctx : EvalCtx,
+  expr : Expr,
+  depth~ : Int32 = 0,
+  active? : Set[String],
+) -> Bool {
   if depth > 32 {
     // Recursive operator calls can be evaluated with a next state as well.
     return true
   }
   fn reads(e : Expr) -> Bool {
-    expr_reads_next(ctx, e, depth=depth + 1)
+    expr_reads_next(ctx, e, depth=depth + 1, active?)
+  }
+  // When deciding whether to substitute action arguments, recursive calls
+  // alone are not evidence of a prime. Visit each body once on this path.
+  fn reads_body(d : OpDef) -> Bool {
+    guard active is Some(path) else { return reads(d.body) }
+    if path.contains(d.name) {
+      return false
+    }
+    path.insert(d.name)
+    let result = reads(d.body)
+    path.remove(d.name)
+    result
   }
   fn domains(groups : Array[BoundGroup]) -> Bool {
     groups.iter().any(group => reads(group.domain))
@@ -78,7 +95,9 @@ fn expr_reads_next(ctx : EvalCtx, expr : Expr, depth~ : Int32 = 0) -> Bool {
     | Unary(Prime | Unchanged, _)
     | StutterAction(_, _)
     | Bin(Compose, _, _) => true
-    Unary(Enabled, _) => false
+    // ENABLED does not read the outer edge. Its arguments still need
+    // expression substitution because it binds an inner edge.
+    Unary(Enabled, _) => active is Some(_)
     Unary(_, e) | RecordField(e, _) | ProfileBranch(_, e) | Lambda(_, e) =>
       reads(e)
     Bin(_, a, b) | FuncSet(a, b) | Choose(_, a, b) | SetFilter(_, a, b) =>
@@ -107,12 +126,12 @@ fn expr_reads_next(ctx : EvalCtx, expr : Expr, depth~ : Int32 = 0) -> Bool {
         .any(step => step is Index(keys) && keys.iter().any(reads))
       })
     LetIn(defs, body) =>
-      expr_reads_next(ctx.with_local_ops(defs), body, depth=depth + 1)
+      expr_reads_next(ctx.with_local_ops(defs), body, depth=depth + 1, active?)
     Call(name, args) =>
       args.iter().any(reads) ||
-      (ctx.lookup_op(name) is Some(d) && reads(d.body))
+      (ctx.lookup_op(name) is Some(d) && reads_body(d))
     Ident(name) if !ctx.locals.contains(name) =>
-      ctx.lookup_op(name) is Some(d) && d.params.is_empty() && reads(d.body)
+      ctx.lookup_op(name) is Some(d) && d.params.is_empty() && reads_body(d)
     _ => false
   }
 }
@@ -654,15 +673,19 @@ fn eval_ltl_atom(
       return OnState(vals)
     }
     FairEnabled(vars, action) => {
+      let candidates = states.map(st => st.vals)
       let vals = []
       for st in states {
-        let before = eval_vars_val(scope, st.vals, vars)
-        let mut enabled = false
-        visit_action_states(scope, st.vals, action, var_names, (_, succ) => {
-          enabled = before != eval_vars_val(scope, succ, vars)
-          !enabled
-        })
-        vals.push(enabled)
+        vals.push(
+          action_enabled(
+            scope,
+            st.vals,
+            action,
+            vars~,
+            candidates~,
+            names=var_names,
+          ),
+        )
       }
       return OnState(vals)
     }

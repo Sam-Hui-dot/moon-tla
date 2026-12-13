@@ -20,7 +20,7 @@
 2. **算子与值**。仅支持有限可枚举的状态。实际求值时遇到未覆盖的无界 `CHOOSE` 会报错，需要在 `.cfg` 赋模型值。函数整体取值要求有限域，递归深度和有限集合枚举有上限。任意高阶参数转传、模块限定 `.cfg` 覆盖和无限集运算仍有限制。数值采用 64 位整数。
 3. **时序与配置**。时序量化 `\AA` 和 `\EE` 仍未覆盖。动作时序与公平性见第 11 节。`VIEW` 需要保留被检查性质关心的状态和可达行为。丢失这些信息的投影不能用于推断原状态空间中的性质。
 4. **搜索资源**。引擎采用单线程、内存状态图。在 Init 枚举原始候选和 BFS 存入新状态时实行资源上限。表达式中仍可能物化有限集合，并受到相关枚举上限约束。
-5. **跨实现检查**。334 组 TLA+ 配置匹配判定、搜索计数和深度，其中 303 组来自 76 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。98 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组。11 份 PlusCal 算法有 47 组现场翻译对拍，合计 381 组。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
+5. **跨实现检查**。344 组 TLA+ 配置匹配判定、搜索计数和深度，其中 313 组来自 76 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。108 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组。11 份 PlusCal 算法有 53 组现场翻译对拍，合计 397 组。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
 6. **PlusCal**。每次翻译接受一个算法注释块。标号写法遵守 PlusCal 的语句边界规则，同一进程或过程内重复的标号、未定义的跳转和调用会报出原始行列。无标号单进程可自动补标号。官方翻译器的 `-label`、`-spec`、校验和与 Toolbox 元数据未复刻。省略变量初值时，在 `.cfg` 中为生成的 `defaultInitValue` 指定模型值。过程调用和打印分别需要源模块引入 `Sequences` 和 `TLC`。本机及浏览器检验器会求值 `print` 的表达式，打印输出由 Java TLC 实现。生成代码使用的 TLA+ 表达式仍受本节所列模型检验边界约束。 [PlusCal C-syntax 用户手册](https://lamport.azurewebsites.net/tla/c-manual.pdf) · [P-syntax 用户手册](https://lamport.azurewebsites.net/tla/p-manual.pdf)
 
 ## 3. PlusCal 端到端对拍
@@ -102,7 +102,7 @@ Harness 对成功范畴输出 `demo/out/fuzz-oracle-results.json`。出现差异
 
 - Java TLC v1.7.4 的配置读取器早于 `ALIAS` 和 `POSTCONDITION`。TokenRing 用原始 `Alias` 算子验证 moon-tla 调试视图，Java 对拍使用临时配置核对状态空间。POSTCONDITION 由独立测试检查成功、违反和提前遇到安全错误的路径。终检统计支持 `distinct`、`generated`、`diameter` 和 `queue`。运行时长、模拟统计与高级轨迹 API 仍有待覆盖。
 - Voting 的两个双选票配置另行比较过完整图。2 acceptors、1 value、2 ballots 的两端同为 33 态和 54 条边，moon-tla / TLC 生成 55 / 59 态。2 acceptors、2 values、2 ballots 同为 57 态和 90 条边，生成 91 / 99 态。这两组未计入严格对拍。
-- T4 的 EWD840 检查原始安全不变量和 Liveness。带 `TDSpec` 的完整时序精化用例、Huang 的权重模型和依赖生成模式及外部 CSV / R 的 SimTokenRing 未进入通过集。EWD998PCal 的两组检查使用上游文件内的预翻译。
+- T4 的 EWD840 检查原始安全不变量和 Liveness。T11 补充了带 `TDSpec` 的完整时序精化用例。Huang 的权重模型和依赖生成模式及外部 CSV / R 的 SimTokenRing 未进入通过集。EWD998PCal 的两组检查使用上游文件内的预翻译。
 
 ## 诊断与活性检查（T5）
 
@@ -266,7 +266,7 @@ T7 的一般 LTL 兜底路径此前遗漏了 `VIEW` 折叠前的边目标。回�
 | MCReachable | 2 | N2 | 8 / 11 / 6 | 1 / 10 |
 | MCParReach | 6 | N2P2 | 393 / 747 / 18 | 1 / 746 |
 
-新增的 18 份模块和 8 份原配置按固定提交逐字节保留。Raynal 和 CMP 直接运行原配置，其余 6 份原配置留在 `original/`。GermanControl 和 GermanData 的精化检查在两端都关闭对称性约简，保留其原有性质。Misra 的四节点原始函数空间超过枚举上限，有限配置保留原有的 CHOOSE 选图方式。并行版本检查 Inv 和 Termination，原版 Refines 中对派生变量的带撇替换仍未支持。[文件清单、配置与审计命令](../demo/specs/upstream/README.md#t8-additions)
+新增的 18 份模块和 8 份原配置按固定提交逐字节保留。Raynal 和 CMP 直接运行原配置，其余 6 份原配置留在 `original/`。GermanControl 和 GermanData 的精化检查在两端都关闭对称性约简，保留其原有性质。Misra 的四节点原始函数空间超过枚举上限，有限配置保留原有的 CHOOSE 选图方式。T8 的并行配置检查 Inv 和 Termination，T11 另加 Refines。[文件清单、配置与审计命令](../demo/specs/upstream/README.md#t8-additions)
 
 381 组对拍全部通过。375 组的计数和见证指标完全一致，另外 6 组检查允许有效 lasso 的选择或首次安全违例之前的搜索前缀不同。新增的 39 组均为严格匹配。
 
@@ -300,3 +300,33 @@ Windows 11、Core Ultra 9 275HX、MoonBit 0.1.20261126。以 T7 提交 `f7c03d1`
 | Büchi 乘积，8,000 组 | 158.0 → 137.5 | 137.8 → 133.0 |
 
 复测使用 [README 中的两条命令](../README.md#sprint-t8-same-host-benchmarks)。安全脚本的 `--native-only` 模式跳过 Java，每轮反转两版程序的启动次序。上述时间只代表本机有限模型，不保证其他负载同幅度提速。
+
+## T11 refinement
+
+精化映射 `INSTANCE M WITH v <- E` 将 `v'` 解释为在后继状态求整个 `E` 的值。算子体中的自由状态变量随之切换，量词绑定保留原作用域。`UNCHANGED` 对比投影前后的值，允许不同的具体状态映射到同一个抽象状态。检查 `R!Spec` 时分别验证初态、每条实际边上的 `[][R!Next]_R!vars` 和公平性。WF 要求持续启用的动作最终发生，SF 要求反复启用的动作反复发生，只有改变下标值的动作才计入。
+
+### ENABLED 的边界
+
+`ENABLED A` 重新绑定后继，不受当前边、可达性或模型约束限制。求解器枚举可执行的等式赋值、有界成员关系和量词，重试依赖尚未赋值变量的条件。存在性检查允许无约束的槽位，实际生成 Next 状态仍要求完整赋值。
+
+对无法直接反解的派生表达式，求解器尝试用当前值、公平性检查中的可达状态值、单个布尔值翻转或整数相邻值补全空槽，逐项验证延迟条件和非停顿要求。找到一个具体见证即可证明启用。只有穷尽分支并排除所有解或证明所有解均停顿时，才能判定公平动作禁用。没有找到见证且仍有未决条件时，检查报 `ENABLED cannot decide` 并停止。此时可显式给出带撇变量的有限取值域。一般的无界存在量化和任意映射求逆超出支持范围。
+
+### Java TLC v1.7.4 对拍
+
+新增 10 组 TLA+ 精化配置全部通过完整图比较。MCParReach 保留原始选图方式，N = 2、3 各运行 P = 1、2、3 的配置。两种节点数在同一进程数下得到相同计数。6 组还进入 PlusCal 现场翻译对拍。四节点原配置仍按原字节保存在 `original/`。
+
+| 性质与边界 | 不同状态 / 生成状态 / 深度 | 初态 / 有向边 |
+| --- | ---: | ---: |
+| MCParReach Refines，P = 1 | 28 / 34 / 16 | 1 / 33 |
+| MCParReach Refines，P = 2 | 393 / 747 / 18 | 1 / 746 |
+| MCParReach Refines，P = 3 | 3,993 / 10,704 / 21 | 1 / 10,703 |
+| EWD840 TDSpec，N = 1 | 6 / 13 / 2 | 4 / 7 |
+| EWD840 TDSpec，N = 2 | 54 / 214 / 6 | 32 / 147 |
+| EWD840 TDSpec，N = 3 | 302 / 2,001 / 9 | 192 / 1,349 |
+| EWD840 TDSpec，N = 4 | 1,566 / 15,986 / 12 | 1,024 / 9,928 |
+
+覆盖率开关回放通过全部 397 组配置，判定、搜索统计、图预览与反例一致。353 组上游成功用例中，仅 `cf1s_folklore.ThreeCorrect` 保留一条 `unassigned-prime` 警告。
+
+### CI 分片
+
+省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 397 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单，再按套件内 ID 排序轮询。两路各运行 172 组 TLA+，另分别运行 27 和 26 组 PlusCal。完整图随对应的 TLA+ 用例分配。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。

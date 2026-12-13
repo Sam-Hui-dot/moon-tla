@@ -72,9 +72,9 @@ The 134 example `.tla` files in this directory are byte-for-byte copies from [tl
 
 T5 adds 12 verbatim TLA+ files and 8 verbatim upstream configurations. The other 25 configurations vary parameters while keeping the original operators under test. Use the two FlashProtocol upstream configurations for the original parameter bounds. The new models are checked against Java TLC v1.7.4 for verdict, distinct states, generated states and depth.
 
-The tree contains 148 TLA+ files. Of these, 134 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 317 configuration files, 53 are byte-for-byte copies from Examples.
+The tree contains 148 TLA+ files. Of these, 134 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 327 configuration files, 53 are byte-for-byte copies from Examples.
 
-The TLA+ oracle covers 303 configurations across 76 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 98 configurations across T4, T7 and T8. Local configurations select and bound operators while preserving the example sources.
+The TLA+ oracle covers 313 configurations across 76 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 108 configurations across T4, T7, T8 and T11. Local configurations select and bound operators while preserving the example sources.
 
 The `_libraries` directory supplies pinned CommunityModules source and the proof library modules used by Java SANY. The runnable EWD998 directories include the relevant CommunityModules source alongside the example modules. [Library origins and licenses](../../../THIRD_PARTY_NOTICES.md#3-conformance-library-sources)
 
@@ -119,13 +119,20 @@ T7 adds 13 verbatim TLA+ files. The Java TLC v1.7.4 release rejects native actio
 | MCReachable | `MisraReachability/{MCReachable,Reachable,Reachability}` | 2 | Two or three nodes, all five invariants and termination. |
 | MCParReach | `MisraReachability/{MCParReach,ParReach,Reachable,Reachability}` | 6 | Two or three nodes and one to three workers. Checks Inv and Termination. |
 
-All 18 added module copies and eight original configurations retain the upstream bytes. The Raynal and CMP primary configurations run directly. The other six originals are archived under each entry’s `original/` directory, outside the top-level cfg glob. Local configurations bound constants and choose existing properties. The German refinement runs use the full graph on both sides because moon-tla disables symmetry with properties. The Misra models retain the original choice of a successor function with two outgoing neighbours per node. They do not enumerate all graphs. The parallel checks omit the original `Refines` property because its primed derived variable mapping is unsupported.
+All 18 added module copies and eight original configurations retain the upstream bytes. The Raynal and CMP primary configurations run directly. The other six originals are archived under each entry’s `original/` directory, outside the top-level cfg glob. Local configurations bound constants and choose existing properties. The German refinement runs use the full graph on both sides because moon-tla disables symmetry with properties. The Misra models retain the original choice of a successor function with two outgoing neighbours per node. They do not enumerate all graphs. T8 used Termination in the parallel checks. T11 adds separate refinement configurations below.
 
 Run `python demo/audit_upstream.py PATH_TO_ZIP` with the [pinned archive](https://github.com/tlaplus/Examples/archive/efba04f0a2b0bafea3959d7564c0a3d4019b1cea.zip) to check the archive revision, source bytes, library copies and inventory. Counts include repeated source files in independently runnable model directories.
 
+## T11 refinement
+
+The ten additional configurations retain all upstream modules and existing configurations. Each run compares the verdict, distinct and generated counts, search depth, every state assignment, initial states and directed edges.
+
+- `MCParReach/RefinesN{2,3}P{1,2,3}.cfg` uses the same bounds and successor choice as the six Termination runs. Each checks Inv and Refines, including the weak fairness of the sequential Next action. The four-node original stays in `original/MCParReach.cfg`. All six also run through fresh PlusCal translation.
+- `EWD840/TDSpecN{1,2,3,4}.cfg` keeps the existing invariants and checks TD!Spec, including weak fairness of DetectTermination. The four Liveness configurations still run.
+
 ## Fresh PlusCal translations
 
-`demo/verify_tlc.py` removes the vendored translation from the algorithm module before compiling with Java `pcal.trans` and MoonBit. It compares both translations with the vendored Java baseline and runs the MoonBit translation through the native checker. The PlusCal suite runs 47 configurations across eleven source algorithms.
+`demo/verify_tlc.py` removes the vendored translation from the algorithm module before compiling with Java `pcal.trans` and MoonBit. It compares both translations with the vendored Java baseline and runs the MoonBit translation through the native checker. The PlusCal suite runs 53 configurations across eleven source algorithms.
 
 | PlusCal source | Path under upstream `specifications/` | Configurations |
 | --- | --- | --- |
@@ -139,4 +146,4 @@ Run `python demo/audit_upstream.py PATH_TO_ZIP` with the [pinned archive](https:
 | `Slush` | `SlushProtocol/Slush.tla` | Two nodes, one through four iterations, sample size and flip threshold of one, with the upstream type invariant. |
 | `BinarySearch` | `LoopInvariance/{BinarySearch,MCBinarySearch}.tla` | Sixteen finite sequence configurations with the original correctness and termination checks. |
 | `Reachable` | `MisraReachability/{MCReachable,Reachable,Reachability}.tla` | Two bounded instances of Misra’s sequential reachability algorithm. |
-| `ParReach` | `MisraReachability/{MCParReach,ParReach,Reachable,Reachability}.tla` | Six parallel instances with one to three workers. |
+| `ParReach` | `MisraReachability/{MCParReach,ParReach,Reachable,Reachability}.tla` | Six Termination and six Refines runs with one to three workers. |

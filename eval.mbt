@@ -82,6 +82,7 @@ fn LocalOps::get_arg(self : LocalOps, name : String) -> OperatorArg? {
 /// Runtime evaluation environment for TLA+ expressions and operators.
 priv struct EvalCtx {
   defs : Map[String, OpDef]
+  action_params : Set[String]
   consts : Map[String, TlaVal]
   var_index : Map[String, Int32]
   curr : Array[TlaVal]?
@@ -97,6 +98,7 @@ priv struct EvalCtx {
 fn EvalCtx::with_local(self : EvalCtx, name : String, val : TlaVal) -> EvalCtx {
   {
     defs: self.defs,
+    action_params: self.action_params,
     consts: self.consts,
     var_index: self.var_index,
     curr: self.curr,
@@ -130,6 +132,7 @@ fn EvalCtx::with_pat(
       }
       {
         defs: self.defs,
+        action_params: self.action_params,
         consts: self.consts,
         var_index: self.var_index,
         curr: self.curr,
@@ -155,6 +158,7 @@ fn EvalCtx::with_locals(
   }
   {
     defs: self.defs,
+    action_params: self.action_params,
     consts: self.consts,
     var_index: self.var_index,
     curr: self.curr,
@@ -175,6 +179,7 @@ fn EvalCtx::with_local_ops(self : EvalCtx, ops : Array[OpDef]) -> EvalCtx {
   }
   {
     defs: self.defs,
+    action_params: self.action_params,
     consts: self.consts,
     var_index: self.var_index,
     curr: self.curr,
@@ -191,6 +196,7 @@ fn EvalCtx::with_local_ops(self : EvalCtx, ops : Array[OpDef]) -> EvalCtx {
 fn EvalCtx::with_at(self : EvalCtx, val : TlaVal) -> EvalCtx {
   {
     defs: self.defs,
+    action_params: self.action_params,
     consts: self.consts,
     var_index: self.var_index,
     curr: self.curr,
@@ -385,6 +391,32 @@ fn EvalCtx::operator_arg(
   raise EvalError(
     "operator '\{name}' must have arity \{arity} and take value parameters",
   )
+}
+
+///|
+/// Passing a state expression to an action is substitution, not a snapshot.
+/// Ordinary rigid parameters (such as a quantified process ID) stay cheap.
+fn EvalCtx::state_argument(self : EvalCtx, arg : Expr) -> Bool {
+  match arg {
+    BoolLit(_) | IntLit(_) | StrLit(_) | BuiltinSet(_) => false
+    Ident(name) => !self.locals.contains(name) && !self.consts.contains(name)
+    _ => true
+  }
+}
+
+///|
+fn EvalCtx::substitute_args(
+  self : EvalCtx,
+  op : OpDef,
+  args : Array[Expr],
+) -> Bool {
+  if !args.any(arg => self.state_argument(arg)) {
+    return false
+  }
+  if self.local_ops.get(op.name) is Some(_) {
+    return expr_reads_next(self, op.body, active=Set([op.name]))
+  }
+  self.action_params.contains(op.name)
 }
 
 ///|
@@ -1405,6 +1437,18 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         return ctx.call_arg(arg, args)
       }
       match ctx.lookup_op(name) {
+        Some(op) if op.operator_params.is_empty() &&
+          args.length() == op.params.length() &&
+          ctx.substitute_args(op, args) => {
+          let subst = Map([])
+          for i, param in op.params {
+            subst[param] = args[i]
+          }
+          let body = subst_instance_expr(op.body, subst, Map([]), [], Map([]), {
+            next: 0,
+          })
+          eval_expr({ ..ctx, depth: ctx.depth + 1, }, body)
+        }
         Some(op) => eval_expr(ctx.bind_call(ctx, op, args), op.body)
         None =>
           match eval_builtin_call(ctx, name, args) {
@@ -1483,10 +1527,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       Bool(eval_expr(ctx, target) == eval_expr(ctx, Unary(Prime, target)))
     Unary(Enabled, act) =>
       match ctx.curr {
-        Some(st) => {
-          let succs = eval_action_states(ctx, st, act)
-          Bool(!succs.is_empty())
-        }
+        Some(st) => Bool(action_enabled(ctx, st, act))
         None if ctx.next is Some(slots) &&
           slots.iter().any(value => value is None) =>
           raise EvalError("UNASSIGNED_PRIMED:__enabled__")
@@ -1735,22 +1776,9 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         None => raise EvalError("no CASE arm matched and no OTHER branch given")
       }
     }
-    LetIn(local_defs, body) => {
-      let mut sub = ctx.with_local_ops(local_defs)
-      // Eagerly memoize 0-arg pure LET definitions (falling back to lazy LocalOps on error)
-      for op in local_defs {
-        if op.params.is_empty() && !(op.body is FuncDef(_, _)) {
-          let cached : TlaVal? = Some(eval_expr(sub, op.body)) catch {
-            _ => None
-          }
-          match cached {
-            Some(v) => sub = sub.with_local(op.name, v)
-            None => ()
-          }
-        }
-      }
-      eval_expr(sub, body)
-    }
+    // LET definitions are lexical operators. Caching a state value in locals
+    // freezes it across prime and across the inner transition of ENABLED.
+    LetIn(local_defs, body) => eval_expr(ctx.with_local_ops(local_defs), body)
     ForAll(groups, body) => {
       fn check_all(
         gi : Int32,
@@ -2078,6 +2106,7 @@ pub fn eval_expr_standalone(
   }
   let ctx : EvalCtx = {
     defs: Map([]),
+    action_params: Set([]),
     consts,
     var_index: Map([]),
     curr: None,

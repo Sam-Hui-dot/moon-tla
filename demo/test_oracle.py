@@ -1,5 +1,7 @@
 """Guard against silent loss of differential coverage without modifying fixtures."""
+import argparse
 import unittest
+from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
@@ -8,6 +10,39 @@ import verify_tlc
 
 
 class OracleCoverageTest(unittest.TestCase):
+    def test_shard_partition(self):
+        def inventory(shard):
+            tla = verify_tlc.oracle_cases(shard)
+            batches = verify_pcal.pluscal_cases(verify_tlc.UPSTREAM_DIR, shard)
+            self.assertTrue(all(configs for _, _, configs in batches))
+            return {
+                "tla": [name for name, *_ in tla],
+                "graphs": [name for name, path, *_ in tla if verify_tlc.compare_graph(name, path)],
+                "pluscal": [f"{algo}/{cfg.stem}" for _, algo, configs in batches for cfg in configs],
+            }
+
+        full = inventory(None)
+        self.assertEqual(full, inventory((1, 1)))
+        left, right = [inventory(verify_tlc.parse_shard(part)) for part in ("1/2", "2/2")]
+        for group, names in full.items():
+            with self.subTest(group=group):
+                self.assertTrue(left[group] and right[group])
+                self.assertTrue(set(left[group]).isdisjoint(right[group]))
+                self.assertEqual(Counter(left[group] + right[group]), Counter(names))
+                for index, subset in enumerate((left, right), 1):
+                    verify_tlc.require_cases(group, subset[group], (index, 2))
+
+    def test_invalid_shards(self):
+        for arg in ("0/2", "3/2", "1/0", "1", "-1/2", "1/2/3", "x/y"):
+            with self.subTest(arg=arg), self.assertRaises(argparse.ArgumentTypeError):
+                verify_tlc.parse_shard(arg)
+
+    def test_shard_rejects_missing_and_foreign_results(self):
+        first = [name for name, *_ in verify_tlc.oracle_cases((1, 2))]
+        foreign = verify_tlc.oracle_cases((2, 2))[0][0]
+        with self.assertRaisesRegex(AssertionError, "missing=.*extra="):
+            verify_tlc.require_cases("tla", first[1:] + [foreign], (1, 2))
+
     def test_duplicate_in_manifest(self):
         with patch("oracle_manifest.MANIFEST") as manifest:
             manifest.read_text.return_value = '{"graphs": ["DieHard", "DieHard"]}'

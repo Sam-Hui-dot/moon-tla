@@ -6,13 +6,25 @@ from pathlib import Path
 MANIFEST = Path(__file__).with_name("oracle_cases.json")
 
 
-def require_cases(group, names):
-    counts = Counter(names)
+def case_ids(group, shard=None):
     entries = Counter(json.loads(MANIFEST.read_text(encoding="utf-8"))[group])
     repeated = sorted(name for name, count in entries.items() if count > 1)
     if repeated:
         raise AssertionError(f"{group}: duplicate IDs in manifest: {repeated}")
-    expected = entries.keys()
+    if shard is None:
+        return set(entries)
+    index, total = shard
+    if not 1 <= index <= total:
+        raise ValueError("expected 1 <= INDEX <= TOTAL")
+    # Graphs are extra checks on TLA+ runs, never independently scheduled.
+    if group == "graphs":
+        return entries.keys() & case_ids("tla", shard)
+    return set(sorted(entries)[index - 1::total])
+
+
+def require_cases(group, names, shard=None):
+    counts = Counter(names)
+    expected = case_ids(group, shard)
     missing = expected - counts.keys()
     extra = counts.keys() - expected
     duplicates = sorted(name for name, count in counts.items() if count > 1)

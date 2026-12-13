@@ -1,7 +1,7 @@
 ///|
 /// Module 1 (v0.4.0): Multi-module parsing and `INSTANCE ModName [WITH ...]` expansion
 /// supporting named (`TC == INSTANCE TCommit WITH ...`), unnamed (`INSTANCE M`),
-/// parameterized (`A(p) == INSTANCE M WITH ...`), and refinement mapping (`Prime` distribution).
+/// parameterized (`A(p) == INSTANCE M WITH ...`), and refinement mapping (prime applied to whole expressions).
 
 ///|
 /// Split a TLA+ source string that may contain multiple `---- MODULE M ---- ... ====`
@@ -76,149 +76,6 @@ fn extend_bound(base : Set[String], extra : Array[String]) -> Set[String] {
     next.insert(k)
   }
   next
-}
-
-///|
-/// Distribute TLA+ prime (`'`) over an arbitrary expression (used when `WITH v <- e` substitutes `v'`).
-fn prime_expr(expr : Expr, bound : Set[String]) -> Expr {
-  match expr {
-    ProfileBranch(id, e) => ProfileBranch(id, prime_expr(e, bound))
-    BoolLit(_) | IntLit(_) | StrLit(_) | BuiltinSet(_) | At | NextVarSlot(_) =>
-      expr
-    VarSlot(idx) => NextVarSlot(idx)
-    Ident(name) => if bound.contains(name) { expr } else { Unary(Prime, expr) }
-    Call(name, args) => Call(name, args.map(a => prime_expr(a, bound)))
-    Lambda(params, body) =>
-      Lambda(params, prime_expr(body, extend_bound(bound, params)))
-    Unary(Prime, _) => expr
-    Unary(op, e) => Unary(op, prime_expr(e, bound))
-    Bin(op, a, b) => Bin(op, prime_expr(a, bound), prime_expr(b, bound))
-    ConjList(xs) => ConjList(xs.map(x => prime_expr(x, bound)))
-    DisjList(xs) => DisjList(xs.map(x => prime_expr(x, bound)))
-    IfThenElse(c, t, e) =>
-      IfThenElse(
-        prime_expr(c, bound),
-        prime_expr(t, bound),
-        prime_expr(e, bound),
-      )
-    CaseExpr(arms, oth) =>
-      CaseExpr(
-        arms.map(p => (prime_expr(p.0, bound), prime_expr(p.1, bound))),
-        match oth {
-          Some(o) => Some(prime_expr(o, bound))
-          None => None
-        },
-      )
-    LetIn(defs, body) => {
-      let names : Array[String] = defs.map(d => d.name)
-      let nb = extend_bound(bound, names)
-      LetIn(
-        defs.map(d => {
-          let db = extend_bound(nb, d.params)
-          { ..d, body: prime_expr(d.body, db), }
-        }),
-        prime_expr(body, nb),
-      )
-    }
-    ForAll(gs, body) => {
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      let ngs : Array[BoundGroup] = []
-      for g in gs {
-        ngs.push({ pats: g.pats, domain: prime_expr(g.domain, nb), })
-        for pat in g.pats {
-          bound_pat_names(pat, nb)
-        }
-      }
-      ForAll(ngs, prime_expr(body, nb))
-    }
-    Exists(gs, body) => {
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      let ngs : Array[BoundGroup] = []
-      for g in gs {
-        ngs.push({ pats: g.pats, domain: prime_expr(g.domain, nb), })
-        for pat in g.pats {
-          bound_pat_names(pat, nb)
-        }
-      }
-      Exists(ngs, prime_expr(body, nb))
-    }
-    Choose(pat, dom, body) => {
-      let nd = prime_expr(dom, bound)
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      bound_pat_names(pat, nb)
-      Choose(pat, nd, prime_expr(body, nb))
-    }
-    SetEnum(xs) => SetEnum(xs.map(x => prime_expr(x, bound)))
-    SetFilter(pat, dom, body) => {
-      let nd = prime_expr(dom, bound)
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      bound_pat_names(pat, nb)
-      SetFilter(pat, nd, prime_expr(body, nb))
-    }
-    SetMap(body, gs) => {
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      let ngs : Array[BoundGroup] = []
-      for g in gs {
-        ngs.push({ pats: g.pats, domain: prime_expr(g.domain, nb), })
-        for pat in g.pats {
-          bound_pat_names(pat, nb)
-        }
-      }
-      SetMap(prime_expr(body, nb), ngs)
-    }
-    TupleLit(xs) => TupleLit(xs.map(x => prime_expr(x, bound)))
-    RecordLit(fs) => RecordLit(fs.map(p => (p.0, prime_expr(p.1, bound))))
-    RecordSet(fs) => RecordSet(fs.map(p => (p.0, prime_expr(p.1, bound))))
-    FuncDef(gs, body) => {
-      let nb : Set[String] = Set([])
-      for k in bound {
-        nb.insert(k)
-      }
-      let ngs : Array[BoundGroup] = []
-      for g in gs {
-        ngs.push({ pats: g.pats, domain: prime_expr(g.domain, nb), })
-        for pat in g.pats {
-          bound_pat_names(pat, nb)
-        }
-      }
-      FuncDef(ngs, prime_expr(body, nb))
-    }
-    FuncSet(d, c) => FuncSet(prime_expr(d, bound), prime_expr(c, bound))
-    FuncApply(f, args) =>
-      FuncApply(prime_expr(f, bound), args.map(a => prime_expr(a, bound)))
-    RecordField(r, fld) => RecordField(prime_expr(r, bound), fld)
-    Except(base, clauses) =>
-      Except(
-        prime_expr(base, bound),
-        clauses.map(cl => {
-          path: cl.path.map(st => {
-            match st {
-              Index(xs) => Index(xs.map(x => prime_expr(x, bound)))
-              Field(f) => Field(f)
-            }
-          }),
-          value: prime_expr(cl.value, bound),
-        }),
-      )
-    StutterAction(a, v) =>
-      StutterAction(prime_expr(a, bound), prime_expr(v, bound))
-    Fairness(k, v, a) => Fairness(k, prime_expr(v, bound), prime_expr(a, bound))
-  }
 }
 
 ///|
@@ -349,39 +206,9 @@ fn subst_instance_expr(
         None => Call(name, nargs)
       }
     }
-    Unary(Prime, Ident(name)) => {
-      if bound.get(name) is Some(renamed) {
-        return Unary(Prime, Ident(renamed))
-      }
-      match subst_map.get(name) {
-        Some(rep) => prime_expr(rep, Set([]))
-        None =>
-          match op_rename.get(name) {
-            Some(qname) =>
-              if inst_param_exprs.is_empty() {
-                Unary(Prime, Ident(qname))
-              } else {
-                Unary(Prime, Call(qname, inst_param_exprs.copy()))
-              }
-            None => expr
-          }
-      }
-    }
-    Unary(Unchanged, inner) => {
-      let ni = subst_instance_expr(
-        inner, subst_map, op_rename, inst_param_exprs, bound, fresh,
-      )
-      // A tuple is unchanged exactly when each component is unchanged.
-      // Preserve individual assignments for variables in the tuple.
-      fn unchanged(e : Expr) -> Expr {
-        match e {
-          Ident(_) => Unary(Unchanged, e)
-          TupleLit(items) => ConjList(items.map(unchanged))
-          _ => Bin(Eq, prime_expr(e, Set([])), e)
-        }
-      }
-      unchanged(ni)
-    }
+    // Keep prime outside the substituted expression. A call may read state
+    // in its body even when every argument is constant. UNCHANGED likewise
+    // compares whole expressions; only the solver decomposes assignments.
     Unary(op, e) =>
       Unary(
         op,

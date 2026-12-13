@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from oracle_manifest import require_cases
+from oracle_manifest import case_ids, require_cases
 
 
 # (TLC entry module, module containing the verbatim PlusCal algorithm)
@@ -34,12 +34,20 @@ TRANSLATION_REGION = re.compile(
 )
 
 
-def pluscal_cases(upstream):
+def pluscal_cases(upstream, shard=None):
     cases = [(entry, algorithm, sorted((upstream / entry).glob("*.cfg")))
              for entry, algorithm in PLUSCAL_MODELS]
     require_cases("pluscal", (f"{algorithm}/{cfg.stem}"
                               for _, algorithm, configs in cases for cfg in configs))
-    return cases
+    if shard is None:
+        return cases
+    selected = case_ids("pluscal", shard)
+    batches = []
+    for entry, algorithm, configs in cases:
+        subset = [cfg for cfg in configs if f"{algorithm}/{cfg.stem}" in selected]
+        if subset:
+            batches.append((entry, algorithm, subset))
+    return batches
 
 
 def strip_pluscal_translation(source: str) -> str:
@@ -94,9 +102,9 @@ def verify_chang_roberts_graph(paths: list[Path], moon: dict) -> dict:
     return {"states": len(states), "initial": len(initial), "edges": len(edges)}
 
 
-def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moon):
+def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moon, shard=None):
     rows = []
-    for entry, algorithm, configs in pluscal_cases(upstream):
+    for entry, algorithm, configs in pluscal_cases(upstream, shard):
         vendor = upstream / entry
         with tempfile.TemporaryDirectory(prefix="moon-pcal-oracle-") as temporary:
             root = Path(temporary)
@@ -183,7 +191,7 @@ def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moo
                 )
                 if graph:
                     print(f"PLUSCAL_GRAPH_OK {name} {graph}")
-    require_cases("pluscal", (row["name"] for row in rows))
+    require_cases("pluscal", (row["name"] for row in rows), shard)
     return rows
 
 

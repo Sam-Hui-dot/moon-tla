@@ -11,9 +11,9 @@ import urllib.request
 from itertools import combinations
 from pathlib import Path
 
-from oracle_manifest import require_cases
+from oracle_manifest import case_ids, require_cases
 from verify_graph import value_key, verify_graph
-from verify_pcal import PLUSCAL_MODELS, pluscal_report, verify_pluscal
+from verify_pcal import pluscal_report, verify_pluscal
 
 ROOT = Path(__file__).resolve().parent.parent
 SPECS_DIR = ROOT / "demo" / "specs"
@@ -163,16 +163,34 @@ ReductionNext ==
 """
 
 
+T11_GRAPH_CASES = {
+    f"upstream/MCParReach.RefinesN{nodes}P{workers}"
+    for nodes in (2, 3) for workers in (1, 2, 3)
+}
+
 
 def compare_graph(name, tla):
-    return (tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS) or name in T7_GRAPH_CASES | T8_GRAPH_CASES
+    return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS)
+            or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES)
 
 
-def oracle_cases():
+def parse_shard(value):
+    if not re.fullmatch(r"[1-9][0-9]*/[1-9][0-9]*", value):
+        raise argparse.ArgumentTypeError("expected INDEX/TOTAL, e.g. 1/2")
+    index, total = map(int, value.split("/"))
+    if index > total:
+        raise argparse.ArgumentTypeError("expected 1 <= INDEX <= TOTAL")
+    return index, total
+
+
+def oracle_cases(shard=None):
     cases = list(discover_cases())
     require_cases("tla", (name for name, *_ in cases))
     require_cases("graphs", (name for name, tla, *_ in cases if compare_graph(name, tla)))
-    return cases
+    if shard is None:
+        return cases
+    selected = case_ids("tla", shard)
+    return [case for case in cases if case[0] in selected]
 
 
 def discover_cases():
@@ -456,10 +474,10 @@ def exact_oracle_matches(rows, pcal_rows):
     return len(rows) + len(pcal_rows) - len(supplemental), supplemental
 
 
-def verify_results(rows, pcal_rows):
-    require_cases("tla", (row["name"] for row in rows))
-    require_cases("graphs", (row["name"] for row in rows if row["graph"] is not None))
-    require_cases("pluscal", (row["name"] for row in pcal_rows))
+def verify_results(rows, pcal_rows, shard=None):
+    require_cases("tla", (row["name"] for row in rows), shard)
+    require_cases("graphs", (row["name"] for row in rows if row["graph"] is not None), shard)
+    require_cases("pluscal", (row["name"] for row in pcal_rows), shard)
     return exact_oracle_matches(rows, pcal_rows)
 
 
@@ -467,25 +485,34 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Differential oracle against official Java TLC v1.7.4")
     parser.add_argument("--tlc-jar", default=None, help="Path to pre-downloaded tla2tools.jar")
     parser.add_argument("--pluscal-only", action="store_true", help="Run only the PlusCal translation oracle")
+    parser.add_argument("--shard", type=parse_shard, metavar="INDEX/TOTAL",
+                        help="Run a 1-based round-robin partition of each selected suite")
     args = parser.parse_args()
+    shard = args.shard
+    out = OUT_DIR
+    if shard:
+        index, total = shard
+        print(f"Oracle shard {index}/{total}")
+        out = OUT_DIR / f"shard-{index}-of-{total}"
 
     if shutil.which("java") is None:
         raise RuntimeError("Java runtime (`java`) not found in PATH")
 
-    cases = [] if args.pluscal_only else oracle_cases()
+    cases = [] if args.pluscal_only else oracle_cases(shard)
     jar = ensure_tlc_jar(args.tlc_jar)
     bin_path = find_moon_tla_bin()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
 
     pcal_rows = verify_pluscal(
-        bin_path, jar, UPSTREAM_DIR,
+        bin_path, jar, UPSTREAM_DIR, shard=shard,
         run_java=run_java_tlc, run_moon=run_moon_tla, normalize_moon=normalize_moon_verdict,
     )
     if args.pluscal_only:
         exact_oracle_matches([], pcal_rows)
-    (OUT_DIR / "pcal-oracle-results.json").write_text(json.dumps(pcal_rows, indent=2), encoding="utf-8")
-    (OUT_DIR / "pcal-oracle-summary.md").write_text(pluscal_report(pcal_rows), encoding="utf-8")
-    print(f"PlusCal: {len(PLUSCAL_MODELS)} algorithms, {len(pcal_rows)}/{len(pcal_rows)} configurations")
+    (out / "pcal-oracle-results.json").write_text(json.dumps(pcal_rows, indent=2), encoding="utf-8")
+    (out / "pcal-oracle-summary.md").write_text(pluscal_report(pcal_rows), encoding="utf-8")
+    algorithms = {row["name"].split("/")[0] for row in pcal_rows}
+    print(f"PlusCal: {len(algorithms)} algorithms, {len(pcal_rows)}/{len(pcal_rows)} configurations")
     if args.pluscal_only:
         return
 
@@ -625,38 +652,42 @@ def main() -> None:
             f"moon={m_ms:6.1f}ms vs TLC={t_ms:7.1f}ms ({speedup:5.1f}x)"
         )
 
-    # Export showcase SVGs for RaftSplitBrainBuggy
-    for fmt, fname in [("trace-svg", "raft-splitbrain-trace.svg"), ("graph-svg", "raft-splitbrain-graph.svg")]:
-        subprocess.run(
-            [
-                str(bin_path),
-                "check",
-                str(SPECS_DIR / "RaftSplitBrainBuggy.tla"),
-                "--cfg",
-                str(SPECS_DIR / "RaftSplitBrainBuggy.cfg"),
-                "--format",
-                fmt,
-                "--out",
-                str(OUT_DIR / fname),
-                "--exit-zero",
-            ],
-            cwd=ROOT,
-            check=True,
-        )
+    # Only the shard containing the demo exports its showcase SVGs.
+    if any(row["name"] == "RaftSplitBrainBuggy" for row in rows):
+        for fmt, fname in [("trace-svg", "raft-splitbrain-trace.svg"), ("graph-svg", "raft-splitbrain-graph.svg")]:
+            subprocess.run(
+                [
+                    str(bin_path), "check", str(SPECS_DIR / "RaftSplitBrainBuggy.tla"),
+                    "--cfg", str(SPECS_DIR / "RaftSplitBrainBuggy.cfg"),
+                    "--format", fmt, "--out", str(out / fname), "--exit-zero",
+                ],
+                cwd=ROOT,
+                check=True,
+            )
 
-    exact, supplemental = verify_results(rows, pcal_rows)
-    upstream_configs = sum(row["name"].startswith("upstream/") for row in rows)
+    exact, supplemental = verify_results(rows, pcal_rows, shard)
+    upstream = [row["name"].split(".")[0] for row in rows if row["name"].startswith("upstream/")]
+    upstream_configs = len(upstream)
     agg_speedup = total_tlc_ms / total_moon_ms if total_moon_ms > 0 else 0.0
+    title = f"Shard {shard[0]}/{shard[1]}" if shard else "Full suite"
+    notes = []
+    if any(r["name"] == "upstream/MCCRDT.TwoNodes" for r in rows):
+        notes.append("MCCRDT uses a finite Java reference because v1.7.4 cannot evaluate action composition.")
+    if any(r["name"] == "upstream/MCDistributedReplicatedLog" for r in rows):
+        notes.append("Both replicated-log witnesses replay on the common quotient graph and violate InSync.")
     md_lines = [
-        "## Official Java TLC v1.7.4 Differential Oracle Summary",
+        f"## Official Java TLC v1.7.4 Differential Oracle — {title}",
         "",
-        f"Verified **{len(rows)}/{len(rows)}** model configurations against official `tlaplus/tlaplus v1.7.4` (single worker). All configurations matched on verdict and search counters. The MCCRDT case uses a finite Java reference because v1.7.4 cannot evaluate action composition. Both replicated-log witnesses replay on the common quotient graph and violate InSync. Safety failures stop exploration at the first violation.",
+        f"Passed {len(rows)} TLA+ and {len(pcal_rows)} PlusCal configurations.",
+        "",
+        f"Verified **{len(rows)}/{len(rows)}** model configurations against official `tlaplus/tlaplus v1.7.4` (single worker). All TLA+ verdicts and search counters matched. Safety failures stop exploration at the first violation.",
+        *notes,
         "",
         f"**{exact} exact matches** including PlusCal, with {len(supplemental)} additional counterexample "
         f"regressions: {', '.join(supplemental)}. The additional runs allow differences in a valid "
         "lasso or the exploration prefix through the first safety violation.",
         "",
-        f"Complete graph comparison passed for {sum(row['graph'] is not None for row in rows)} configurations across T4, T7 and T8.",
+        f"Complete graph comparison passed for {sum(row['graph'] is not None for row in rows)} configurations in this run.",
         "",
         "| Model | Verdict (Both) | Distinct (moon / TLC) | Generated (moon / TLC) | Diameter (moon / TLC) | Witness states (moon / TLC) | Native `moon-tla` | JVM `TLC v1.7.4` | Ratio |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
@@ -674,16 +705,16 @@ def main() -> None:
     )
     md_lines.append("")
 
-    summary_path = OUT_DIR / "tlc-oracle-summary.md"
+    summary_path = out / "tlc-oracle-summary.md"
     summary_path.write_text("\n".join(md_lines), encoding="utf-8")
-    (OUT_DIR / "tlc-oracle-results.json").write_text(
+    (out / "tlc-oracle-results.json").write_text(
         json.dumps(rows, indent=2), encoding="utf-8"
     )
     total = len(rows) + len(pcal_rows)
     print(f"\nALL {total}/{total} CONFIGURATIONS PASSED THE JAVA TLC v1.7.4 ORACLE")
     print(f"Exact counters and witness metrics: {exact}; supplemental witness regressions: {len(supplemental)}")
     print(f"TLA+: {len(rows)}/{len(rows)} configurations")
-    print(f"Upstream: {len(UPSTREAM_MODELS)} models, {upstream_configs}/{upstream_configs} configurations")
+    print(f"Upstream: {len(set(upstream))} models, {upstream_configs}/{upstream_configs} configurations")
     print(f"Aggregate: Native moon-tla {total_moon_ms:.1f} ms vs JVM TLC {total_tlc_ms:.1f} ms (TLC/native {agg_speedup:.1f}x)")
     print(f"Summary written to {summary_path}")
 
