@@ -281,7 +281,7 @@ See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic con
 
 ## Library Usage (MoonBit)
 
-For a local workspace using the v0.6.0 source, add `Sam-Hui-dot/moon-tla` in `moon.mod`. For registry installs, check the [published version on Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla).
+Install [Sam-Hui-dot/moon-tla@0.6.0](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) with `moon add Sam-Hui-dot/moon-tla@0.6.0` or add the following import to `moon.mod`. The [release receipt](docs/release-verification.json) records the ZIP checksum and test results for all four targets.
 
 ```moonbit
 import {
