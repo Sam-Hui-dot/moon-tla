@@ -1,14 +1,18 @@
 # moon-tla
 
+**[12 月验收评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.6.0
+
 Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples and a zero-upload browser studio.
 
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
 - **Replay production and simulation traces** from ITF JSON against the same TLA+ or PlusCal model used for checking. Export checker counterexamples with typed state values and replay full traces or selected variables.
-- **Verified against Java TLC v1.7.4** across **397 configurations**, including 344 TLA+ checks and 53 fresh-translation cases across eleven upstream PlusCal algorithms. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
+- **397/397 configurations matched Java TLC v1.7.4** across 344 TLA+ checks (including 108 complete graph matches) and 53 fresh-translation checks against `pcal.trans` across eleven upstream PlusCal algorithms. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and switch between safe and faulty models (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 ## Diagnose three protocol failures
+
+T10 diagnoses these three patterns from typed values in the execution trace. [Diagnosis logic](diagnosis.mbt) · [Regression tests](t10_test.mbt)
 
 Run `python demo/build_web.py` and open `docs/index.html`. Select a safe preset below, confirm **PASS**, then click **Inject Bug**. Click a transition above the SVG to jump to its state. Expand the action to inspect the changed variables. **Switch to Safe** restores the reference model and reruns the check.
 
@@ -18,7 +22,7 @@ Run `python demo/build_web.py` and open `docs/index.html`. Select a safe preset 
 | `TwoPhase` → `TwoPhaseBuggy` | 3 → 4 · TMCommit ran with acknowledgements from {r1} and none from {r2, r3}. r1 committed and r2 aborted. | Require `tmPrepared = RM` in `TMCommit`. | `OK` → `INVARIANT:TCConsistent` |
 | `PetersonLiveness` → `StarvationBuggy` | 3 → 4 · `ProcStep(0)`. States 2–8 loop back to state 2. Process 1 stays in wait while 0 takes the lock and enters cs on every cycle. | Both models use weak fairness. Peterson sets the turn and checks `~flag[Other(i)] \/ turn = i` in `EnterCS`. | `OK` → `LIVENESS` |
 
-Run `python -u demo/verify_tlc.py` for the differential suite including these pairs. TLC printed six states and returned to state 4 for `StarvationBuggy`. Both witnesses violate `StarvationFree`. For unrecognized failures, Studio keeps the summary and raw trace without suggesting a fix.
+Run `python -u demo/verify_tlc.py` for the differential suite including these pairs. For `StarvationBuggy`, the T11 shard recorded 7 witness states looping to state 2 in moon-tla and 5 looping to state 3 in TLC. The Studio trace includes the closing state. Both witnesses violate `StarvationFree`. For unrecognized failures, Studio keeps the summary and raw trace without suggesting a fix.
 
 ![Raft Split-Brain Counterexample Trace](docs/assets/raft-splitbrain-trace.svg)
 
@@ -104,7 +108,7 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay both s
 | MCGermanData (N2D2) | 6/6 | OK | 3,390 | 9,914 | 19 | — |
 | MCReachable (N2) | 2/2 | OK | 8 | 11 | 6 | — |
 | MCParReach (RefinesN2P2) | 12/12 | OK | 393 | 747 | 18 | — |
-| **Total** | **313/313** | | | | | |
+| **Upstream TLA+ subtotal** | **313/313** | | | | | |
 
 Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` case matches on verdict, four witness states and the loop anchor. The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
 
@@ -116,7 +120,7 @@ Across both suites, 391 cases match all counters and witness metrics. Six counte
 
 The verifier checks discovery against the full manifest before taking alternating sorted IDs from each suite. Graph checks travel with their TLA+ configuration. Shard reports go to `demo/out/shard-1-of-2/` and `demo/out/shard-2-of-2/`. For fresh translations alone, use `--pluscal-only` with or without a shard.
 
-The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 47-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
+The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 53-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
 
 ## ITF trace export and replay
 
@@ -277,11 +281,11 @@ See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic con
 
 ## Library Usage (MoonBit)
 
-Add `Sam-Hui-dot/moon-tla` in `moon.mod`:
+For a local workspace using the v0.6.0 source, add `Sam-Hui-dot/moon-tla` in `moon.mod`. For registry installs, check the [published version on Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla).
 
 ```moonbit
 import {
-  "Sam-Hui-dot/moon-tla@0.5.0",
+  "Sam-Hui-dot/moon-tla@0.6.0",
 }
 ```
 
