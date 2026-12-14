@@ -24,7 +24,9 @@ def case_ids(group, shard=None):
     ordered = sorted(entries)
     if group == "tla":
         graphs = case_ids("graphs")
-        ordered.sort(key=lambda name: name not in graphs)
+        # Interleave local and upstream models by basename. The full ID
+        # breaks ties for examples such as DieHard and TwoPhase.
+        ordered.sort(key=lambda name: (name not in graphs, name.removeprefix("upstream/"), name))
     return set(ordered[index - 1::total])
 
 

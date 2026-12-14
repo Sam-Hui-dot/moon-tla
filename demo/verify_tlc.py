@@ -138,7 +138,33 @@ T12_GRAPH_CASES = {
     "upstream/MCLiveInternalMemory.P1A1V2",
     "upstream/MCLiveInternalMemory.P1A2V2",
 }
-UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS, *T12_MODELS))
+T13_MODELS = (
+    "aba_asyn_byz", "AllocatorImplementation", "AllocatorRefinement", "Barriers",
+    "MCFlashWithMutexLive", "MCVoting", "MultiPaxos_MC", "SingleLaneBridge",
+)
+T13_GRAPH_CASES = {
+    "upstream/AllocatorImplementation",
+    "upstream/AllocatorImplementation.C1R1",
+    "upstream/AllocatorImplementation.C1R2",
+    "upstream/AllocatorRefinement.C1R1",
+    "upstream/AllocatorRefinement.C1R2",
+    "upstream/Barriers",
+    "upstream/Barriers.N1",
+    "upstream/Barriers.N3",
+    "upstream/MCFlashWithMutexLive.N1D2",
+    "upstream/MCFlashWithMutexLive.N1D3",
+    "upstream/MCVoting",
+    "upstream/MCVoting.A3V3B1",
+    "upstream/MultiPaxos_MC",
+    "upstream/MultiPaxos_MC.N1W2B2",
+    "upstream/MultiPaxos_MC.N2W1B2",
+    "upstream/SingleLaneBridge",
+    "upstream/SingleLaneBridge.R1L1B1",
+    "upstream/SingleLaneBridge.R1L2B2",
+    "upstream/aba_asyn_byz",
+    "upstream/aba_asyn_byz.N1",
+}
+UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS, *T12_MODELS, *T13_MODELS))
 # Keep these original configs for provenance and use the bounded cases in CI.
 T7_ARCHIVED_CONFIGS = {
     ("bcastFolklore", "bcastFolklore"),
@@ -193,7 +219,8 @@ T11_GRAPH_CASES = {
 
 def compare_graph(name, tla):
     return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS)
-            or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES | T12_GRAPH_CASES)
+            or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES
+            | T12_GRAPH_CASES | T13_GRAPH_CASES)
 
 
 def parse_shard(value):

@@ -7,8 +7,10 @@ Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples an
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
 - **Replay production and simulation traces** from ITF JSON against the same TLA+ or PlusCal model used for checking. Export checker counterexamples with typed state values and replay full traces or selected variables.
-- **441/441 configurations matched Java TLC v1.7.4** across 388 TLA+ checks (including 124 complete graph matches) and 53 fresh-translation checks against `pcal.trans` across eleven upstream PlusCal algorithms. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
+- **489/489 configurations matched Java TLC v1.7.4** across 436 TLA+ checks (including 144 complete graph matches) and 53 fresh-translation checks against `pcal.trans` across eleven upstream PlusCal algorithms. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and switch between safe and faulty models (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
+
+Try **[Simulate] Two-Phase Commit (24 RMs, Early Commit)** in Studio. The preset opens the [seeded simulation](#seeded-safety-simulation) with coverage enabled. The 23 presets comprise 22 checker examples and this simulation.
 
 ## Diagnose three protocol failures
 
@@ -28,7 +30,7 @@ Run `python -u demo/verify_tlc.py` for the differential suite including these pa
 
 ## Official Java TLC `v1.7.4` Differential Oracle
 
-Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the representative configuration for each of the 84 upstream entries in the 388-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
+Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the representative configuration for each of the 92 upstream entries in the 436-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
 
 | Upstream model | Matched configurations | Verdict | Distinct states | Generated states | Depth | Witness states |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
@@ -116,17 +118,25 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay both s
 | MCWriteThroughCache (P1A1V1Q1) | 9/9 | OK | 26 | 68 | 8 | — |
 | MCLiveWriteThroughCache (P1A1V1Q1) | 9/9 | OK | 26 | 68 | 8 | — |
 | MCLiveInternalMemory (P1A1V1) | 6/6 | OK | 6 | 9 | 4 | — |
-| **Upstream TLA+ subtotal** | **357/357** | | | | | |
+| aba_asyn_byz (N2, T = F = 0) | 2/2 | OK | 170 | 1,116 | 15 | — |
+| AllocatorImplementation (C2R1) | 6/6 | OK | 49 | 97 | 10 | — |
+| AllocatorRefinement (C3R2) | 8/8 | OK | 1,690 | 5,854 | 7 | — |
+| Barriers (N2) | 5/5 | OK | 75 | 113 | 29 | — |
+| MCFlashWithMutexLive (N2D2) | 6/6 | OK | 8,096 | 30,196 | 21 | — |
+| MCVoting (A3V2B1) | 9/9 | OK | 40 | 151 | 6 | — |
+| MultiPaxos_MC (N1W1B2) | 3/3 | OK | 23 | 29 | 8 | — |
+| SingleLaneBridge (R1L1B2) | 9/9 | OK | 33 | 91 | 11 | — |
+| **Upstream TLA+ subtotal** | **405/405** | | | | | |
 
 Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` case matches on verdict, four witness states and the loop anchor. The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
 
-The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All 388 TLA+ configurations match verdicts and search counters, including 357 configurations across 84 upstream models. The 124 graph checks (82 T4, eight T7, eight T8, ten T11 and sixteen T12) compare complete assignments, initial states, and directed edges. The original replicated-log configuration checks both AllExtending and InSync. The checkers report the expected InSync violation with different quotient lassos.
+The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All 436 TLA+ configurations match verdicts and search counters, including 405 configurations across 92 upstream models. The 144 graph checks (82 T4, eight T7, eight T8, ten T11, sixteen T12 and twenty T13) compare complete assignments, initial states, and directed edges. The original replicated-log configuration checks both AllExtending and InSync. The checkers report the expected InSync violation with different quotient lassos.
 
-Across both suites, 435 cases match all counters and witness metrics. Six counterexample cases allow different valid lassos or different exploration prefixes up to the first safety violation. All 44 new T12 cases match exactly.
+Across both suites, 483 cases match all counters and witness metrics. Six counterexample cases allow different valid lassos or different exploration prefixes up to the first safety violation. All 48 new [T13 cases](demo/specs/upstream/README.md#t13-additions) match exactly.
 
 [The oracle manifest](demo/oracle_cases.json) lists the expected TLA+, PlusCal and graph comparison IDs. Both discovery and completed checks must match those lists, including when a configuration goes missing or a duplicate replaces another case. Only the six IDs in `ALLOWED_DIFFERENCES` in [verify_tlc.py](demo/verify_tlc.py) may differ on the metrics described above. An exact match on any of those cases also passes. CI runs `python demo/verify_tlc.py --shard 1/2` and `--shard 2/2` in parallel. Each has a 30-minute limit. The other matrix jobs have 15 minutes each. The verify gate requires the entire matrix to pass.
 
-The verifier checks discovery against the full manifest before alternating sorted IDs, with graph runs first in the TLA+ suite. Each shard gets 194 TLA+ cases including 62 graphs, plus 27 or 26 fresh translations. Shard reports go to `demo/out/shard-1-of-2/` and `demo/out/shard-2-of-2/`. For fresh translations alone, use `--pluscal-only` with or without a shard.
+The verifier checks discovery against the full manifest before alternating sorted IDs. TLA+ graph runs come first. Within each group, local and upstream models sort together by name without the `upstream/` prefix, with full IDs breaking ties. Each shard gets 218 TLA+ cases including 72 graphs, plus 27 or 26 fresh translations. Of these, 24 runs and ten graphs per shard are new in T13. Shard reports go to `demo/out/shard-1-of-2/` and `demo/out/shard-2-of-2/`. For fresh translations alone, use `--pluscal-only` with or without a shard.
 
 The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 53-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
 
@@ -159,7 +169,7 @@ For a counter instrumented as `x`, an execution that observes two states can use
 }
 ```
 
-Library callers can use `export_trace_itf_json(result)`, `Simulation::trace_itf_json()`, `parse_trace_itf_json(json)`, and `validate_trace_sources(tla, json, cfg_source=cfg)`. In the browser studio, download ITF from the checker or debugger. Open **Trace Replay** to upload a file, paste JSON or use the current checker trace. The panel uses the TLA+ and cfg editors and keeps the data in the browser.
+Library callers can use `export_trace_itf_json(result)`, `Simulation::trace_itf_json()`, `parse_trace_itf_json(json)`, and `validate_trace_sources(tla, json, cfg_source=cfg)`. In the browser studio, download ITF from the checker, simulator or debugger. Open **Trace Replay** to upload a file, paste JSON or use the current checker or simulation trace. The panel uses the TLA+ and cfg editors and keeps the data in the browser.
 
 The encoder preserves raw values with `#bigint`, `#set`, `#tup` and `#map`, including under `ALIAS`. The decoder also accepts ordinary ITF sequences and records, optional `params` and metadata. The TLA+ runtime accepts signed 64-bit integers. Producer-supplied strings remain strings by default. moon-tla records its TLC model values in per-state metadata. Apalache's typed import additionally needs producer-supplied `varTypes`. [Apalache ITF ADR](https://apalache-mc.org/docs/adr/015adr-trace.html)
 
@@ -258,6 +268,7 @@ python3 demo/benchmark_liveness.py --baseline-bin PATH_TO_PRIOR_BINARY --repeats
 
 See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic conformance matrix and known gaps. Highlights include
 - **Custom modules and higher-order operators**: `EXTENDS` loads sibling or supplied modules transitively and preserves `LOCAL` scope. Finite models can use named operator arguments, `LAMBDA`, `SortSeq`, recursive finite function definitions, and additional bag operators.
+- **CommunityModules extensions** in T13 include `ReduceSet`, `MapThenSumSet` and `FlattenSet`. Edit sequences with `InsertAt`, `RemoveAt` and `ReplaceAll`, search with `SelectLastInSeq` and `SelectLastInSubSeq`, or enumerate `Suffixes` and contiguous `SubSeqs`. Functions supports `Inverse`, `AntiFunction`, `Injection`, `Surjection`, `Bijection`, `ExistsInjection`, `ExistsSurjection` and `ExistsBijection`. [Definitions and bounds](docs/conformance.md#t13) · [Equivalence tests](t13_extensions_test.mbt)
 - **Higher-order folds** in `Folds`, `FiniteSetsExt`, `Functions` and `SequencesExt`. Pass a named operator, a local definition or a capturing `LAMBDA` to `FoldSet`, `FoldFunction`, `FoldFunctionOnSet`, `MapThenFoldSet`, `FoldSeq`, `FoldLeft`, `FoldRight` or `Quantify`. For example, `FoldLeft(LAMBDA a,x: 10*a+x, 0, <<1,2,3>>)` evaluates to 123. The pinned definitions use `kSubset(k,S)` and `SelectInSubSeq(seq,from,to,P)`. The convenience forms `Ksubsets(S,k)` and `SelectInSubSeq(seq,P)` are also available. The latter searches the whole sequence like `SelectInSeq`, returning a one-based index or zero. Other additions include `ReplaceAt`, `Remove` and `SetToSeqs`. [Ordering and enumeration limits](docs/conformance.md#t12)
 - **Community extension operators** in `SequencesExt`, `FiniteSetsExt`, `Functions` and `Relation`, including `BoundedSeq`, `LongestCommonPrefix`, `Min`, `Max`, `Range` and finite relation closure. Supplied module sources can extend or replace the built-in subset.
 - **TLC state and action constraints and views**: `CONSTRAINT(S)` and `ACTION_CONSTRAINT(S)` restrict explored states and edges. `VIEW` projects the fingerprint while keeping concrete search values. `ALIAS` projects counterexample and debugger display fields. `POSTCONDITION` runs after a completed successful search and can read final counters through `TLCGet`.
@@ -336,7 +347,21 @@ moon-tla simulate demo/specs/RaftElection.tla --cfg demo/specs/RaftElection.cfg 
 
 ## Seeded safety simulation
 
-Use the source checkout for T12 features. The published 0.6.0 package predates this sprint. Build the CLI below or run `moon run --target native cmd/main -- simulate ...`. The Node.js CLI uses `process.getBuiltinModule` (tested on Node 24). Both WebAssembly targets use MoonBit's runner.
+In Studio select **Simulate**, set **Traces**, **Depth** (transitions) and **Seed**, then press **Ctrl+Enter**. The 24-RM example has at least 3²⁴ local-state combinations before the transaction manager decides. At seed 42 the timeline marks `TMCommit` at state 17. Only r17 and r21 have acknowledged. At state 18, r22 has committed and r3 has aborted. Check the **Action Coverage** tab, click **Replay trace** to revalidate the current path, or **Download ITF** to keep it. A clean sample displays **SAMPLED**. Run the model checker to cover all reachable states of a tractable finite model.
+
+```js
+const sample = MoonTla.simulateSpec(tla, cfg, {
+  traces: 50, maxDepth: 64, seed: 42, pluscal: false, coverage: true
+});
+if (sample.ok) {
+  const { seed, traces_run, sampled_states, distinct_states, longest_depth } = sample.result;
+  const replay = MoonTla.replayTrace(tla, cfg, sample.trace_itf);
+}
+```
+
+Omit `checkDeadlock` to respect the configuration. The API also accepts `max_depth` and `check_deadlock`. The result includes the verdict, trace and optional coverage. The response carries `diagnosis`, `trace_svg`, `trace_itf` (JSON string), text and Markdown reports. With `pluscal: true` it includes the translated source and maps coverage back to labels. Sampling produces a timeline without constructing a state-space graph.
+
+Use the source checkout for T12 and T13 features. The published 0.6.0 package predates both sprints. Build the CLI below or run `moon run --target native cmd/main -- simulate ...`. The Node.js CLI uses `process.getBuiltinModule` (tested on Node 24). Both WebAssembly targets use MoonBit's runner.
 
 ```bash
 moon-tla simulate demo/specs/TwoPhaseBuggy.tla --cfg demo/specs/TwoPhaseBuggyLarge.cfg \
@@ -410,7 +435,7 @@ python3 demo/build_web.py
 # Check the CommunityModules reference and sampled 24-RM counterexample
 python3 demo/test_t12.py
 
-# Compare the 388 TLA+ and 53 freshly translated PlusCal configurations
+# Compare the 436 TLA+ and 53 freshly translated PlusCal configurations
 python3 demo/test_oracle.py
 python3 demo/verify_tlc.py
 ```

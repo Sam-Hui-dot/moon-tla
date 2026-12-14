@@ -73,6 +73,14 @@
       background: var(--panel-2);
       color: var(--accent);
     }
+    #sim-options { display: flex; gap: 6px; flex-wrap: wrap; }
+    #sim-options input { width: 82px; }
+    #sim-options #sim-seed { width: 128px; }
+    #sim-note {
+      padding: 10px 14px; font-size: 12.5px; line-height: 1.5;
+      color: #bae6fd; background: #0c263c; border-bottom: 1px solid var(--border);
+    }
+    #spec-select { max-width: min(88vw, 390px); }
     .toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -256,7 +264,7 @@
       border-color: var(--accent);
       color: var(--text);
     }
-    .tab-actions { display: flex; gap: 6px; }
+    .tab-actions { display: flex; flex-wrap: wrap; gap: 6px; }
     .tab-actions button { font-size: 11.5px; padding: 4px 9px; }
 
     .output-body {
@@ -370,18 +378,24 @@
     <div class="toolbar">
       <select id="studio-mode" aria-label="Studio mode">
         <option value="check">Model Checker</option>
+        <option value="simulate">Simulate</option>
         <option value="debug">Interactive Debugger</option>
       </select>
       <select id="spec-select" aria-label="Protocol preset"></select>
       <button id="pair-toggle-btn" style="display:none;"></button>
-      <label class="chk">Max states
+      <div id="sim-options" hidden>
+        <label class="chk">Traces <input id="sim-traces" type="number" min="1" value="1" required></label>
+        <label class="chk">Depth <input id="sim-depth" type="number" min="0" value="20" required></label>
+        <label class="chk">Seed <input id="sim-seed" type="number" min="-2147483648" max="2147483647" value="1" required></label>
+      </div>
+      <label class="chk" id="limit-option">Max states
         <input id="max-states" type="number" min="100" max="500000" step="1000" value="50000" style="width:92px;" />
       </label>
       <label class="chk">
         <input id="chk-deadlock" type="checkbox" checked />
         Deadlock
       </label>
-      <label class="chk">
+      <label class="chk" id="symmetry-option">
         <input id="chk-symmetry" type="checkbox" checked />
         Symmetry
       </label>
@@ -425,11 +439,11 @@
           <div id="kpi-verdict" class="k-val">—</div>
         </div>
         <div class="kpi">
-          <div class="k-label">Distinct States</div>
+          <div class="k-label" id="states-label">Distinct States</div>
           <div id="kpi-states" class="k-val">—</div>
         </div>
         <div class="kpi">
-          <div class="k-label">Graph Diameter</div>
+          <div class="k-label" id="depth-label">Graph Diameter</div>
           <div id="kpi-diameter" class="k-val">—</div>
         </div>
         <div class="kpi">
@@ -438,10 +452,11 @@
         </div>
       </div>
 
+      <div id="sim-note" role="status" hidden></div>
       <div class="tabs" id="check-tabs">
         <div class="tab-btns">
-          <button class="tab-btn active" data-tab="trace">Counterexample Timeline (SVG)</button>
-          <button class="tab-btn" data-tab="graph">State-Space Graph (SVG)</button>
+          <button id="trace-tab" class="tab-btn active" data-tab="trace">Counterexample Timeline (SVG)</button>
+          <button id="graph-tab" class="tab-btn" data-tab="graph">State-Space Graph (SVG)</button>
           <button class="tab-btn" data-tab="diff">Step Diff Table</button>
           <button class="tab-btn" data-tab="report">Report (Text / MD / JSON)</button>
           <button class="tab-btn" data-tab="coverage">Action Coverage</button>
@@ -449,6 +464,7 @@
           <button class="tab-btn" data-tab="translation">Generated TLA+</button>
         </div>
         <div class="tab-actions">
+          <button id="replay-now" disabled>Replay trace</button>
           <button id="dl-itf-btn" disabled>Download ITF</button>
           <button id="dl-svg-btn">Download SVG</button>
           <button id="copy-md-btn">Copy Markdown</button>
@@ -526,6 +542,11 @@
       const dlSvgBtn = document.getElementById("dl-svg-btn");
       const copyMdBtn = document.getElementById("copy-md-btn");
       const mode = document.getElementById("studio-mode");
+      const simTraces = document.getElementById("sim-traces");
+      const simDepth = document.getElementById("sim-depth");
+      const simSeed = document.getElementById("sim-seed");
+      const simNote = document.getElementById("sim-note");
+      const replayNow = document.getElementById("replay-now");
       const debugBody = document.getElementById("debug-body");
       const startDebug = globalThis.createStudioDebugger(debugBody, downloadSvg, downloadItf);
       const dlItfBtn = document.getElementById("dl-itf-btn");
@@ -547,8 +568,25 @@
       let lastResponse = null;
       let currentSpecId = null;
 
-      function updateRunLabel() {
-        runBtn.textContent = mode.value === "debug"
+      function updateModeControls() {
+        const simulating = mode.value === "simulate";
+        const debugging = mode.value === "debug";
+        document.getElementById("sim-options").hidden = !simulating;
+        document.getElementById("limit-option").hidden = simulating;
+        document.getElementById("symmetry-option").hidden = simulating || debugging;
+        document.getElementById("check-metrics").hidden = debugging;
+        document.getElementById("check-tabs").hidden = debugging;
+        document.getElementById("coverage-option").hidden = debugging;
+        document.getElementById("graph-tab").hidden = simulating;
+        document.getElementById("trace-tab").textContent = simulating ? "Trace (SVG)" : "Counterexample Timeline (SVG)";
+        document.getElementById("states-label").textContent = simulating ? "Sampled / Distinct" : "Distinct States";
+        document.getElementById("depth-label").textContent = simulating ? "Longest Depth" : "Graph Diameter";
+        outputBody.hidden = debugging;
+        debugBody.hidden = !debugging;
+        simNote.hidden = !simulating;
+        runBtn.textContent = simulating
+          ? "Simulate (Ctrl+Enter)"
+          : debugging
           ? "Start Debugger (Ctrl+Enter)"
           : chkPlusCal.checked
           ? "Translate and Check (Ctrl+Enter)"
@@ -573,17 +611,26 @@
       function loadPreset(id) {
         const spec = byId.get(id) || SAMPLES[0];
         if (!spec) return;
+        if (spec.simulation) {
+          mode.value = "simulate";
+          simTraces.value = spec.simulation.traces;
+          simDepth.value = spec.simulation.maxDepth;
+          simSeed.value = spec.simulation.seed;
+          chkCoverage.checked = true;
+        } else if (byId.get(currentSpecId)?.simulation && mode.value === "simulate") {
+          mode.value = "check";
+        }
         currentSpecId = spec.id;
         specSelect.value = spec.id;
         specBadge.textContent = spec.tag;
         specDesc.textContent = spec.description;
-        tlaFilename.textContent = spec.id + ".tla";
-        cfgFilename.textContent = spec.id + ".cfg";
+        tlaFilename.textContent = (spec.source || spec.id) + ".tla";
+        cfgFilename.textContent = (spec.config || spec.id) + ".cfg";
         tlaEditor.value = spec.tla;
         cfgEditor.value = spec.cfg;
         chkDeadlock.checked = spec.check_deadlock !== false;
         chkPlusCal.checked = Boolean(spec.pluscal);
-        updateRunLabel();
+        updateModeControls();
 
         if (spec.pair && byId.has(spec.pair)) {
           const target = byId.get(spec.pair);
@@ -607,6 +654,7 @@
 
       function classifyStatus(res) {
         const t = res.status_text || "";
+        if (res.traces_run !== undefined && t.startsWith("No errors")) return ["SAMPLED", "k-ok"];
         if (t.startsWith("No errors")) return ["PASS", "k-ok"];
         if (t.startsWith("Deadlock")) return ["DEADLOCK", "k-warn"];
         if (t.startsWith("Temporal")) return ["LIVENESS", "k-live"];
@@ -616,7 +664,7 @@
 
       function renderCoverage(coverage) {
         if (!coverage) {
-          outputBody.textContent = "Enable Action coverage and run the checker.";
+          outputBody.textContent = "Enable Action coverage and run again.";
           return;
         }
         const pct = fraction => (fraction * 100).toFixed(1) + "%";
@@ -757,9 +805,18 @@
         }
       }
 
+      function clearReplayResult() {
+        replayDownload.disabled = true;
+        replayStatus.textContent = "";
+        replaySteps.replaceChildren();
+        replaySvg.replaceChildren();
+        replayImage = "";
+      }
+
       function runCheck() {
+        clearReplayResult();
         if (mode.value === "debug") {
-          dlItfBtn.disabled = reuseTrace.disabled = true;
+          dlItfBtn.disabled = replayNow.disabled = reuseTrace.disabled = true;
           return startDebug(tlaEditor.value, cfgEditor.value, {
             pluscal: chkPlusCal.checked, maxChoices: Number(maxStatesInput.value),
           });
@@ -767,8 +824,11 @@
         const maxStates = Math.max(100, parseInt(maxStatesInput.value || "50000", 10));
         const t0 = performance.now();
         const api = globalThis.MoonTla;
-        const check = chkPlusCal.checked ? api.checkPlusCal : api.checkSpec;
+        const simulating = mode.value === "simulate";
+        const check = simulating ? api.simulateSpec : chkPlusCal.checked ? api.checkPlusCal : api.checkSpec;
         lastResponse = check(tlaEditor.value, cfgEditor.value, {
+          pluscal: chkPlusCal.checked,
+          traces: simTraces.valueAsNumber, maxDepth: simDepth.valueAsNumber, seed: simSeed.valueAsNumber,
           maxStates,
           maxGraphNodes: 80,
           checkDeadlock: chkDeadlock.checked,
@@ -777,7 +837,12 @@
         });
         const elapsed = performance.now() - t0;
         // The translation and lint views can return before rendering a trace.
-        dlItfBtn.disabled = reuseTrace.disabled = !lastResponse.ok || !lastResponse.trace_itf;
+        dlItfBtn.disabled = replayNow.disabled = reuseTrace.disabled = !lastResponse.ok || !lastResponse.trace_itf;
+        const sample = lastResponse.result;
+        simNote.textContent = simulating && sample
+          ? `Seed ${sample.seed} · ${sample.traces_run}/${sample.traces} traces · depth limit ${sample.max_depth}. ` +
+            "Safety samples only. Liveness and fairness are unchecked."
+          : "";
         kpiTime.textContent = `${elapsed.toFixed(1)} ms`;
 
         if (!lastResponse.ok) {
@@ -791,8 +856,8 @@
           kpiVerdict.textContent = label;
           kpiVerdict.className = "k-val " + cls;
           const symNote = r.symmetry_applied ? " [SYM]" : "";
-          kpiStates.textContent = `${r.distinct_states} (${r.transitions} edges)${symNote}`;
-          kpiDiameter.textContent = `${r.diameter}`;
+          kpiStates.textContent = simulating ? `${r.sampled_states} / ${r.distinct_states}` : `${r.distinct_states} (${r.transitions} edges)${symNote}`;
+          kpiDiameter.textContent = String(simulating ? r.longest_depth : r.diameter);
         }
         renderActiveTab();
       }
@@ -819,15 +884,19 @@
       });
 
       runBtn.addEventListener("click", runCheck);
-      chkPlusCal.addEventListener("change", updateRunLabel);
+      chkPlusCal.addEventListener("change", updateModeControls);
       mode.addEventListener("change", () => {
-        const debugging = mode.value === "debug";
-        document.getElementById("check-metrics").hidden = debugging;
-        document.getElementById("check-tabs").hidden = debugging;
-        document.getElementById("coverage-option").hidden = debugging;
-        outputBody.hidden = debugging;
-        debugBody.hidden = !debugging;
-        updateRunLabel();
+        selectTab("trace");
+        updateModeControls();
+        clearReplayResult();
+        // Switching out of the 24-RM demo must not silently start a large BFS.
+        if (mode.value === "check" && byId.get(currentSpecId)?.simulation) {
+          lastResponse = null;
+          dlItfBtn.disabled = replayNow.disabled = reuseTrace.disabled = true;
+          for (const metric of [kpiVerdict, kpiStates, kpiDiameter, kpiTime]) metric.textContent = "—";
+          outputBody.textContent = "Large model. Reduce the RM set or set a small state limit before running the checker.";
+          return;
+        }
         runCheck();
       });
       document.addEventListener("keydown", (e) => {
@@ -864,23 +933,32 @@
 
       dlItfBtn.addEventListener("click", () => downloadItf(lastResponse.trace_itf, "trace"));
       reuseTrace.addEventListener("click", () => {
+        clearReplayResult();
         replaySource.value = JSON.stringify(JSON.parse(lastResponse.trace_itf), null, 2);
+      });
+      replayNow.addEventListener("click", () => {
+        const panel = document.getElementById("replay-panel");
+        panel.open = true;
+        reuseTrace.click();
+        document.getElementById("replay-run").click();
+        replayStatus.scrollIntoView({ block: "center" });
       });
       document.getElementById("replay-file").addEventListener("change", async ({ target }) => {
         if (!target.files.length) return;
         try {
           replaySource.value = await target.files[0].text();
-          replayStatus.textContent = "";
+          clearReplayResult();
         } catch (error) {
           replayStatus.textContent = error.message;
         }
       });
+      replaySource.addEventListener("input", clearReplayResult);
       replayDownload.addEventListener("click", () => downloadSvg(replayImage, "replay"));
       document.getElementById("replay-run").addEventListener("click", () => {
         const response = globalThis.MoonTla.replayTrace(tlaEditor.value, cfgEditor.value, replaySource.value, {
           pluscal: chkPlusCal.checked,
           allowStutter: document.getElementById("replay-stutter").checked,
-          maxCandidates: Number(maxStatesInput.value),
+          maxCandidates: mode.value === "simulate" ? 100000 : Number(maxStatesInput.value),
         });
         replaySteps.replaceChildren();
         replaySvg.replaceChildren();

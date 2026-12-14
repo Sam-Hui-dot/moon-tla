@@ -100,13 +100,13 @@ async fn cmd_simulate(args : Array[String], random : Bool) -> Int32 {
       }
       "text" =>
         "Sampled \{sample.traces_run} trace(s), seed \{seed}\n" +
-        @moon-tla.render_result_text(result)
+        @moon-tla.render_result_text(result, sampled=true)
       "svg" | "trace-svg" => {
         let root_step = match diagnosis {
           Some(d) => d.root_step
           None => None
         }
-        @moon-tla.render_trace_svg(result, root_step~)
+        @moon-tla.render_trace_svg(result, root_step~, sampled=true)
       }
       "itf" => @moon-tla.export_trace_itf_json(result)
       _ =>

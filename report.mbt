@@ -1,12 +1,21 @@
 ///|
 /// Render a TLC-compatible plain-text diagnostic report for terminal output.
-pub fn render_result_text(result : CheckResult) -> String {
+pub fn render_result_text(
+  result : CheckResult,
+  sampled~ : Bool = false,
+) -> String {
   let sb = StringBuilder()
   sb.write_string("Module: \{result.module_name}\n")
   sb.write_string("Status: \{result.status_text}\n")
-  sb.write_string(
-    "Stats:  distinct_states=\{result.distinct_states}, states_generated=\{result.states_generated}, diameter=\{result.diameter}, transitions=\{result.transitions}\n",
-  )
+  if sampled {
+    sb.write_string(
+      "Stats:  distinct_states=\{result.distinct_states}, sampled_states=\{result.states_generated}, longest_depth=\{result.diameter-1}, transitions=\{result.transitions}\n",
+    )
+  } else {
+    sb.write_string(
+      "Stats:  distinct_states=\{result.distinct_states}, states_generated=\{result.states_generated}, diameter=\{result.diameter}, transitions=\{result.transitions}\n",
+    )
+  }
   if !result.invariants_checked.is_empty() {
     let invs = result.invariants_checked.join(", ")
     sb.write_string("Invariants: \{invs}\n")
@@ -52,13 +61,21 @@ pub fn render_result_text(result : CheckResult) -> String {
 
 ///|
 /// Render a GitHub-flavored Markdown report summarizing model-checking stats and any counterexample trace.
-pub fn render_result_markdown(result : CheckResult) -> String {
+pub fn render_result_markdown(
+  result : CheckResult,
+  sampled~ : Bool = false,
+) -> String {
   let sb = StringBuilder()
   sb.write_string("# moon-tla Report: `\{result.module_name}`\n\n")
   sb.write_string("- **Status**: \{result.status_text}\n")
   sb.write_string("- **Distinct States**: `\{result.distinct_states}`\n")
-  sb.write_string("- **States Generated**: `\{result.states_generated}`\n")
-  sb.write_string("- **Graph Diameter**: `\{result.diameter}`\n")
+  if sampled {
+    sb.write_string("- **Sampled States**: `\{result.states_generated}`\n")
+    sb.write_string("- **Longest Depth**: `\{result.diameter-1}`\n")
+  } else {
+    sb.write_string("- **States Generated**: `\{result.states_generated}`\n")
+    sb.write_string("- **Graph Diameter**: `\{result.diameter}`\n")
+  }
   sb.write_string("- **Transitions**: `\{result.transitions}`\n")
   if !result.invariants_checked.is_empty() {
     let invs = result.invariants_checked.join(", ")
@@ -69,7 +86,13 @@ pub fn render_result_markdown(result : CheckResult) -> String {
     sb.write_string("- **Properties**: `\{props}`\n")
   }
   if !result.trace.is_empty() {
-    sb.write_string("\n## Counterexample Trace\n\n")
+    sb.write_string(
+      if result.status == Ok {
+        "\n## Sampled Trace\n\n"
+      } else {
+        "\n## Counterexample Trace\n\n"
+      },
+    )
     sb.write_string("| Step | Action | Changed Variables | Full State |\n")
     sb.write_string("| ---: | --- | --- | --- |\n")
     for step in result.trace {

@@ -47,8 +47,14 @@ fn status_palette(status : CheckStatus) -> (String, String, String) {
 pub fn render_trace_svg(
   result : CheckResult,
   root_step~ : Int32? = None,
+  sampled~ : Bool = false,
 ) -> String {
-  render_timeline_svg(result, status_palette(result.status), root_step~)
+  let palette = if sampled && result.status == Ok {
+    ("SAMPLED", "#38bdf8", "#0c4a6e")
+  } else {
+    status_palette(result.status)
+  }
+  render_timeline_svg(result, palette, root_step~, sampled~)
 }
 
 ///|
@@ -56,6 +62,7 @@ fn render_timeline_svg(
   result : CheckResult,
   palette : (String, String, String),
   root_step~ : Int32? = None,
+  sampled~ : Bool = false,
 ) -> String {
   let width = 880
   let pad = 24
@@ -161,8 +168,13 @@ fn render_timeline_svg(
   sb.write_string(
     "<text x=\"214\" y=\"35\" font-family=\"ui-sans-serif,system-ui,sans-serif\" font-size=\"16\" font-weight=\"700\" fill=\"#f8fafc\">\{xml_escape(result.module_name)} — \{xml_escape(truncate_str(result.status_text, 56))}</text>\n",
   )
+  let metric = if sampled {
+    "longest_depth=\{result.diameter-1}"
+  } else {
+    "diameter=\{result.diameter}"
+  }
   sb.write_string(
-    "<text x=\"24\" y=\"65\" font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"12\" fill=\"#94a3b8\">trace=\{result.trace.length()} states (\{result.trace.length() - 1} steps)   distinct=\{result.distinct_states}   diameter=\{result.diameter}   transitions=\{result.transitions}</text>\n",
+    "<text x=\"24\" y=\"65\" font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"12\" fill=\"#94a3b8\">trace=\{result.trace.length()} states (\{result.trace.length() - 1} steps)   distinct=\{result.distinct_states}   \{metric}   transitions=\{result.transitions}</text>\n",
   )
 
   // Render cards and arrows

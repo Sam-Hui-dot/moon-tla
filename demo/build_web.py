@@ -53,6 +53,16 @@ PRESET_META = [
         "description": "1-line defect injected in TMCommit: transaction manager commits as soon as any RM prepares instead of requiring all RMs, allowing one RM to commit while another aborts.",
     },
     {
+        "id": "TwoPhaseBuggyLarge",
+        "source": "TwoPhaseBuggy",
+        "title": "Two-Phase Commit (24 RMs, Early Commit)",
+        "tag": "Simulate",
+        "simulation": {"traces": 50, "maxDepth": 64, "seed": 42},
+        "description": "24 resource managers give at least 3^24 possible local-state combinations. "
+                       "Seed 42 catches an early TMCommit on the first trace. "
+                       "Inspect the highlighted guard, then replay the conflicting decisions.",
+    },
+    {
         "id": "TwoPhase",
         "title": "Two-Phase Commit (Safe)",
         "tag": "Safe",
@@ -258,7 +268,53 @@ def main() -> None:
         "const badSource = M.checkPlusCal('---- MODULE NoAlgorithm ----\\n====', '');\n"
         "if (badSource.ok || !badSource.error || 'translated_tla' in badSource) fail('unexpected translation on invalid input');\n"
         "const patterns = {RaftSplitBrainBuggy:'raft_double_vote', TwoPhaseBuggy:'two_phase_early_commit', StarvationBuggy:'starvation_lasso'};\n"
+        "const assert = require('node:assert/strict');\n"
+        "assert.equal(MOON_TLA_SAMPLES.filter(s => !s.simulation).length, 22);\n"
+        "assert.ok(MOON_TLA_SAMPLES.find(s => s.id === 'TwoPhaseBuggyLarge')?.simulation);\n"
+        "const sim = M.simulateSpec;\n"
+        "const opts = {traces:3, maxDepth:1, seed:0, coverage:true};\n"
+        "const sampled = sim(simple, '', opts);\n"
+        "assert.equal(sampled.diagnosis, null);\n"
+        "assert.match(sampled.trace_svg, /SAMPLED/);\n"
+        "assert.match(sampled.markdown, /Sampled Trace/);\n"
+        "assert.doesNotMatch(sampled.markdown, /Counterexample|Graph Diameter/);\n"
+        "const sr = sampled.result;\n"
+        "assert.deepEqual([sr.seed,sr.traces_run,sr.sampled_states,sr.distinct_states,sr.longest_depth], [0,3,6,2,1]);\n"
+        "assert.equal(sr.coverage.complete, false);\n"
+        "assert.equal(sim(simple,'',{max_depth:0}).result.trace.length, 1);\n"
+        "assert.equal(sim(simple,'',{traces:0}).ok, false);\n"
+        "assert.equal(sim(simple,'',{seed:2147483648}).ok, false);\n"
+        "assert.equal(sim(simple,'',{maxDepth:-1}).ok, false);\n"
+        "assert.equal(sim(simple,'',{maxDepth:1.5}).ok, false);\n"
+        "assert.match(sim(simple,'CHECK_DEADLOCK FALSE',{checkDeadlock:true}).result.status_text, /Deadlock/);\n"
+        "assert.match(sim(simple,'',{check_deadlock:false}).result.status_text, /No errors/);\n"
+        "assert.match(sim(simple,'CHECK_DEADLOCK FALSE').result.status_text, /No errors/);\n"
+        "const pc = sim(fair,'',{...opts,pluscal:true});\n"
+        "assert.equal(pc.translated_tla, defaultSpec.translated_tla);\n"
+        "assert.ok(pc.result.coverage.actions.some(row => row.source?.label === 'Start'));\n"
+        "assert.equal(sim(fair,'SPECIFICATION',{pluscal:true}).translated_tla, pc.translated_tla);\n"
+        "console.log('WEB_SIMULATE_API_OK');\n"
         "for (const s of globalThis.MOON_TLA_SAMPLES) {\n"
+        "  if (s.simulation) {\n"
+        "    const run = () => sim(s.tla, s.cfg, {...s.simulation, coverage:true});\n"
+        "    const t = performance.now(), response = run(), ms = performance.now() - t;\n"
+        "    assert.deepEqual(response, run());\n"
+        "    const {result:r, diagnosis:d, trace_itf:itf, trace_svg:svg} = response;\n"
+        "    assert.deepEqual(r.status, ['InvariantViolation','TCConsistent']);\n"
+        "    assert.deepEqual([r.seed,r.traces_run,r.sampled_states,r.longest_depth,r.trace.length], [42,1,18,17,18]);\n"
+        "    assert.equal(d.kind, 'two_phase_early_commit');\n"
+        "    assert.equal(d.root_step, 17);\n"
+        "    assert.equal(r.trace[d.root_step-1].action, 'TMCommit');\n"
+        "    assert.match(svg, /\\[ROOT CAUSE\\]/);\n"
+        "    assert.equal(r.coverage.actions.reduce((n,a) => n+a.hits,0), r.sampled_states);\n"
+        "    assert.equal(JSON.parse(itf).states.length, r.trace.length);\n"
+        "    assert.ok(M.replayTrace(s.tla, s.cfg.replace(' TCConsistent',''), itf).result.valid);\n"
+        "    const failure = M.replayTrace(s.tla, s.cfg, itf).result.failure;\n"
+        "    assert.equal(failure.step, 17);\n"
+        "    assert.match(failure.reason, /TCConsistent/);\n"
+        "    console.log('WEB_SIMULATE_OK', s.id, ms.toFixed(1)+' ms', 'distinct='+r.distinct_states, d.summary);\n"
+        "    continue;\n"
+        "  }\n"
         "  const check = s.pluscal ? M.checkPlusCal : M.checkSpec;\n"
         "  const res = check(s.tla, s.cfg, { maxStates: 100000, maxGraphNodes: 80 });\n"
         "  if (!res.ok) throw new Error('web checkSpec failed for ' + s.id + ': ' + res.error);\n"

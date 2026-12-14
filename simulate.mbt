@@ -184,25 +184,45 @@ pub fn simulate_from_sources(
   pluscal~ : Bool = false,
   extra_module_sources~ : Array[String] = [],
 ) -> SimulationResult raise TlaError {
+  if pluscal {
+    let (translated, origins) = translate_pluscal_mapped(source)
+    return simulate_translated_pluscal(
+      translated,
+      origins,
+      cfg,
+      options~,
+      extra_module_sources~,
+    )
+  }
   let config = parse_cfg(cfg)
-  let config = if pluscal &&
-    config.specification is None &&
+  simulate_spec(
+    load_source_modules(source, extra_module_sources),
+    config,
+    options~,
+  )
+}
+
+///|
+/// Run an existing translation with its label map, including the default Spec.
+pub fn simulate_translated_pluscal(
+  translated : String,
+  origins : PlusCalSourceMap,
+  cfg : String,
+  options~ : SimulationOptions = simulation_options(),
+  extra_module_sources~ : Array[String] = [],
+) -> SimulationResult raise TlaError {
+  let config = parse_cfg(cfg)
+  let config = if config.specification is None &&
     config.init is None &&
     config.next is None {
     { ..config, specification: Some("Spec"), }
   } else {
     config
   }
-  let (source, origins) = if pluscal {
-    let (translated, map) = translate_pluscal_mapped(source)
-    (translated, Some(map))
-  } else {
-    (source, None)
-  }
   simulate_spec(
-    load_source_modules(source, extra_module_sources),
+    load_source_modules(translated, extra_module_sources),
     config,
     options~,
-    origins?,
+    origins~,
   )
 }

@@ -24,6 +24,15 @@ class OracleCoverageTest(unittest.TestCase):
         full = inventory(None)
         self.assertEqual(full, inventory((1, 1)))
         left, right = [inventory(verify_tlc.parse_shard(part)) for part in ("1/2", "2/2")]
+        self.assertEqual({group: len(ids) for group, ids in full.items()},
+                         {"tla": 436, "graphs": 144, "pluscal": 53})
+        self.assertEqual([len(part["tla"]) + len(part["pluscal"]) for part in (left, right)],
+                         [245, 244])
+        for part in (left, right):
+            added = [name for name in part["tla"]
+                     if name.removeprefix("upstream/").split(".")[0] in verify_tlc.T13_MODELS]
+            self.assertEqual(len(added), 24)
+            self.assertEqual(len(set(added) & set(part["graphs"])), 10)
         for group, names in full.items():
             with self.subTest(group=group):
                 self.assertLessEqual(abs(len(left[group]) - len(right[group])), 1)

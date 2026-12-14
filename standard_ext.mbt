@@ -11,15 +11,32 @@ pub fn is_extension_module(name : String) -> Bool {
 fn extension_arity(name : String) -> Int32? {
   match name {
     "MapThenFoldSet" => Some(5)
-    "FoldFunctionOnSet" | "SelectInSubSeq" => Some(4)
+    "FoldFunctionOnSet" | "SelectInSubSeq" | "SelectLastInSubSeq" => Some(4)
     "FoldSet"
     | "FoldFunction"
     | "FoldSeq"
     | "FoldLeft"
     | "FoldRight"
+    | "Inverse"
+    | "InsertAt"
+    | "ReplaceAll"
+    | "ReduceSet"
     | "ReplaceAt" => Some(3)
+    "RemoveAt"
+    | "SelectLastInSeq"
+    | "MapThenSumSet"
+    | "Injection"
+    | "Surjection"
+    | "Bijection"
+    | "ExistsInjection"
+    | "ExistsSurjection"
+    | "ExistsBijection" => Some(2)
     "Ksubsets" | "kSubset" | "Quantify" | "SelectInSeq" | "Remove" => Some(2)
-    "SetToSeqs"
+    "FlattenSet"
+    | "Suffixes"
+    | "SubSeqs"
+    | "AntiFunction"
+    | "SetToSeqs"
     | "ToSet"
     | "Reverse"
     | "Front"
@@ -68,6 +85,18 @@ fn eval_extension_call(
     return None
   }
   match name {
+    "ReduceSet" =>
+      return Some(eval_fold(ctx, "FoldSet", [args[0], args[2], args[1]]))
+    "FlattenSet" => return Some(eval_expr(ctx, Unary(Union, args[0])))
+    "MapThenSumSet" => {
+      let mapper = ctx.operator_arg(args[0], 1)
+      let items = expect_set(eval_expr(ctx, args[1]), name)
+      let mut total = 0L
+      for item in choice_order(items) {
+        total += expect_int(ctx.apply_unary(mapper, item), name)
+      }
+      return Some(Int(total))
+    }
     "MapThenFoldSet"
     | "FoldSet"
     | "FoldFunction"
@@ -111,6 +140,33 @@ fn eval_extension_call(
       let item = eval_expr(ctx, args[1])
       Tuple(seq.filter(x => x != item))
     }
+    "RemoveAt" | "InsertAt" => {
+      let seq = expect_tuple(first, name)
+      let i = expect_int(eval_expr(ctx, args[1]), name)
+      let n = seq.length().to_int64()
+      // RemoveAt uses SubSeq(s,1,i-1) followed by SubSeq(s,i+1,n).
+      if name == "RemoveAt" && (i == 0L || i == n + 1L) {
+        return Some(first)
+      }
+      guard i >= 1L && i <= n + 1L else {
+        raise EvalError("\{name} index \{i} out of range")
+      }
+      let index = i.to_int() - 1
+      let out = seq[:index].to_owned()
+      if name == "InsertAt" {
+        out.push(eval_expr(ctx, args[2]))
+        out.append(seq[index:].to_owned())
+      } else {
+        out.append(seq[index + 1:].to_owned())
+      }
+      Tuple(out)
+    }
+    "ReplaceAll" => {
+      let seq = expect_tuple(first, name)
+      let old = eval_expr(ctx, args[1])
+      let replacement = eval_expr(ctx, args[2])
+      Tuple(seq.map(x => if x == old { replacement } else { x }))
+    }
     "ReplaceAt" => {
       let seq = expect_tuple(first, name)
       let index = expect_int(eval_expr(ctx, args[1]), name)
@@ -121,7 +177,10 @@ fn eval_extension_call(
       }
       replace_function_value(first, Int(index), _ => item)
     }
-    "SelectInSeq" | "SelectInSubSeq" => {
+    "SelectInSeq"
+    | "SelectInSubSeq"
+    | "SelectLastInSeq"
+    | "SelectLastInSubSeq" => {
       let seq = expect_tuple(first, name)
       let n = seq.length().to_int64()
       let (lo, hi) = if args.length() == 4 {
@@ -141,9 +200,11 @@ fn eval_extension_call(
           "\{name} range \{lo}..\{hi} outside sequence domain 1..\{n}",
         )
       }
+      let last = name == "SelectLastInSeq" || name == "SelectLastInSubSeq"
       let mut found = 0L
       for i in (lo.to_int() - 1)..<hi.to_int() {
-        if expect_bool(ctx.apply_unary(pred, seq[i]), name) && found == 0L {
+        if expect_bool(ctx.apply_unary(pred, seq[i]), name) &&
+          (last || found == 0L) {
           found = i.to_int64() + 1L
         }
       }
@@ -151,7 +212,28 @@ fn eval_extension_call(
     }
     "ToSet" => make_set(expect_tuple(first, name))
     "Reverse" => Tuple(expect_tuple(first, name).rev())
-    "Front" | "Last" | "Prefixes" => {
+    "Suffixes" | "SubSeqs" | "Prefixes" => {
+      let seq = expect_tuple(first, name)
+      let n = seq.length().to_int64()
+      let all = name == "SubSeqs"
+      guard n <= 1413L && (!all || n * (n + 1L) * (n + 2L) / 6L <= 1000000L) else {
+        raise EvalError("\{name} exceeds 1000000 sequence entries")
+      }
+      let out : Array[TlaVal] = [Tuple([])]
+      for i in 0..<seq.length() {
+        if all {
+          for j in (i + 1)..<(seq.length() + 1) {
+            out.push(Tuple(seq[i:j].to_owned()))
+          }
+        } else if name == "Suffixes" {
+          out.push(Tuple(seq[i:].to_owned()))
+        } else {
+          out.push(Tuple(seq[:i + 1].to_owned()))
+        }
+      }
+      normalize_set(out)
+    }
+    "Front" | "Last" => {
       let seq = expect_tuple(first, name)
       match name {
         "Last" => {
@@ -160,11 +242,7 @@ fn eval_extension_call(
           }
           value
         }
-        "Front" => Tuple(seq[:Int32::max(0, seq.length() - 1)].to_owned())
-        _ =>
-          make_set(
-            Array::makei(seq.length() + 1, n => Tuple(seq[:n].to_owned())),
-          )
+        _ => Tuple(seq[:Int32::max(0, seq.length() - 1)].to_owned())
       }
     }
     "LongestCommonPrefix" => {
@@ -257,6 +335,31 @@ fn eval_extension_call(
         ],
       )
     }
+    "Injection"
+    | "Surjection"
+    | "Bijection"
+    | "ExistsInjection"
+    | "ExistsSurjection"
+    | "ExistsBijection" =>
+      function_family(
+        name,
+        expect_set(first, name),
+        expect_set(eval_expr(ctx, args[1]), name),
+      )
+    "Inverse" | "AntiFunction" => {
+      let entries = val_to_func_entries(first, name)
+      let range = expect_set(normalize_set(entries.map(pair => pair.1)), name)
+      if name == "AntiFunction" {
+        inverse_function(first, entries.map(pair => pair.0), range, range)
+      } else {
+        inverse_function(
+          first,
+          expect_set(eval_expr(ctx, args[1]), name),
+          expect_set(eval_expr(ctx, args[2]), name),
+          range,
+        )
+      }
+    }
     "Range" | "IsInjective" => {
       let entries = val_to_func_entries(first, name)
       let range = normalize_set(entries.map(pair => pair.1))
@@ -299,11 +402,13 @@ fn bounded_sequences(
   bound : Int64,
   exact~ : Bool,
 ) -> TlaVal raise TlaError {
-  if bound < 0L {
-    return if exact { Set([Tuple([])]) } else { Set([]) }
+  // TupleOf(S,n) is [1..n -> S]. An empty domain has one function,
+  // even for an empty codomain or a negative n.
+  if bound <= 0L {
+    return if exact || bound == 0L { Set([Tuple([])]) } else { Set([]) }
   }
   if items.is_empty() {
-    return if !exact || bound == 0L { Set([Tuple([])]) } else { Set([]) }
+    return if !exact { Set([Tuple([])]) } else { Set([]) }
   }
   // Each generated tuple materializes its complete sequence. Bound both the
   // cardinality and the total number of elements, including singleton bases.
@@ -325,7 +430,7 @@ fn bounded_sequences(
     return Set([Tuple(Array::make(bound.to_int(), items[0]))])
   }
   let mut layer : Array[Array[TlaVal]] = [[]]
-  let all : Array[TlaVal] = if exact && bound != 0L { [] } else { [Tuple([])] }
+  let all : Array[TlaVal] = if exact { [] } else { [Tuple([])] }
   for length in 1..<(bound.to_int() + 1) {
     let next = []
     for prefix in layer {

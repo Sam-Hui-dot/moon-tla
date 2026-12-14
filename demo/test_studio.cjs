@@ -11,28 +11,34 @@ const nodes = new Map();
 function element(id) {
   if (!nodes.has(id)) {
     nodes.set(id, {
+      get valueAsNumber() { return this.value === "" ? NaN : Number(this.value); },
       value: "", style: {}, firstElementChild: {}, classList: { add() {}, remove() {} },
-      appendChild() {}, addEventListener(event, handler) { this[event] = handler; },
+      replaceChildren() {}, append() {}, scrollIntoView() {}, appendChild() {}, addEventListener(event, handler) { this[event] = handler; },
     });
   }
   return nodes.get(id);
 }
+const coverageTab = element("coverage");
+coverageTab.getAttribute = () => "coverage";
 const diffTab = element("diff");
 diffTab.getAttribute = () => "diff";
 const tab = element("translation");
 tab.getAttribute = () => "translation";
 const document = {
   getElementById: element, createElement: () => ({}), addEventListener() {},
-  querySelectorAll: selector => selector === ".tab-btn" ? [tab, diffTab] : [],
+  querySelectorAll: selector => selector === ".tab-btn" ? [tab, diffTab, coverageTab] : [],
 };
 const html = fs.readFileSync(require.resolve("../docs/index.html"), "utf8");
+for (const [, id] of html.matchAll(/document\.getElementById\("([^"]+)"\)/g)) {
+  assert.ok(html.includes('id="' + id + '"'), "missing Studio control " + id);
+}
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 vm.runInNewContext(script, {
   document, performance, createStudioDebugger: () => () => {},
   MoonTla: globalThis.MoonTla, MOON_TLA_SAMPLES: [sample, ...MOON_TLA_SAMPLES.filter(s => !s.pluscal)],
 });
 function assertDisabled(expected) {
-  for (const id of ["dl-itf-btn", "replay-use-trace"]) {
+  for (const id of ["dl-itf-btn", "replay-use-trace", "replay-now"]) {
     assert.equal(element(id).disabled, expected, id);
   }
 }
@@ -131,3 +137,56 @@ element("run-btn").click();
 assert.equal(element("kpi-verdict").textContent, "PASS");
 assertDisabled(true);
 console.log("STUDIO_TRACE_CONTROLS_OK");
+
+choose("TwoPhaseBuggyLarge");
+const mode = element("studio-mode");
+assert.equal(mode.value, "simulate");
+assert.equal(element("graph-tab").hidden, true);
+assert.equal(element("sim-options").hidden, false);
+assert.equal(element("chk-coverage").checked, true);
+assert.equal(element("kpi-verdict").textContent, "VIOLATION");
+assert.equal(element("kpi-states").textContent, "18 / 18");
+assert.equal(element("kpi-diameter").textContent, "17");
+assert.match(element("sim-note").textContent, /Seed 42 · 1\/50 traces · depth limit 64/);
+assert.match(output.innerHTML, /TMCommit/);
+assert.match(output.innerHTML, /ROOT CAUSE/);
+assertDisabled(false);
+coverageTab.click();
+assert.match(output.innerHTML, /Partial exploration/);
+assert.match(output.innerHTML, /TMCommit/);
+element("replay-now").click();
+assert.equal(element("replay-panel").open, true);
+assert.equal(JSON.parse(element("replay-source").value).states.length, 18);
+assert.match(element("replay-status").textContent, /FAIL at step 17 .*TCConsistent/);
+assert.match(element("replay-svg").innerHTML, /<svg/);
+element("sim-depth").value = "0";
+element("sim-traces").value = "2";
+element("sim-seed").value = "-1";
+element("run-btn").click();
+assert.equal(element("kpi-verdict").textContent, "SAMPLED");
+assert.equal(element("kpi-states").textContent, "2 / 1");
+assert.equal(element("replay-status").textContent, "");
+assert.equal(element("replay-svg-download").disabled, true);
+assert.equal(element("kpi-diameter").textContent, "0");
+assert.match(element("sim-note").textContent, /Seed -1 · 2\/2 traces/);
+element("replay-now").click();
+assert.match(element("replay-status").textContent, /PASS/);
+element("sim-depth").value = "";
+element("run-btn").click();
+assert.equal(element("kpi-verdict").textContent, "ERROR");
+assertDisabled(true);
+mode.value = "check";
+mode.change();
+assert.equal(element("graph-tab").hidden, false);
+assert.equal(element("sim-options").hidden, true);
+assert.match(output.textContent, /Large model/);
+choose(sample.id);
+element("sim-depth").value = "3";
+mode.value = "simulate";
+mode.change();
+assert.equal(element("kpi-verdict").textContent, "SAMPLED");
+tab.click();
+assert.match(output.firstElementChild.textContent, /BEGIN TRANSLATION/);
+coverageTab.click();
+assert.match(output.innerHTML, /PlusCal source/);
+console.log("STUDIO_SIMULATE_REPLAY_OK");

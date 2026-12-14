@@ -43,6 +43,25 @@ Good ==
      /\ Remove(seq,3) = <<1>>
      /\ SetToSeqs({}) = {<<>>}
      /\ Cardinality(SetToSeqs({1,2,3})) = 6
+     /\ ReduceSet(Pair,s,17) = FoldSet(Pair,17,s)
+     /\ MapThenSumSet(LAMBDA i: n,s) = n*n
+     /\ FlattenSet({s,{2,3}}) = s \cup {2,3}
+     /\ (n<=3 => InsertAt(seq,n+1,8) = SubSeq(seq,1,n) \o <<8>> \o SubSeq(seq,n+1,3))
+     /\ RemoveAt(seq,n) = SubSeq(seq,1,n-1) \o SubSeq(seq,n+1,3)
+     /\ ReplaceAll(seq,3,n) = <<n,1,n>>
+     /\ SelectLastInSeq(seq,LAMBDA i:i=3) = 3
+     /\ SelectLastInSubSeq(seq,1,2,LAMBDA i:i=3) = 1
+     /\ Suffixes(seq) = {<<>>,<<3>>,<<1,3>>,seq}
+     /\ SubSeqs(seq) = {<<>>,<<3>>,<<1>>,<<3,1>>,<<1,3>>,seq}
+     /\ TupleOf({},n-1) = (IF n<=1 THEN {<<>>} ELSE {})
+     /\ AntiFunction(seq)[3] = 1
+     /\ Inverse(seq,{2,3},{1,2,3}) = <<2,2,3>>
+     /\ Injection(s,1..2) = {f \in [s -> 1..2]: IsInjective(f)}
+     /\ Surjection(s,1..2) = {f \in [s -> 1..2]: Range(f)=1..2}
+     /\ Bijection(s,1..2) = Injection(s,1..2) \cap Surjection(s,1..2)
+     /\ ExistsInjection(s,1..2) = (n<=2)
+     /\ ExistsSurjection(s,1..2) = (n>=2)
+     /\ ExistsBijection(s,1..2) = (n=2)
 ====
 """
         with tempfile.TemporaryDirectory() as tmp:

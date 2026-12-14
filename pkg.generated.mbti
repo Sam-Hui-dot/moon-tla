@@ -69,15 +69,15 @@ pub fn parse_modules(String) -> Array[TlaModule] raise TlaError
 
 pub fn parse_trace_itf_json(String) -> ItfTrace raise TlaError
 
-pub fn render_result_markdown(CheckResult) -> String
+pub fn render_result_markdown(CheckResult, sampled? : Bool) -> String
 
-pub fn render_result_text(CheckResult) -> String
+pub fn render_result_text(CheckResult, sampled? : Bool) -> String
 
 pub fn render_state_graph_svg(CheckResult) -> String
 
 pub fn render_trace_itf_json(ItfTrace) -> String
 
-pub fn render_trace_svg(CheckResult, root_step? : Int32?) -> String
+pub fn render_trace_svg(CheckResult, root_step? : Int32?, sampled? : Bool) -> String
 
 pub fn render_trace_validation_svg(TraceValidation) -> String
 
@@ -90,6 +90,8 @@ pub fn set_union_sorted(Array[TlaVal], Array[TlaVal]) -> TlaVal
 pub fn simulate_from_sources(String, String, options? : SimulationOptions, pluscal? : Bool, extra_module_sources? : Array[String]) -> SimulationResult raise TlaError
 
 pub fn simulate_spec(TlaModule, TlaConfig, options? : SimulationOptions, origins? : PlusCalSourceMap) -> SimulationResult raise TlaError
+
+pub fn simulate_translated_pluscal(String, PlusCalSourceMap, String, options? : SimulationOptions, extra_module_sources? : Array[String]) -> SimulationResult raise TlaError
 
 pub fn simulation_from_sources(String, String, pluscal? : Bool, extra_module_sources? : Array[String], max_choices? : Int32) -> Simulation raise TlaError
 

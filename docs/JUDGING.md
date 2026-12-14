@@ -1,6 +1,6 @@
 # moon-tla 0.6.0 · 12 月验收评审导览
 
-**441/441 = 388 TLA+ + 53 PlusCal**，其中 124 组 TLA+ 完整状态图匹配。[T12 源码核验](conformance.md#t12)（未发版） · [GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
+**489/489 = 436 TLA+ + 53 PlusCal**，其中 144 组 TLA+ 完整状态图匹配。[T13 源码核验](conformance.md#t13)（未发版） · [GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
 
 ## 第 1 分钟 · 看一次双重投票
 
@@ -14,15 +14,19 @@
 
 | 核验项 | 可复核结果 |
 | --- | --- |
-| [Java TLC v1.7.4](../demo/verify_tlc.py) 单 worker | 388/388 组判定、唯一态、生成态和深度一致。含 357 组上游配置，MCCRDT 有 1 组使用有限等价 Java 参考关系。 |
+| [Java TLC v1.7.4](../demo/verify_tlc.py) 单 worker | 436/436 组判定、唯一态、生成态和深度一致。含 405 组上游配置，MCCRDT 有 1 组使用有限等价 Java 参考关系。 |
 | [官方 `pcal.trans` 现场翻译](conformance.md#3-pluscal-端到端对拍) | 11 个算法，53/53 组四路判定一致。上游预译、官方新译、MoonBit 新译均交给 TLC，MoonBit 新译也交给本机引擎。 |
-| [完整图清单](../demo/oracle_cases.json) | 124/124 组逐项比较状态赋值、初态和有向边。含 [T11 的 10 组精化检查](conformance.md#t11-refinement)，其中 EWD840 的 N=4 有 1,566 个状态、1,024 个初态和 9,928 条边。 |
-| [CI 双分片](conformance.md#ci-分片) | 两片各跑 194 组 TLA+，另跑 27 和 26 组 PlusCal，合计 221 + 220。每片含 62 组完整图，不另计入总数。 |
-| [Studio 烟测](../demo/build_web.py) | CI 独立构建 JS，在 Node.js 中逐项检查 22 个预设的结果和 SVG，含三类因果诊断。 |
+| [完整图清单](../demo/oracle_cases.json) | 144/144 组逐项比较状态赋值、初态和有向边。含 [T11 的 10 组精化检查](conformance.md#t11-refinement)，其中 EWD840 的 N=4 有 1,566 个状态、1,024 个初态和 9,928 条边。 |
+| [CI 双分片](conformance.md#ci-分片) | 两片各跑 218 组 TLA+，另跑 27 和 26 组 PlusCal，合计 245 + 244。每片含 72 组完整图，不另计入总数。 |
+| [Studio 烟测](../demo/build_web.py) | CI 独立构建 JS，在 Node.js 中逐项检查 23 个预设（22 个模型检验、1 个仿真），覆盖 SVG、三类因果诊断、Action Coverage 与 ITF 回放。 |
 
-435 组的搜索计数和见证指标完全一致。[其余 6 组](../demo/verify_tlc.py) 判定一致，其中 5 组允许不同的有效回环，N-Queens 的 `NoSolutions` 搜索前缀不同，四路均找到 5 状态最短反例。
+483 组的搜索计数和见证指标完全一致。[其余 6 组](../demo/verify_tlc.py) 判定一致，其中 5 组允许不同的有效回环，N-Queens 的 `NoSolutions` 搜索前缀不同，四路均找到 5 状态最短反例。
 
-### T12 轨迹仿真
+### T13 · 在 Studio 复现 24 个资源管理器的违例
+
+选择 **[Simulate] Two-Phase Commit (24 RMs, Early Commit)**，预设会自动用 50 条轨迹、深度 64、seed 42 运行。点击 **Root** 跳到高亮的 `TMCommit`，展开查看变量变化。**Action Coverage** 展示采到的动作，**Replay trace** 直接用当前规约验真，**Download ITF** 可保存这条反例。回放在索引 17 报告 `TCConsistent` 失败。修改参数后按 **Ctrl+Enter** 重跑，`SAMPLED` 只表示采样内未见违例。
+
+[本轮新增 48 组上游对拍](../demo/specs/upstream/README.md#t13-additions) 覆盖分配器精化、并发屏障、FLASH 活性、投票共识、Multi-Paxos 等。20 组核对了完整图。另有 [18 个社区算子的等价与边界测试](../t13_extensions_test.mbt)，独立于对拍总数。
 
 在源码根目录运行以下命令。24 个资源管理器中，只有两个确认准备就绪，事务管理器就发出了提交消息。第 1 条轨迹在第 17 次转移出现提交与中止并存。JSON 的 `diagnosis.root_step` 指向第 17 个状态的提前提交，违例出现在第 18 个状态。
 
@@ -32,7 +36,7 @@ moon run --target native cmd/main -- simulate demo/specs/TwoPhaseBuggy.tla \
   --coverage --format json --itf-out bug.itf.json --exit-zero
 ```
 
-[专项回归](../demo/test_t12.py) 用原配置复现末态违例，再保留类型不变量复验整条路径。它还将高阶折叠与固定的 CommunityModules 原文交给 Java TLC 对照。专项测试独立于 441 组对拍。仿真通过只能说明采样范围内未发现错误。
+[专项回归](../demo/test_t12.py) 用原配置复现末态违例，再保留类型不变量复验整条路径。它还将高阶折叠与固定的 CommunityModules 原文交给 Java TLC 对照。专项测试独立于 489 组对拍。仿真通过只能说明采样范围内未发现错误。
 
 ### 大状态空间安全 BFS
 
