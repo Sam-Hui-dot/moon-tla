@@ -341,7 +341,7 @@ pub fn diagnose_counterexample(
   result : CheckResult,
 ) -> CounterexampleDiagnosis? {
   let trace = result.trace
-  if trace.is_empty() {
+  if result.status == Ok || trace.is_empty() {
     return None
   }
   let diagnosis = match result.status {

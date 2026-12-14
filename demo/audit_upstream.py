@@ -50,8 +50,8 @@ def main():
     for path in sorted(adjacent):
         print("Library copy", path.relative_to(UPSTREAM).as_posix())
     if counts != {
-        "total_tla": 148, "library_files": 11, "library_tla": 9, "adjacent_library_tla": 5,
-        "examples_tla": 134, "total_cfg": 327, "examples_cfg": 53,
+        "total_tla": 166, "library_files": 11, "library_tla": 9, "adjacent_library_tla": 5,
+        "examples_tla": 152, "total_cfg": 371, "examples_cfg": 55,
     }:
         raise ValueError("Reconcile counts with upstream/README.md and THIRD_PARTY_NOTICES.md")
 

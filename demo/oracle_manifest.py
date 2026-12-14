@@ -19,7 +19,13 @@ def case_ids(group, shard=None):
     # Graphs are extra checks on TLA+ runs, never independently scheduled.
     if group == "graphs":
         return entries.keys() & case_ids("tla", shard)
-    return set(sorted(entries)[index - 1::total])
+    # Keep the complete graph runs balanced too. Continue the round robin
+    # across the boundary so odd-sized groups cannot skew the total.
+    ordered = sorted(entries)
+    if group == "tla":
+        graphs = case_ids("graphs")
+        ordered.sort(key=lambda name: name not in graphs)
+    return set(ordered[index - 1::total])
 
 
 def require_cases(group, names, shard=None):

@@ -39,7 +39,7 @@ async fn cmd_replay(args : Array[String]) -> Int32 {
   }
   let module_ = load_tla_with_modules(args[1], pluscal~)
   let config = match cfg_path {
-    Some(cfg) => @moon-tla.parse_cfg(@fs.read_file(cfg).text())
+    Some(cfg) => @moon-tla.parse_cfg(read_text(cfg))
     None => @moon-tla.default_config()
   }
   let config = if pluscal &&
@@ -50,7 +50,7 @@ async fn cmd_replay(args : Array[String]) -> Int32 {
   } else {
     config
   }
-  let trace = @moon-tla.parse_trace_itf_json(@fs.read_file(path).text())
+  let trace = @moon-tla.parse_trace_itf_json(read_text(path))
   let report = @moon-tla.validate_trace(module_, trace, config~, allow_stutter~)
   let output = match format {
     "json" => @json.ToJson::to_json(report).stringify()

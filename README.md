@@ -7,7 +7,7 @@ Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples an
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
 - **Replay production and simulation traces** from ITF JSON against the same TLA+ or PlusCal model used for checking. Export checker counterexamples with typed state values and replay full traces or selected variables.
-- **397/397 configurations matched Java TLC v1.7.4** across 344 TLA+ checks (including 108 complete graph matches) and 53 fresh-translation checks against `pcal.trans` across eleven upstream PlusCal algorithms. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
+- **441/441 configurations matched Java TLC v1.7.4** across 388 TLA+ checks (including 124 complete graph matches) and 53 fresh-translation checks against `pcal.trans` across eleven upstream PlusCal algorithms. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and switch between safe and faulty models (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 ## Diagnose three protocol failures
@@ -28,7 +28,7 @@ Run `python -u demo/verify_tlc.py` for the differential suite including these pa
 
 ## Official Java TLC `v1.7.4` Differential Oracle
 
-Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the representative configuration for each of the 76 upstream entries in the 344-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
+Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the representative configuration for each of the 84 upstream entries in the 388-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
 
 | Upstream model | Matched configurations | Verdict | Distinct states | Generated states | Depth | Witness states |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
@@ -108,17 +108,25 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay both s
 | MCGermanData (N2D2) | 6/6 | OK | 3,390 | 9,914 | 19 | — |
 | MCReachable (N2) | 2/2 | OK | 8 | 11 | 6 | — |
 | MCParReach (RefinesN2P2) | 12/12 | OK | 393 | 747 | 18 | — |
-| **Upstream TLA+ subtotal** | **313/313** | | | | | |
+| MCConsensus (Paxos) | 3/3 | OK | 4 | 7 | 1 | — |
+| bosco (N2) | 3/3 | OK | 118 | 588 | 5 | — |
+| c1cs (N2V2) | 3/3 | OK | 310 | 1,748 | 13 | — |
+| LiveHourClock | 1/1 | OK | 12 | 24 | 1 | — |
+| StaleShrink (N2R1L1D1) | 10/10 | OK | 160 | 331 | 22 | — |
+| MCWriteThroughCache (P1A1V1Q1) | 9/9 | OK | 26 | 68 | 8 | — |
+| MCLiveWriteThroughCache (P1A1V1Q1) | 9/9 | OK | 26 | 68 | 8 | — |
+| MCLiveInternalMemory (P1A1V1) | 6/6 | OK | 6 | 9 | 4 | — |
+| **Upstream TLA+ subtotal** | **357/357** | | | | | |
 
 Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` case matches on verdict, four witness states and the loop anchor. The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
 
-The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All 344 TLA+ configurations match verdicts and search counters, including 313 configurations across 76 upstream models. The 108 graph checks (82 T4, eight T7, eight T8 and ten T11) compare complete assignments, initial states, and directed edges. The original replicated-log configuration checks both AllExtending and InSync. The checkers report the expected InSync violation with different quotient lassos.
+The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All 388 TLA+ configurations match verdicts and search counters, including 357 configurations across 84 upstream models. The 124 graph checks (82 T4, eight T7, eight T8, ten T11 and sixteen T12) compare complete assignments, initial states, and directed edges. The original replicated-log configuration checks both AllExtending and InSync. The checkers report the expected InSync violation with different quotient lassos.
 
-Across both suites, 391 cases match all counters and witness metrics. Six counterexample cases allow different valid lassos or different exploration prefixes up to the first safety violation. All 16 new T11 cases match exactly.
+Across both suites, 435 cases match all counters and witness metrics. Six counterexample cases allow different valid lassos or different exploration prefixes up to the first safety violation. All 44 new T12 cases match exactly.
 
 [The oracle manifest](demo/oracle_cases.json) lists the expected TLA+, PlusCal and graph comparison IDs. Both discovery and completed checks must match those lists, including when a configuration goes missing or a duplicate replaces another case. Only the six IDs in `ALLOWED_DIFFERENCES` in [verify_tlc.py](demo/verify_tlc.py) may differ on the metrics described above. An exact match on any of those cases also passes. CI runs `python demo/verify_tlc.py --shard 1/2` and `--shard 2/2` in parallel. Each has a 30-minute limit. The other matrix jobs have 15 minutes each. The verify gate requires the entire matrix to pass.
 
-The verifier checks discovery against the full manifest before taking alternating sorted IDs from each suite. Graph checks travel with their TLA+ configuration. Shard reports go to `demo/out/shard-1-of-2/` and `demo/out/shard-2-of-2/`. For fresh translations alone, use `--pluscal-only` with or without a shard.
+The verifier checks discovery against the full manifest before alternating sorted IDs, with graph runs first in the TLA+ suite. Each shard gets 194 TLA+ cases including 62 graphs, plus 27 or 26 fresh translations. Shard reports go to `demo/out/shard-1-of-2/` and `demo/out/shard-2-of-2/`. For fresh translations alone, use `--pluscal-only` with or without a shard.
 
 The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 53-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
 
@@ -250,6 +258,7 @@ python3 demo/benchmark_liveness.py --baseline-bin PATH_TO_PRIOR_BINARY --repeats
 
 See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic conformance matrix and known gaps. Highlights include
 - **Custom modules and higher-order operators**: `EXTENDS` loads sibling or supplied modules transitively and preserves `LOCAL` scope. Finite models can use named operator arguments, `LAMBDA`, `SortSeq`, recursive finite function definitions, and additional bag operators.
+- **Higher-order folds** in `Folds`, `FiniteSetsExt`, `Functions` and `SequencesExt`. Pass a named operator, a local definition or a capturing `LAMBDA` to `FoldSet`, `FoldFunction`, `FoldFunctionOnSet`, `MapThenFoldSet`, `FoldSeq`, `FoldLeft`, `FoldRight` or `Quantify`. For example, `FoldLeft(LAMBDA a,x: 10*a+x, 0, <<1,2,3>>)` evaluates to 123. The pinned definitions use `kSubset(k,S)` and `SelectInSubSeq(seq,from,to,P)`. The convenience forms `Ksubsets(S,k)` and `SelectInSubSeq(seq,P)` are also available. The latter searches the whole sequence like `SelectInSeq`, returning a one-based index or zero. Other additions include `ReplaceAt`, `Remove` and `SetToSeqs`. [Ordering and enumeration limits](docs/conformance.md#t12)
 - **Community extension operators** in `SequencesExt`, `FiniteSetsExt`, `Functions` and `Relation`, including `BoundedSeq`, `LongestCommonPrefix`, `Min`, `Max`, `Range` and finite relation closure. Supplied module sources can extend or replace the built-in subset.
 - **TLC state and action constraints and views**: `CONSTRAINT(S)` and `ACTION_CONSTRAINT(S)` restrict explored states and edges. `VIEW` projects the fingerprint while keeping concrete search values. `ALIAS` projects counterexample and debugger display fields. `POSTCONDITION` runs after a completed successful search and can read final counters through `TLCGet`.
 - **`INSTANCE ModName [WITH ...]` & Refinement Mapping (`instance.mbt`, `v0.4.1`)**: Named (`TC == INSTANCE TCommit WITH rmState <- rmState`), unnamed, and parameterized module instantiation with same-file multi-module parsing, sibling `.tla` CLI auto-loading, capture-avoiding substitution with `Prime` distribution, and `[][Action]_vars` step-refinement verification (`TwoPhaseRefinement`).
@@ -316,7 +325,7 @@ Select **Interactive Debugger** in the studio and choose an initial state. Each 
 
 The library constructor `simulation_from_sources(tla, cfg, pluscal=true)` translates PlusCal and prepares an inspectable session. Omit `pluscal` for TLA+. `init_states` and `next_steps` enumerate concrete choices, and `eval_in_state` and `check_invariants_in_state` accept state values in declaration order. `select_initial`, `advance` and `jump` use zero-based indexes. Call `back`, `trace`, or `trace_svg` to navigate or export the current path.
 
-The CLI uses one-based choice indexes. The `enabled` array in JSON lists the indexes for the next `--choose`. `simulate` uses a reproducible seed and stops when it reaches the requested step count or a dead end.
+The `step` CLI uses one-based choice indexes. Its `enabled` array in JSON lists the indexes for the next `--choose`.
 
 ```bash
 moon-tla step demo/specs/RaftElection.tla --cfg demo/specs/RaftElection.cfg \
@@ -324,6 +333,23 @@ moon-tla step demo/specs/RaftElection.tla --cfg demo/specs/RaftElection.cfg \
 moon-tla simulate demo/specs/RaftElection.tla --cfg demo/specs/RaftElection.cfg \
   --seed 42 --steps 10 --format svg --out trace.svg
 ```
+
+## Seeded safety simulation
+
+Use the source checkout for T12 features. The published 0.6.0 package predates this sprint. Build the CLI below or run `moon run --target native cmd/main -- simulate ...`. The Node.js CLI uses `process.getBuiltinModule` (tested on Node 24). Both WebAssembly targets use MoonBit's runner.
+
+```bash
+moon-tla simulate demo/specs/TwoPhaseBuggy.tla --cfg demo/specs/TwoPhaseBuggyLarge.cfg \
+  --traces 50 --depth 64 --seed 42 --coverage --format json --itf-out bug.itf.json --exit-zero
+moon-tla replay demo/specs/TwoPhaseBuggy.tla --cfg demo/specs/TwoPhaseBuggyLarge.cfg \
+  --trace bug.itf.json --format json
+```
+
+With 24 resource managers the first path reaches a split decision after 17 transitions. The manager committed after just two acknowledgements. Replay with the original invariant reports `TCConsistent` at zero-based index 17 and exits 1. [The regression](demo/test_t12.py) also validates every transition with that invariant removed.
+
+Call `simulate_from_sources(source, cfg, options=simulation_options(traces=50, max_depth=64, seed=42, coverage=true))` or `simulate_spec(module_, config, options~)`. The return value contains `seed`, `traces_run` and a standard `result` for diagnosis, SVG and ITF export. CLI JSON exposes the check fields directly alongside `seed`, `traces_run`, `max_depth` and `diagnosis`. Use `--no-deadlock` to override the model setting. A violation or deadlock exits 1 unless `--exit-zero` is set.
+
+The default is one trace, 20 transitions and seed 1. `--steps` remains an alias for `--depth`. The sampler chooses among admissible initial states and concrete Next choices with a single reproducible xorshift32 stream. It retains the first failure or the last sample. Coverage counts sampled choices across all traces. An unvisited branch may still be reachable. A clean run gives bounded safety evidence only. It skips temporal properties, fairness, symmetry reduction, VIEW and postconditions. The seed stream is specific to moon-tla, and a sampled witness can be longer than a BFS counterexample.
 
 ## CLI Usage
 
@@ -381,7 +407,10 @@ done
 # Build and V8 smoke-test the zero-upload browser studio
 python3 demo/build_web.py
 
-# Compare the 344 TLA+ and 53 freshly translated PlusCal configurations
+# Check the CommunityModules reference and sampled 24-RM counterexample
+python3 demo/test_t12.py
+
+# Compare the 388 TLA+ and 53 freshly translated PlusCal configurations
 python3 demo/test_oracle.py
 python3 demo/verify_tlc.py
 ```

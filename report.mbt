@@ -16,9 +16,12 @@ pub fn render_result_text(result : CheckResult) -> String {
     sb.write_string("Properties: \{props}\n")
   }
   if !result.trace.is_empty() {
-    sb.write_string(
-      "\nCounterexample Trace (\{result.trace.length()} states):\n",
-    )
+    let title = if result.status == Ok {
+      "Sampled Trace"
+    } else {
+      "Counterexample Trace"
+    }
+    sb.write_string("\n\{title} (\{result.trace.length()} states):\n")
     for step in result.trace {
       sb.write_string("State \{step.step}: <\{step.action}>\n")
       for b in step.bindings {

@@ -1212,34 +1212,7 @@ fn eval_builtin_call(
           "Permutations of set with \{elems.length()} elements exceeds direct enumeration limit (5); use inside SYMMETRY",
         )
       }
-      let perms : Array[Array[TlaVal]] = []
-      let used : Array[Bool] = Array::make(elems.length(), false)
-      let cur : Array[TlaVal] = []
-      fn gen() -> Unit {
-        if cur.length() == elems.length() {
-          perms.push(cur.copy())
-          return
-        }
-        for i = 0; i < elems.length(); i = i + 1 {
-          if !used[i] {
-            used[i] = true
-            cur.push(elems[i])
-            gen()
-            let _ = cur.pop()
-            used[i] = false
-          }
-        }
-      }
-      gen()
-      let funcs : Array[TlaVal] = []
-      for p in perms {
-        let entries : Array[(TlaVal, TlaVal)] = []
-        for i = 0; i < elems.length(); i = i + 1 {
-          entries.push((elems[i], p[i]))
-        }
-        funcs.push(make_func(entries))
-      }
-      Some(normalize_set(funcs))
+      Some(normalize_set(permutation_values(elems, false)))
     }
     _ => eval_extension_call(ctx, name, args)
   }
@@ -1835,7 +1808,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     }
     Choose(pat, domain, pred) => {
       let elems = expect_set(eval_expr(ctx, domain), "CHOOSE domain")
-      for elem in elems {
+      for elem in choice_order(elems) {
         let sub = ctx.with_pat(pat, elem)
         if expect_bool(eval_expr(sub, pred), "CHOOSE predicate") {
           return elem

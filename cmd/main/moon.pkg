@@ -2,11 +2,28 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
   "Sam-Hui-dot/moon-tla",
 }
 
-supported_targets = "wasm+native"
+#cfg(any(target="native", target="wasm"))
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+}
+
+#cfg(target="wasm-gc")
+import {
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  targets: {
+    "main_wbtest.mbt": [ "native", "wasm" ],
+    "io_async.mbt": [ "native", "wasm" ],
+    "io_sync.mbt": [ "js", "wasm-gc" ],
+    "io_js.mbt": [ "js" ],
+    "io_gc.mbt": [ "wasm-gc" ],
+  },
+)
 
 pkgtype(kind: "executable")

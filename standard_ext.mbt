@@ -1,7 +1,8 @@
 ///|
 pub fn is_extension_module(name : String) -> Bool {
   match name {
-    "SequencesExt" | "FiniteSetsExt" | "Functions" | "Relation" => true
+    "Folds" | "SequencesExt" | "FiniteSetsExt" | "Functions" | "Relation" =>
+      true
     _ => false
   }
 }
@@ -9,7 +10,17 @@ pub fn is_extension_module(name : String) -> Bool {
 ///|
 fn extension_arity(name : String) -> Int32? {
   match name {
-    "ToSet"
+    "MapThenFoldSet" => Some(5)
+    "FoldFunctionOnSet" | "SelectInSubSeq" => Some(4)
+    "FoldSet"
+    | "FoldFunction"
+    | "FoldSeq"
+    | "FoldLeft"
+    | "FoldRight"
+    | "ReplaceAt" => Some(3)
+    "Ksubsets" | "kSubset" | "Quantify" | "SelectInSeq" | "Remove" => Some(2)
+    "SetToSeqs"
+    | "ToSet"
     | "Reverse"
     | "Front"
     | "Last"
@@ -52,9 +63,92 @@ fn eval_extension_call(
   name : String,
   args : Array[Expr],
 ) -> TlaVal? raise TlaError {
-  guard extension_arity(name) == Some(args.length()) else { return None }
+  guard extension_arity(name) == Some(args.length()) ||
+    (name == "SelectInSubSeq" && args.length() == 2) else {
+    return None
+  }
+  match name {
+    "MapThenFoldSet"
+    | "FoldSet"
+    | "FoldFunction"
+    | "FoldFunctionOnSet"
+    | "FoldSeq"
+    | "FoldLeft"
+    | "FoldRight" => return Some(eval_fold(ctx, name, args))
+    _ => ()
+  }
   let first = eval_expr(ctx, args[0])
-  let result = match name {
+  let result : TlaVal = match name {
+    "Quantify" => {
+      let items = expect_set(first, name)
+      let pred = ctx.operator_arg(args[1], 1)
+      let mut total = 0L
+      for item in items {
+        if expect_bool(ctx.apply_unary(pred, item), name) {
+          total += 1L
+        }
+      }
+      Int(total)
+    }
+    "Ksubsets" | "kSubset" => {
+      let other = eval_expr(ctx, args[1])
+      let (set, size) = if name == "Ksubsets" {
+        (first, other)
+      } else {
+        (other, first)
+      }
+      k_subsets(expect_set(set, name), expect_int(size, name))
+    }
+    "SetToSeqs" => {
+      let items = expect_set(first, name)
+      guard items.length() <= 8 else {
+        raise EvalError("SetToSeqs exceeds permutation limit (8 elements)")
+      }
+      normalize_set(permutation_values(items, true))
+    }
+    "Remove" => {
+      let seq = expect_tuple(first, name)
+      let item = eval_expr(ctx, args[1])
+      Tuple(seq.filter(x => x != item))
+    }
+    "ReplaceAt" => {
+      let seq = expect_tuple(first, name)
+      let index = expect_int(eval_expr(ctx, args[1]), name)
+      let item = eval_expr(ctx, args[2])
+      // Like TLC's EXCEPT, an absent index leaves the function unchanged.
+      if index < 1L || index > seq.length().to_int64() {
+        return Some(first)
+      }
+      replace_function_value(first, Int(index), _ => item)
+    }
+    "SelectInSeq" | "SelectInSubSeq" => {
+      let seq = expect_tuple(first, name)
+      let n = seq.length().to_int64()
+      let (lo, hi) = if args.length() == 4 {
+        (
+          expect_int(eval_expr(ctx, args[1]), name),
+          expect_int(eval_expr(ctx, args[2]), name),
+        )
+      } else {
+        (1L, n)
+      }
+      let pred = ctx.operator_arg(args[args.length() - 1], 1)
+      if lo > hi {
+        return Some(Int(0L))
+      }
+      guard lo >= 1L && hi <= n else {
+        raise EvalError(
+          "\{name} range \{lo}..\{hi} outside sequence domain 1..\{n}",
+        )
+      }
+      let mut found = 0L
+      for i in (lo.to_int() - 1)..<hi.to_int() {
+        if expect_bool(ctx.apply_unary(pred, seq[i]), name) && found == 0L {
+          found = i.to_int64() + 1L
+        }
+      }
+      Int(found)
+    }
     "ToSet" => make_set(expect_tuple(first, name))
     "Reverse" => Tuple(expect_tuple(first, name).rev())
     "Front" | "Last" | "Prefixes" => {

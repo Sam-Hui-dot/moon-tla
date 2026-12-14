@@ -6,7 +6,7 @@ let usage : String =
   #|moon-tla translate <SPEC.tla> [--out FILE]
   #|moon-tla parse <SPEC.tla> [--format text|json]
   #|moon-tla step <SPEC.tla> [--pluscal] [--cfg FILE] [--initial N] [--choose N]... [--format text|json|svg|itf] [--out FILE]
-  #|moon-tla simulate <SPEC.tla> [--pluscal] [--cfg FILE] [--seed N] [--steps K] [--format text|json|svg|itf] [--out FILE]
+  #|moon-tla simulate <SPEC.tla> [--pluscal] [--cfg FILE] [--traces N] [--depth K|--steps K] [--seed N] [--no-deadlock] [--coverage] [--itf-out FILE] [--exit-zero] [--format text|json|svg|itf] [--out FILE]
   #|moon-tla eval <EXPR>
 
 ///|
@@ -66,7 +66,7 @@ async fn load_mapped_module(
   tla_path : String,
   pluscal : Bool,
 ) -> (@moon-tla.TlaModule, @moon-tla.PlusCalSourceMap?) {
-  let source = @fs.read_file(tla_path).text()
+  let source = read_text(tla_path)
   let (tla_src, origins) = if pluscal {
     let (translated, map) = @moon-tla.translate_pluscal_mapped(source)
     (translated, Some(map))
@@ -113,10 +113,10 @@ async fn load_module_dependencies(
       continue
     }
     let dep_path = "\{dir}\{mname}.tla"
-    if @moon-tla.is_extension_module(mname) && !@fs.exists(dep_path) {
+    if @moon-tla.is_extension_module(mname) && !file_exists(dep_path) {
       continue
     }
-    let dep_src = @fs.read_file(dep_path).text() catch {
+    let dep_src = read_text(dep_path) catch {
       err =>
         raise @moon-tla.TlaError::CheckError(
           "cannot load module '\{mname}' from '\{dep_path}': \{@moon-tla.error_message(err)}",
@@ -138,7 +138,7 @@ async fn load_module_dependencies(
 ///|
 async fn emit_text(content : String, out_path : String?) -> Unit {
   match out_path {
-    Some(p) => @fs.write_file(p, content, create_mode=CreateOrTruncate)
+    Some(p) => write_text(p, content)
     None => println(content)
   }
 }
@@ -240,7 +240,7 @@ async fn cmd_check(args : Array[String]) -> Int32 {
   let (tla_mod, origins) = load_mapped_module(tla_path, pluscal)
 
   let base_cfg = match cfg_path {
-    Some(cp) => @moon-tla.parse_cfg(@fs.read_file(cp).text())
+    Some(cp) => @moon-tla.parse_cfg(read_text(cp))
     None => @moon-tla.default_config()
   }
   let invs = base_cfg.invariants.copy()
@@ -338,9 +338,9 @@ async fn cmd_lint(args : Array[String]) -> Int32 {
         raise @moon-tla.TlaError::InvalidInput("unknown option: \{other}")
     }
   }
-  let tla = @fs.read_file(tla_path).text()
+  let tla = read_text(tla_path)
   let cfg = match cfg_path {
-    Some(path) => @fs.read_file(path).text()
+    Some(path) => read_text(path)
     None => ""
   }
   let extra = try {
@@ -463,9 +463,7 @@ async fn run(args : Array[String]) -> Int32 {
         (args.length() == 4 && (args[2] == "--out" || args[2] == "-o")) else {
         raise @moon-tla.TlaError::InvalidInput(usage)
       }
-      let translated = @moon-tla.translate_pluscal(
-        @fs.read_file(args[1]).text(),
-      )
+      let translated = @moon-tla.translate_pluscal(read_text(args[1]))
       emit_text(translated, args.get(3))
       0
     }
@@ -476,14 +474,14 @@ async fn run(args : Array[String]) -> Int32 {
 }
 
 ///|
-async fn main {
-  let args = @env.args()
+async fn cli_main() -> Unit noraise {
+  let args = cli_args()
   if args.length() == 2 && (args[1] == "--help" || args[1] == "-h") {
     println(usage)
     return
   }
   let exit_code = match
-    (@async.with_timeout_opt(120_000, () => run(args[1:].to_owned())) catch {
+    (run_with_timeout(args[1:].to_owned()) catch {
       error => {
         println(@moon-tla.error_message(error))
         Some(2)
@@ -496,4 +494,22 @@ async fn main {
     }
   }
   @env.exit(exit_code)
+}
+
+///|
+#cfg(any(target="js", target="wasm-gc"))
+async fn run_with_timeout(args : Array[String]) -> Int32? {
+  Some(run(args))
+}
+
+///|
+#cfg(not(target="js"))
+fn cli_args() -> Array[String] {
+  @env.args()
+}
+
+///|
+#cfg(target="js")
+fn cli_args() -> Array[String] {
+  @env.args()[1:].to_owned()
 }

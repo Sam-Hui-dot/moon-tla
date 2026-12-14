@@ -55,7 +55,7 @@ pub extend VarDiff with Eq::{not_equal, equal}
 pub extend VarDiff with @json.ToJson::{to_json}
 
 ///|
-/// One step in a shortest safety, deadlock, or lasso liveness counterexample trace.
+/// One step in a checker witness or a sampled execution.
 #derive(Debug, Eq)
 pub(all) struct TraceStep {
   step : Int32

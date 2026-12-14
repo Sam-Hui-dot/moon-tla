@@ -1,8 +1,8 @@
 # `moon-tla` 与官方 Java TLC `v1.7.4` 语义对齐矩阵
 
-本文记录 `moon-tla` v0.6.0 对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[12 月评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
+本文记录 `moon-tla` 当前源码（含尚未发版的 T12）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[12 月评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
 
-**397/397 = 344 TLA+ + 53 PlusCal**，其中 108 组 TLA+ 完整状态图匹配。391 组搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
+**441/441 = 388 TLA+ + 53 PlusCal**，其中 124 组 TLA+ 完整状态图匹配。435 组搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
 
 ## 1. 支持矩阵
 
@@ -22,7 +22,7 @@
 2. **算子与值**。仅支持有限可枚举的状态。实际求值时遇到未覆盖的无界 `CHOOSE` 会报错，需要在 `.cfg` 赋模型值。函数整体取值要求有限域，递归深度和有限集合枚举有上限。任意高阶参数转传、模块限定 `.cfg` 覆盖和无限集运算仍有限制。数值采用 64 位整数。
 3. **时序与配置**。时序量化 `\AA` 和 `\EE` 仍未覆盖。动作时序与公平性见第 11 节。`VIEW` 需要保留被检查性质关心的状态和可达行为。丢失这些信息的投影不能用于推断原状态空间中的性质。
 4. **搜索资源**。引擎采用单线程、内存状态图。在 Init 枚举原始候选和 BFS 存入新状态时实行资源上限。表达式中仍可能物化有限集合，并受到相关枚举上限约束。
-5. **跨实现检查**。344 组 TLA+ 配置匹配判定、搜索计数和深度，其中 313 组来自 76 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。108 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组。11 份 PlusCal 算法有 53 组现场翻译对拍，合计 397/397 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
+5. **跨实现检查**。388 组 TLA+ 配置匹配判定、搜索计数和深度，其中 357 组来自 84 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。124 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组，T12 有 16 组。11 份 PlusCal 算法有 53 组现场翻译对拍，合计 441/441 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
 6. **PlusCal**。每次翻译接受一个算法注释块。标号写法遵守 PlusCal 的语句边界规则，同一进程或过程内重复的标号、未定义的跳转和调用会报出原始行列。无标号单进程可自动补标号。官方翻译器的 `-label`、`-spec`、校验和与 Toolbox 元数据未复刻。省略变量初值时，在 `.cfg` 中为生成的 `defaultInitValue` 指定模型值。过程调用和打印分别需要源模块引入 `Sequences` 和 `TLC`。本机及浏览器检验器会求值 `print` 的表达式，打印输出由 Java TLC 实现。生成代码使用的 TLA+ 表达式仍受本节所列模型检验边界约束。 [PlusCal C-syntax 用户手册](https://lamport.azurewebsites.net/tla/c-manual.pdf) · [P-syntax 用户手册](https://lamport.azurewebsites.net/tla/p-manual.pdf)
 
 ## 3. PlusCal 端到端对拍
@@ -327,8 +327,42 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 | EWD840 TDSpec，N = 3 | 302 / 2,001 / 9 | 192 / 1,349 |
 | EWD840 TDSpec，N = 4 | 1,566 / 15,986 / 12 | 1,024 / 9,928 |
 
-[`python -u demo/verify_diagnostics.py`](../demo/verify_diagnostics.py) 的覆盖率开关回放通过全部 397 组配置，判定、搜索统计、图预览与反例一致。353 组上游成功用例中，仅 `cf1s_folklore.ThreeCorrect` 保留一条 `unassigned-prime` 警告。
+<a id="t12"></a>
+
+## T12 高阶折叠与轨迹仿真
+
+### CommunityModules 求值
+
+[固定版源码](../demo/specs/upstream/_libraries) 中的 `MapThenFoldSet` 每次对剩余集合调用 `choose`，将选中元素映射后作为 `op` 的左实参，右实参来自余集的折叠结果。实现先记录映射结果，再逆序组合，避免构造幂集。选择器必须返回余集成员，输入最多 4,096 项。普通 `FoldSet` 直接按规范化集合顺序折叠。对集合、元组和函数等同类复合值，先比较元素个数，再比较各项。例如 `{{1,2},{3}}` 中先取 `{3}`。函数按规范化键顺序读取值，`FoldFunctionOnSet` 仅访问指定键，保留重复值。TLA+ 对一般集合的选择顺序没有可移植保证。依赖次序时应明确指定选择器或使用序列。
+
+`FoldLeft(op,z,<<a,b>>)` 得到 `op(op(z,a),b)`，`FoldRight(op,<<a,b>>,z)` 得到 `op(a,op(b,z))`。`FoldSeq` 采用 `FoldFunction` 的规则。空输入返回基值。命名算子、局部定义、转传的算子参数和捕获外层绑定的 `LAMBDA` 共用求值器。这里支持的是上述有限子集，未实现所有社区模块或 Java 覆盖。
+
+| 算子 | 语义与边界 |
+| --- | --- |
+| `kSubset(k,S)`、简写 `Ksubsets(S,k)` | 直接按递增下标枚举。k 越界得到空集，k 为 0 得到只含空集的集合。上限为 50,000 个子集及总计 1,000,000 个元素。 |
+| `Quantify(S,P)` | 统计使布尔谓词成立的元素个数。 |
+| `SelectInSubSeq(seq,from,to,P)` | 闭区间中首个命中的一基下标，无命中或空区间返回 0。非空范围必须在序列域内。二参数简写与 `SelectInSeq(seq,P)` 均查找全序列。 |
+| `ReplaceAt`、`Remove` | 前者替换一处，域外整数下标保留原序列。后者删除全部相等项并保留相对顺序。 |
+| `SetToSeqs(S)` | 每个元素恰好出现一次的所有序列。空集产生唯一的空序列，最多接受 8 个元素。 |
+
+[MoonBit 测试](../t12_folds_test.mbt) 将内建算子与显式递归定义、子集过滤和单射函数集合对照。[专项测试](../demo/test_t12.py) 让 Java TLC v1.7.4 加载固定社区库，moon-tla 使用内建算子，检查同一个五状态规约。
+
+### 确定性采样
+
+`simulate_spec` 接受解析后的模块和配置，`simulate_from_sources` 可直接读取 TLA+ 或现场翻译 PlusCal。用 `simulation_options` 设置轨迹数、转移深度、种子、死锁开关、覆盖率和每次枚举的候选上限。默认值依次为 1、20、1、沿用 cfg、关闭、100,000。初态先去重，每一步从满足状态与动作约束的具体后继中采样。各轨迹连续使用同一 xorshift32 随机流。相同输入和 seed 可复现，Java TLC 的 `-simulate` 使用自己的随机流和动作选择方式。
+
+每个采样状态均检查不变量，包括初态和达到深度上限的末态。仅在尝试继续且原始 Next 没有后继时报告死锁，候选被约束全部排除时只结束该轨迹。发现错误立即保留首条失败路径，否则保留最后一条。返回的 `result` 可用于 T10 诊断、SVG 与 ITF。路径无需最短。采样不检查时序性质、公平性或后置条件，不按 VIEW 或对称性合并状态。成功表示这些样本内未发现问题。
+
+`states_generated` 统计所有采样状态（含每条初态），`transitions` 统计实际走过的转移，`distinct_states` 统计跨轨迹的不同原始状态指纹，`diameter` 为最长样本的状态数。保留当前轨迹、初态集合、当前步候选及累计去重指纹，仍要求每步可有限枚举。覆盖率只归因于采到的分支，始终标为不完整，未命中不能推断为死分支。
+
+[24 个资源管理器的故障 2PC](../demo/specs/TwoPhaseBuggyLarge.cfg) 取 `--traces 50 --depth 64 --seed 42`。第 1 条轨迹的第 17 个状态已经提交，实际只收到了 r17 和 r21 的确认。第 18 个状态出现 r22 已提交、r3 已中止，触发 `TCConsistent`。ITF 回放保留 TypeOK 时全部 18 个状态合法，加回 TCConsistent 后在索引 17 重现失败。
+
+### 上游对拍与诊断
+
+[固定提交新增的 8 个入口](../demo/specs/upstream/README.md#t12-additions) 提供 44 组配置，含 Paxos 的抽象共识层、BOSCO、单步共识、陈旧视图收缩、时钟及存储器的精化与活性。16 组还比对完整图。专项折叠和仿真测试不计入 441 组。
+
+[`python -u demo/verify_diagnostics.py`](../demo/verify_diagnostics.py) 的覆盖率开关回放通过全部 441 组配置，判定、搜索统计、图预览与反例一致。397 组上游成功用例中，仅 `cf1s_folklore.ThreeCorrect` 保留一条 `unassigned-prime` 警告。
 
 ### CI 分片
 
-省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 397 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单，再按套件内 ID 排序轮询。两路各运行 172 组 TLA+，另分别运行 27 和 26 组 PlusCal。完整图随对应的 TLA+ 用例分配。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。
+省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 441 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单。TLA+ 先排完整图组，再排其余组，各组内按 ID 排序，连续轮询分配。PlusCal 单独按 ID 排序轮询。两路各运行 194 组 TLA+，另分别运行 27 和 26 组 PlusCal。每片包含 62 组完整图，随对应的 TLA+ 用例分配。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。

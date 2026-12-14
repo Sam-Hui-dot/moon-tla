@@ -26,6 +26,7 @@ class OracleCoverageTest(unittest.TestCase):
         left, right = [inventory(verify_tlc.parse_shard(part)) for part in ("1/2", "2/2")]
         for group, names in full.items():
             with self.subTest(group=group):
+                self.assertLessEqual(abs(len(left[group]) - len(right[group])), 1)
                 self.assertTrue(left[group] and right[group])
                 self.assertTrue(set(left[group]).isdisjoint(right[group]))
                 self.assertEqual(Counter(left[group] + right[group]), Counter(names))

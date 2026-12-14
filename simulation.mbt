@@ -105,18 +105,35 @@ fn Simulation::initial(
   if self.initial_cache is Some(cached) {
     return cached
   }
+  let choices = self.collect_initial(None, [])
+  self.initial_cache = Some(choices)
+  choices
+}
+
+///|
+fn Simulation::collect_initial(
+  self : Simulation,
+  profile : CoverageTracker?,
+  branches : Array[Int32],
+) -> Array[Array[TlaVal]] raise TlaError {
+  let (ctx, expr) = profile_expression(
+    profile,
+    self.ctx,
+    self.spec.init_expr,
+    "Init",
+  )
   let choices = []
   let solver : StateSolver = {
     var_names: self.names,
     is_init: true,
     top_next_name: "",
     action_labels: None,
-    profile_cursor: None,
+    profile_cursor: profile.map(p => p.cursor),
   }
   let seen = SearchIndex::new()
   let mut candidates = 0
   ignore(
-    solver.run(self.ctx, self.spec.init_expr, (_, vals) => {
+    solver.run(ctx, expr, (_, vals) => {
       candidates += 1
       guard candidates <= self.limit else {
         raise CheckError("initial enumeration exceeds \{self.limit} candidates")
@@ -127,12 +144,14 @@ fn Simulation::initial(
         if seen.ids[slot] == 0 {
           seen.insert(slot, fp, choices.length())
           choices.push(vals)
+          if profile is Some(p) {
+            branches.push(p.cursor.val)
+          }
         }
       }
       true
     }),
   )
-  self.initial_cache = Some(choices)
   choices
 }
 
@@ -306,16 +325,7 @@ pub fn Simulation::simulate(
   steps : Int32,
 ) -> Unit raise TlaError {
   guard steps >= 0 else { raise InvalidInput("steps must be nonnegative") }
-  let mut rng = seed.reinterpret_as_uint() + 0x9e3779b9U
-  if rng == 0U {
-    rng = 1U
-  }
-  fn pick(count : Int32) -> Int32 {
-    rng = rng ^ (rng << 13)
-    rng = rng ^ (rng >> 17)
-    rng = rng ^ (rng << 5)
-    (rng % count.reinterpret_as_uint()).reinterpret_as_int()
-  }
+  let pick = simulation_picker(seed)
   let initial = self.initial()
   guard !initial.is_empty() else {
     raise CheckError("Init produced no admissible initial states")
@@ -390,4 +400,19 @@ pub fn Simulation::trace_svg(self : Simulation) -> String raise TlaError {
     coverage: None,
   }
   render_timeline_svg(result, ("TRACE", "#38bdf8", "#0c4a6e"))
+}
+
+///|
+fn simulation_picker(seed : Int32) -> (Int32) -> Int32 {
+  let mut rng = seed.reinterpret_as_uint() + 0x9e3779b9U
+  if rng == 0U {
+    rng = 1U
+  }
+  fn pick(count : Int32) -> Int32 {
+    rng = rng ^ (rng << 13)
+    rng = rng ^ (rng >> 17)
+    rng = rng ^ (rng << 5)
+    (rng % count.reinterpret_as_uint()).reinterpret_as_int()
+  }
+  pick
 }

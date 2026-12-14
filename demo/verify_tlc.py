@@ -116,7 +116,29 @@ T8_GRAPH_CASES = {
     "upstream/MCGermanControl.N2", "upstream/MCGermanData.N2D2",
     "upstream/MCReachable.N2", "upstream/MCParReach.N2P2",
 }
-UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS))
+T12_MODELS = (
+    "MCConsensus", "bosco", "c1cs", "LiveHourClock", "StaleShrink",
+    "MCWriteThroughCache", "MCLiveWriteThroughCache", "MCLiveInternalMemory",
+)
+T12_GRAPH_CASES = {
+    "upstream/MCConsensus",
+    "upstream/bosco",
+    "upstream/bosco.N1",
+    "upstream/c1cs",
+    "upstream/c1cs.N2V1",
+    "upstream/LiveHourClock",
+    "upstream/StaleShrink",
+    "upstream/StaleShrink.N2R1L1D2",
+    "upstream/StaleShrink.N2R1L2D2",
+    "upstream/MCWriteThroughCache",
+    "upstream/MCWriteThroughCache.P1A1V2Q1",
+    "upstream/MCLiveWriteThroughCache",
+    "upstream/MCLiveWriteThroughCache.P1A1V2Q1",
+    "upstream/MCLiveInternalMemory",
+    "upstream/MCLiveInternalMemory.P1A1V2",
+    "upstream/MCLiveInternalMemory.P1A2V2",
+}
+UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS, *T12_MODELS))
 # Keep these original configs for provenance and use the bounded cases in CI.
 T7_ARCHIVED_CONFIGS = {
     ("bcastFolklore", "bcastFolklore"),
@@ -171,7 +193,7 @@ T11_GRAPH_CASES = {
 
 def compare_graph(name, tla):
     return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS)
-            or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES)
+            or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES | T12_GRAPH_CASES)
 
 
 def parse_shard(value):

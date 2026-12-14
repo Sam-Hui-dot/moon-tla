@@ -53,6 +53,8 @@ jobs:
             moon test --target "$target" --deny-warn
           done
           moon build --target wasm --deny-warn cmd/main
+          moon build --target wasm-gc --deny-warn cmd/main
+          moon build --target js --deny-warn cmd/main
           moon build --target native --release --deny-warn cmd/main
       - name: Verify root library from an independent consumer module
         if: matrix.check == 'targets'
@@ -153,6 +155,7 @@ jobs:
         run: |
           set -o pipefail
           python3 -u demo/verify_fuzz_tlc.py --expressions 108 --machines 36 | tee "$RUNNER_TEMP/fuzz.log"
+          python3 demo/test_t12.py
           python3 -u demo/verify_diagnostics.py | tee "$RUNNER_TEMP/diagnostics.log"
       - name: Summarize differential and diagnostic gates
         if: always() && matrix.check == 'diff-oracle'

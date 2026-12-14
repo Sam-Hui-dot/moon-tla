@@ -87,7 +87,13 @@ pub fn set_contains(Array[TlaVal], TlaVal) -> Bool
 
 pub fn set_union_sorted(Array[TlaVal], Array[TlaVal]) -> TlaVal
 
+pub fn simulate_from_sources(String, String, options? : SimulationOptions, pluscal? : Bool, extra_module_sources? : Array[String]) -> SimulationResult raise TlaError
+
+pub fn simulate_spec(TlaModule, TlaConfig, options? : SimulationOptions, origins? : PlusCalSourceMap) -> SimulationResult raise TlaError
+
 pub fn simulation_from_sources(String, String, pluscal? : Bool, extra_module_sources? : Array[String], max_choices? : Int32) -> Simulation raise TlaError
+
+pub fn simulation_options(traces? : Int32, max_depth? : Int32, seed? : Int32, check_deadlock? : Bool?, coverage? : Bool, max_choices? : Int32) -> SimulationOptions
 
 pub fn translate_pluscal(String) -> String raise TlaError
 
@@ -492,6 +498,22 @@ pub fn Simulation::simulate(Self, Int32, Int32) -> Unit raise TlaError
 pub fn Simulation::trace(Self) -> Array[TraceStep] raise TlaError
 pub fn Simulation::trace_itf_json(Self) -> String raise TlaError
 pub fn Simulation::trace_svg(Self) -> String raise TlaError
+
+pub(all) struct SimulationOptions {
+  traces : Int32
+  max_depth : Int32
+  seed : Int32
+  check_deadlock : Bool?
+  coverage : Bool
+  max_choices : Int32
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct SimulationResult {
+  seed : Int32
+  traces_run : Int32
+  result : CheckResult
+}
 
 pub struct SimulationStep {
   action : String
