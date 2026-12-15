@@ -1,6 +1,6 @@
 # Upstream TLA+ Examples
 
-The 168 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+The 182 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
 
 | Local model | Path under upstream `specifications/` | Configuration |
 | --- | --- | --- |
@@ -72,9 +72,9 @@ The 168 example `.tla` files in this directory are byte-for-byte copies from [tl
 
 T5 adds 12 verbatim TLA+ files and 8 verbatim upstream configurations. The other 25 configurations vary parameters while keeping the original operators under test. Use the two FlashProtocol upstream configurations for the original parameter bounds. The new models are checked against Java TLC v1.7.4 for verdict, distinct states, generated states and depth.
 
-The tree contains 182 TLA+ files. Of these, 168 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 424 configuration files, 62 are byte-for-byte copies from Examples.
+The tree contains 196 TLA+ files. Of these, 182 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 460 configuration files, 62 are byte-for-byte copies from Examples.
 
-The TLA+ oracle covers 405 configurations across 92 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 144 configurations across T4, T7, T8, T11, T12 and T13. Local configurations select and bound operators while preserving the example sources.
+The TLA+ oracle covers 441 configurations across 100 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 176 configurations across T4, T7, T8, T11, T12, T13 and T14. Local configurations select and bound operators while preserving the example sources.
 
 The `_libraries` directory supplies pinned CommunityModules source and the proof library modules used by Java SANY. The runnable EWD998 directories include the relevant CommunityModules source alongside the example modules. [Library origins and licenses](../../../THIRD_PARTY_NOTICES.md#3-conformance-library-sources)
 
@@ -163,6 +163,24 @@ These eight entry points add 48 TLA+ runs, including 20 complete graph compariso
 | SingleLaneBridge | `SingleLaneBridge/SingleLaneBridge.tla` | 9 | 3 | (right, left) car counts (1,1), (1,2), (2,2), bridge lengths 1–3 (primary R1L1B2). Invariants, TypeOK and both entry and exit liveness properties. |
 
 The archived original configurations for aba_asyn_byz, AllocatorImplementation, Barriers, MCVoting and MultiPaxos_MC are excluded from discovery. In particular, exploratory MCVoting runs combining multiple acceptors and multiple ballots differed on generated counts. No such run counts as a match.
+
+## T14 additions
+
+The eight new entry points below use 14 byte-for-byte module copies from the pinned archive. All 32 runs compare complete graphs. Four more local configurations exercise the existing SimpleAllocator entry. All 36 compare verdicts, distinct states, generated states and depth. The counts refer to entry modules, so a base module and its model-checking wrapper have separate entries.
+
+| Entry | Source under `specifications/` | Runs | Graphs | Bounds and checks |
+| --- | --- | ---: | ---: | --- |
+| Elevator | `MultiCarElevator/Elevator.tla` | 4 | 4 | (people, elevators, floors) = (1,2,2), (1,1,2), (1,1,3), (2,1,2). TypeInvariant and SafetyInvariant. |
+| FlashWithMutex | `FlashProtocol/FlashWithMutex.tla` | 4 | 4 | Unreduced directory protocol. One node with 1–3 data values or two nodes with one value. TypeOK, cache and memory checks and all five lemmas. |
+| FlashWithMutexCMP | `FlashProtocol/{FlashWithMutexCMP,FlashWithMutex}.tla` | 2 | 2 | One concrete node and the abstract Other node, with one or two data values. CMPSpec, ABS_TypeOK, cache and memory checks and all five lemmas. |
+| GermanCMPWithMutex | `GermanProtocol/GermanCMPWithMutex.tla` | 2 | 2 | One or two concrete nodes and Other. TypeOK, Coherence and Lemma_1 without folding. |
+| GermanData | `GermanProtocol/{GermanData,GermanControl}.tla` | 4 | 4 | One node with 1–3 data values or two nodes with one value. FairSpec with seven invariants, refinement to GermanControl and all three request progress properties. |
+| LamportMutex | `lamport_mutex/LamportMutex.tla` | 4 | 4 | Two processes with clock bounds 2–4, or three processes with bound 2. BoundedNetwork and Mutex under ClockConstraint, with no Nat override. |
+| MCDisruptor_MPMC | `Disruptor/{MCDisruptor_MPMC,Disruptor_MPMC,RingBuffer}.tla` | 6 | 6 | Two producers. TypeOk and NoDataRaces under StateConstraint. |
+| MCDisruptor_SPMC | `Disruptor/{MCDisruptor_SPMC,Disruptor_SPMC,RingBuffer}.tla` | 6 | 6 | One producer. Same safety checks plus Liveliness on the constrained graph. |
+| SimpleAllocator (existing) | `allocator/SimpleAllocator.tla` | 4 | 0 | TypeInvariant and ResourceMutex. Six clients and one resource with and without symmetry, plus independent client/resource permutations for 5 × 2 and 4 × 3. |
+
+Both Disruptor models use (readers, buffer size, MaxPublished) = (2,2,3), (1,1,2), (1,2,3), (1,2,4), (2,1,3), (2,3,4). The publication limit bounds the histories, so the SPMC progress result covers those finite graphs only. The FLASH CMP runs check the given abstraction directly and establish no general refinement theorem.
 
 ## Fresh PlusCal translations
 

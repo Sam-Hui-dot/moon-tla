@@ -2,24 +2,11 @@
 /// Symmetry reduction groups extracted from `SYMMETRY SymName` (e.g. `Permutations(RM)`).
 priv struct SymmetrySpec {
   groups : Array[Array[String]]
-  total_perms : Int32
 }
 
 ///|
 fn empty_symmetry_spec() -> SymmetrySpec {
-  { groups: [], total_perms: 1, }
-}
-
-///|
-fn factorial_capped(n : Int32, cap : Int32) -> Int32 {
-  let mut acc = 1
-  for i = 2; i <= n; i = i + 1 {
-    acc = acc * i
-    if acc > cap {
-      return cap + 1
-    }
-  }
-  acc
+  { groups: [], }
 }
 
 ///|
@@ -50,7 +37,9 @@ fn collect_symmetry_expr(
       }
       if names.length() >= 2 {
         names.sort()
-        groups.push(names)
+        if !groups.contains(names) {
+          groups.push(names)
+        }
       }
     }
     Bin(SetUnion, a, b) => {
@@ -87,21 +76,28 @@ fn extract_symmetry_spec(
           collect_symmetry_expr(ctx, op.body, groups, 0)
         _ => raise CfgError("SYMMETRY operator '\{name}' not found in module")
       }
-      let mut total_perms = 1
-      for g in groups {
-        let f = factorial_capped(g.length(), 120)
-        total_perms = if total_perms > 120 || f > 120 {
-          121
-        } else {
-          total_perms * f
+      let members : Set[String] = Set([])
+      for group in groups {
+        for item in group {
+          if members.contains(item) {
+            raise CfgError("overlapping SYMMETRY groups at '\{item}'")
+          }
+          members.insert(item)
         }
       }
-      { groups, total_perms, }
+      if members.length() > 16 {
+        raise CfgError("SYMMETRY supports at most 16 model values in total")
+      }
+      { groups, }
     }
   }
 }
 
 ///|
+// A partial labelling may map several atoms to the same lower bound.
+// Preserve multiplicity and sort function pairs by key *then* value:
+// deduplication would invalidate lexicographic bounds. With a bijection
+// the input's unique keys, set elements and tuple normalization are preserved.
 fn permute_val(v : TlaVal, mapping : Map[String, String]) -> TlaVal {
   match v {
     Bool(_) | Int(_) | Str(_) => v
@@ -115,7 +111,8 @@ fn permute_val(v : TlaVal, mapping : Map[String, String]) -> TlaVal {
       for x in xs {
         out.push(permute_val(x, mapping))
       }
-      make_set(out)
+      out.sort_by(compare_val)
+      Set(out)
     }
     Tuple(xs) => {
       let out : Array[TlaVal] = []
@@ -129,7 +126,15 @@ fn permute_val(v : TlaVal, mapping : Map[String, String]) -> TlaVal {
       for pair in entries {
         out.push((permute_val(pair.0, mapping), permute_val(pair.1, mapping)))
       }
-      make_func(out)
+      out.sort_by(fn(a, b) {
+        let c = compare_val(a.0, b.0)
+        if c == 0 {
+          compare_val(a.1, b.1)
+        } else {
+          c
+        }
+      })
+      Func(out)
     }
   }
 }
@@ -159,117 +164,118 @@ fn compare_state_vals(a : Array[TlaVal], b : Array[TlaVal]) -> Int32 {
 }
 
 ///|
-fn generate_group_perms(names : Array[String]) -> Array[Array[String]] {
-  let out : Array[Array[String]] = []
-  let used : Array[Bool] = Array::make(names.length(), false)
-  let cur : Array[String] = []
-  fn dfs() -> Unit {
-    if cur.length() == names.length() {
-      out.push(cur.copy())
-      return
-    }
-    for i = 0; i < names.length(); i = i + 1 {
-      if !used[i] {
-        used[i] = true
-        cur.push(names[i])
-        dfs()
-        let _ = cur.pop()
-        used[i] = false
-      }
-    }
-  }
-  dfs()
-  out
-}
-
-///|
-fn scan_first_occurrence(
-  v : TlaVal,
-  member_group : Map[String, Int32],
+// A first-occurrence permutation gives a cheap upper bound. It is already
+// minimal for ordered tuples, but the original traversal order of sets
+// and function domains is name-dependent, so never assume it is final.
+fn symmetry_seed(
   groups : Array[Array[String]],
-  next_slot : Array[Int32],
-  mapping : Map[String, String],
-) -> Unit {
-  match v {
-    Bool(_) | Int(_) | Str(_) => ()
-    ModelVal(m) =>
-      if !mapping.contains(m) {
-        match member_group.get(m) {
-          Some(gi) => {
-            let slot = next_slot[gi]
-            next_slot[gi] = slot + 1
-            mapping.set(m, groups[gi][slot])
-          }
-          None => ()
-        }
-      }
-    Set(xs) | Tuple(xs) =>
-      for x in xs {
-        scan_first_occurrence(x, member_group, groups, next_slot, mapping)
-      }
-    Func(entries) =>
-      for pair in entries {
-        scan_first_occurrence(pair.0, member_group, groups, next_slot, mapping)
-        scan_first_occurrence(pair.1, member_group, groups, next_slot, mapping)
-      }
+  vals : Array[TlaVal],
+) -> Map[String, String] {
+  let owner : Map[String, Int32] = Map([])
+  for i, group in groups {
+    for x in group {
+      owner.set(x, i)
+    }
   }
+  let mapping : Map[String, String] = Map([])
+  let next = Array::make(groups.length(), 0)
+  fn visit(v : TlaVal) -> Unit {
+    match v {
+      ModelVal(x) if owner.get(x) is Some(i) && !mapping.contains(x) => {
+        mapping.set(x, groups[i][next[i]])
+        next[i] += 1
+      }
+      Set(xs) | Tuple(xs) =>
+        for x in xs {
+          visit(x)
+        }
+      Func(entries) =>
+        for (k, x) in entries {
+          visit(k)
+          visit(x)
+        }
+      _ => ()
+    }
+  }
+  for v in vals {
+    visit(v)
+  }
+  mapping
 }
 
 ///|
-/// Compute a canonical representative state under the configured symmetry groups.
-/// For groups with total size <= 120 (e.g. |S| <= 5), returns the exact
-/// lexicographically minimum orbit representative (matching Java TLC SYMMETRY).
+// Assign target names in order. Every free source atom maps tentatively
+// to the least remaining target of its own group. This bounds every leaf
+// from below, including nested unordered values (sorted order statistics
+// are monotone). Only complete permutations can replace the incumbent.
 fn canonicalize_state(
   sym : SymmetrySpec,
   vals : Array[TlaVal],
-) -> Array[TlaVal] {
+) -> Array[TlaVal] raise TlaError {
   if sym.groups.is_empty() {
     return vals
   }
-  if sym.total_perms <= 120 {
-    let all_group_perms : Array[Array[Array[String]]] = []
-    for g in sym.groups {
-      all_group_perms.push(generate_group_perms(g))
+  let seed = permute_state(vals, symmetry_seed(sym.groups, vals))
+  let mut best = if compare_state_vals(seed, vals) < 0 { seed } else { vals }
+  let mapping : Map[String, String] = Map([])
+  for group in sym.groups {
+    for name in group {
+      mapping.set(name, group[0])
     }
-    let mut best : Array[TlaVal]? = None
-    let mapping : Map[String, String] = Map([])
-    fn search(gi : Int32) -> Unit {
-      if gi == sym.groups.length() {
-        let cand = permute_state(vals, mapping)
-        match best {
-          None => best = Some(cand)
-          Some(cur_best) =>
-            if compare_state_vals(cand, cur_best) < 0 {
-              best = Some(cand)
-            }
-        }
-        return
-      }
-      let orig = sym.groups[gi]
-      for perm in all_group_perms[gi] {
-        for i = 0; i < orig.length(); i = i + 1 {
-          mapping.set(orig[i], perm[i])
-        }
-        search(gi + 1)
-      }
-    }
-    search(0)
-    match best {
-      Some(b) => b
-      None => vals
-    }
-  } else {
-    let member_group : Map[String, Int32] = Map([])
-    for gi = 0; gi < sym.groups.length(); gi = gi + 1 {
-      for m in sym.groups[gi] {
-        member_group.set(m, gi)
-      }
-    }
-    let next_slot : Array[Int32] = Array::make(sym.groups.length(), 0)
-    let mapping : Map[String, String] = Map([])
-    for v in vals {
-      scan_first_occurrence(v, member_group, sym.groups, next_slot, mapping)
-    }
-    permute_state(vals, mapping)
   }
+  // Equal siblings may be skipped only when the transposition fixes the
+  // entire input, including references in other variables and groups.
+  let swaps : Map[(String, String), Bool] = Map([])
+  fn interchangeable(x : String, y : String) -> Bool {
+    if swaps.get((x, y)) is Some(hit) {
+      return hit
+    }
+    let swapped = permute_state(vals, Map([(x, y), (y, x)]))
+    let same = compare_state_vals(swapped, vals) == 0
+    swaps.set((x, y), same)
+    same
+  }
+  let mut budget = 200000
+  fn search(
+    gi : Int32,
+    slot : Int32,
+    free : Array[String],
+  ) -> Unit raise TlaError {
+    budget -= 1
+    if budget < 0 {
+      raise EvalError(
+        "SYMMETRY exceeded 200000 search nodes per state; disable symmetry or reduce the model",
+      )
+    }
+    let bound = permute_state(vals, mapping)
+    if compare_state_vals(bound, best) >= 0 {
+      return
+    }
+    if free.length() == 1 {
+      if gi + 1 == sym.groups.length() {
+        best = bound
+      } else {
+        search(gi + 1, 0, sym.groups[gi + 1])
+      }
+      return
+    }
+    let group = sym.groups[gi]
+    let tried : Array[String] = []
+    for x in free {
+      if tried.any(y => interchangeable(y, x)) {
+        continue
+      }
+      tried.push(x)
+      let rest = free.filter(y => y != x)
+      for y in rest {
+        mapping.set(y, group[slot + 1])
+      }
+      search(gi, slot + 1, rest)
+      for y in rest {
+        mapping.set(y, group[slot])
+      }
+    }
+  }
+  search(0, 0, sym.groups[0])
+  best
 }

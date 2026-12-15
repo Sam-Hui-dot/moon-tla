@@ -726,6 +726,16 @@ fn eval_membership(
           eval_membership(ctx, items[0], a) && eval_membership(ctx, items[1], b)
         _ => false
       }
+    // Distribute membership over an explicit family without enumerating
+    // infinite members such as [Slots -> Int] in Disruptor's RingBuffer.
+    Unary(Union, SetEnum(sets)) => {
+      for item in sets {
+        if eval_membership(ctx, val, item) {
+          return true
+        }
+      }
+      false
+    }
     Unary(Union, SetMap(body, groups)) =>
       !visit_bound_contexts(ctx, groups, sub => !eval_membership(sub, val, body))
     Unary(Subset, inner) =>

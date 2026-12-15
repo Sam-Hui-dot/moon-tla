@@ -164,7 +164,21 @@ T13_GRAPH_CASES = {
     "upstream/aba_asyn_byz",
     "upstream/aba_asyn_byz.N1",
 }
-UPSTREAM_MODELS.extend((*T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS, *T12_MODELS, *T13_MODELS))
+T14_MODELS = (
+    "Elevator", "FlashWithMutex", "FlashWithMutexCMP", "GermanCMPWithMutex",
+    "GermanData", "LamportMutex", "MCDisruptor_MPMC", "MCDisruptor_SPMC",
+)
+UPSTREAM_MODELS.extend((
+    *T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS,
+    *T12_MODELS, *T13_MODELS, *T14_MODELS,
+))
+
+# These cfgs request symmetry, but every permuted domain is a singleton.
+TRIVIAL_SYMMETRIES = {
+    "upstream/MCFlashWithMutex.Safety1Nodes1Values",
+    "upstream/MCGermanCMPWithMutex.N1",
+}
+
 # Keep these original configs for provenance and use the bounded cases in CI.
 T7_ARCHIVED_CONFIGS = {
     ("bcastFolklore", "bcastFolklore"),
@@ -218,7 +232,7 @@ T11_GRAPH_CASES = {
 
 
 def compare_graph(name, tla):
-    return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS)
+    return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS + T14_MODELS)
             or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES
             | T12_GRAPH_CASES | T13_GRAPH_CASES)
 
@@ -615,6 +629,11 @@ def main() -> None:
                 raise AssertionError(f"TokenRing ALIAS rendering differs: {bindings}")
             print("ALIAS_OK upstream/TokenRing debugger field projection")
 
+        requested = re.search(r"(?m)^\s*SYMMETRY\b", cfg.read_text(encoding="utf-8"))
+        expect_symmetry = bool(requested and name not in TRIVIAL_SYMMETRIES
+                               and not m_res["properties_checked"])
+        if m_res["symmetry_applied"] != expect_symmetry:
+            raise AssertionError(f"[{name}] unexpected symmetry mode")
         m_verdict = normalize_moon_verdict(m_res)
         t_verdict = t_res["verdict"]
         if name == "upstream/MCDistributedReplicatedLog":

@@ -1,6 +1,6 @@
-# moon-tla 0.7.0 · 12 月验收评审导览
+# moon-tla · 12 月验收评审导览
 
-**489/489 = 436 TLA+ + 53 PlusCal**，其中 144 组 TLA+ 完整状态图匹配。0.7.0 已在 Mooncakes 正式发布，包含 [T12 高阶折叠与轨迹仿真](conformance.md#t12) 和 [T13 浏览器确定性仿真与社区库扩展](conformance.md#t13)。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
+**525/525 = 472 TLA+ + 53 PlusCal**，其中 176 组 TLA+ 完整状态图匹配。此处统计包含 [T14 源码更新](conformance.md#t14)。0.7.0 已在 Mooncakes 正式发布，包含 [T12 高阶折叠与轨迹仿真](conformance.md#t12) 和 [T13 浏览器确定性仿真与社区库扩展](conformance.md#t13)。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
 
 ## 第 1 分钟 · 看一次双重投票
 
@@ -14,19 +14,27 @@
 
 | 核验项 | 可复核结果 |
 | --- | --- |
-| [Java TLC v1.7.4](../demo/verify_tlc.py) 单 worker | 436/436 组判定、唯一态、生成态和深度一致。含 405 组上游配置，MCCRDT 有 1 组使用有限等价 Java 参考关系。 |
+| [Java TLC v1.7.4](../demo/verify_tlc.py) 单 worker | 472/472 组判定、唯一态、生成态和深度一致。含 100 个上游入口的 441 组配置，MCCRDT 有 1 组使用有限等价 Java 参考关系。 |
 | [官方 `pcal.trans` 现场翻译](conformance.md#3-pluscal-端到端对拍) | 11 个算法，53/53 组四路判定一致。上游预译、官方新译、MoonBit 新译均交给 TLC，MoonBit 新译也交给本机引擎。 |
-| [完整图清单](../demo/oracle_cases.json) | 144/144 组逐项比较状态赋值、初态和有向边。含 [T11 的 10 组精化检查](conformance.md#t11-refinement)，其中 EWD840 的 N=4 有 1,566 个状态、1,024 个初态和 9,928 条边。 |
-| [CI 双分片](conformance.md#ci-分片) | 两片各跑 218 组 TLA+，另跑 27 和 26 组 PlusCal，合计 245 + 244。每片含 72 组完整图，不另计入总数。 |
+| [完整图清单](../demo/oracle_cases.json) | 176/176 组逐项比较状态赋值、初态和有向边。含 [T11 的 10 组精化检查](conformance.md#t11-refinement)，其中 EWD840 的 N=4 有 1,566 个状态、1,024 个初态和 9,928 条边。 |
+| [CI 双分片](conformance.md#ci-分片) | 两片各跑 236 组 TLA+，另跑 27 和 26 组 PlusCal，合计 263 + 262。每片含 88 组完整图，不另计入总数。 |
 | [Studio 烟测](../demo/build_web.py) | CI 独立构建 JS，在 Node.js 中逐项检查 23 个预设（22 个模型检验、1 个仿真），覆盖 SVG、三类因果诊断、Action Coverage 与 ITF 回放。 |
 
-483 组的搜索计数和见证指标完全一致。[其余 6 组](../demo/verify_tlc.py) 判定一致，其中 5 组允许不同的有效回环，N-Queens 的 `NoSolutions` 搜索前缀不同，四路均找到 5 状态最短反例。
+519 组（468 组 TLA+、51 组 PlusCal）的搜索计数和见证指标完全一致。[其余 6 组](../demo/verify_tlc.py) 判定一致，其中 5 组允许不同的有效回环，N-Queens 的 `NoSolutions` 搜索前缀不同，四路均找到 5 状态最短反例。
+
+### T14 · 六客户端对称约简与一处上游拼写错误
+
+[新增的 36 组](../demo/specs/upstream/README.md#t14-additions)全部严格匹配。8 个新入口贡献 32 组完整图，覆盖 Disruptor、German、FLASH、Lamport 互斥和多电梯调度。其余 4 组使用原版 SimpleAllocator，核对六客户端和多集合置换。每片各新增 18 组，其中 16 组比较完整图。
+
+运行 [`python3 demo/benchmark_symmetry.py`](../demo/benchmark_symmetry.py)。六客户端、一资源时，开启 720 个置换的对称约简后，唯一态由 256 降到 13，生成态由 1,057 降到 64，深度保持 8，native 中位耗时由 45.9 降到 35.2 毫秒。独立的双资源基准同时置换客户端和资源，唯一态由 65,536 降到 275，深度保持 9，native 由 10,369.7 降到 1,294.2 毫秒。两端均通过，计数和深度一致。[五轮实测、Java 耗时及安全边界](conformance.md#t14)
+
+诊断回放中，481 组上游成功检查只有一条 `unassigned-prime`，其余 480 组无诊断。[cf1s_folklore.tla 第 54–55 行](../demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L53-L55)有真实拼写缺陷。第 54 行 `IF pc[i] = "V1" THEN nSnt0F' = nSnt1F + 1` 应写入 `nSnt1F'`，第 55 行 `UNCHANGED` 也未覆盖它。Linter 在第 96 行 `Next` 报告漏赋。`ThreeCorrect` 的 `F = 0` 使该动作不可达。[验证脚本](../demo/verify_diagnostics.py)只在临时副本改正左值，警告随之消失。原件保持不变，本轮观察到 0 条误报。
 
 ### T13 · 在 Studio 复现 24 个资源管理器的违例
 
 选择 **[Simulate] Two-Phase Commit (24 RMs, Early Commit)**，预设会自动用 50 条轨迹、深度 64、seed 42 运行。点击 **Root** 跳到高亮的 `TMCommit`，展开查看变量变化。**Action Coverage** 展示采到的动作，**Replay trace** 直接用当前规约验真，**Download ITF** 可保存这条反例。回放在索引 17 报告 `TCConsistent` 失败。修改参数后按 **Ctrl+Enter** 重跑，`SAMPLED` 只表示采样内未见违例。
 
-[本轮新增 48 组上游对拍](../demo/specs/upstream/README.md#t13-additions) 覆盖分配器精化、并发屏障、FLASH 活性、投票共识、Multi-Paxos 等。20 组核对了完整图。另有 [18 个社区算子的等价与边界测试](../t13_extensions_test.mbt)，独立于对拍总数。
+[T13 新增 48 组上游对拍](../demo/specs/upstream/README.md#t13-additions) 覆盖分配器精化、并发屏障、FLASH 活性、投票共识、Multi-Paxos 等。20 组核对了完整图。另有 [18 个社区算子的等价与边界测试](../t13_extensions_test.mbt)，独立于对拍总数。
 
 在源码根目录运行以下命令。24 个资源管理器中，只有两个确认准备就绪，事务管理器就发出了提交消息。第 1 条轨迹在第 17 次转移出现提交与中止并存。JSON 的 `diagnosis.root_step` 指向第 17 个状态的提前提交，违例出现在第 18 个状态。
 
@@ -36,7 +44,7 @@ moon run --target native cmd/main -- simulate demo/specs/TwoPhaseBuggy.tla \
   --coverage --format json --itf-out bug.itf.json --exit-zero
 ```
 
-[专项回归](../demo/test_t12.py) 用原配置复现末态违例，再保留类型不变量复验整条路径。它还将高阶折叠与固定的 CommunityModules 原文交给 Java TLC 对照。专项测试独立于 489 组对拍。仿真通过只能说明采样范围内未发现错误。
+[专项回归](../demo/test_t12.py) 用原配置复现末态违例，再保留类型不变量复验整条路径。它还将高阶折叠与固定的 CommunityModules 原文交给 Java TLC 对照。专项测试独立于 525 组对拍。仿真通过只能说明采样范围内未发现错误。
 
 ### 大状态空间安全 BFS
 

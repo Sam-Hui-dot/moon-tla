@@ -25,10 +25,16 @@ class OracleCoverageTest(unittest.TestCase):
         self.assertEqual(full, inventory((1, 1)))
         left, right = [inventory(verify_tlc.parse_shard(part)) for part in ("1/2", "2/2")]
         self.assertEqual({group: len(ids) for group, ids in full.items()},
-                         {"tla": 436, "graphs": 144, "pluscal": 53})
+                         {"tla": 472, "graphs": 176, "pluscal": 53})
         self.assertEqual([len(part["tla"]) + len(part["pluscal"]) for part in (left, right)],
-                         [245, 244])
+                         [263, 262])
+        self.assertEqual(len(set(verify_tlc.UPSTREAM_MODELS)), 100)
         for part in (left, right):
+            t14 = [name for name in part["tla"]
+                   if name.removeprefix("upstream/").split(".")[0] in verify_tlc.T14_MODELS
+                   or name.startswith("upstream/SimpleAllocator.C")]
+            self.assertEqual(len(t14), 18)
+            self.assertEqual(len(set(t14) & set(part["graphs"])), 16)
             added = [name for name in part["tla"]
                      if name.removeprefix("upstream/").split(".")[0] in verify_tlc.T13_MODELS]
             self.assertEqual(len(added), 24)

@@ -31,6 +31,40 @@ def models(binary, directory):
             yield f"pluscal/{entry}.{cfg.stem}", stage / f"{entry}.tla", cfg, entry == algorithm, None
 
 
+def lint(binary, tla, cfg, pluscal=False):
+    proc = subprocess.run([
+        binary, "lint", tla, "--cfg", cfg, "--format", "json", "--exit-zero",
+        *(["--pluscal"] if pluscal else []),
+    ], capture_output=True, text=True, encoding="utf-8", check=True)
+    return json.loads(proc.stdout)
+
+
+def verify_faulty_branch(binary, normal):
+    # Lint reports at the Next entry point. Check the cause independently
+    # by changing just the V1 target in a disposable copy of the pinned text.
+    flagged = [(row["name"], d) for row in normal for d in row["diagnostics"]]
+    assert len(flagged) == 1, flagged
+    name, diag = flagged[0]
+    assert name == "upstream/cf1s_folklore.ThreeCorrect", flagged
+    assert (diag["source"], diag["severity"], diag["code"]) == (
+        "tla", "warning", "unassigned-prime",
+    ), diag
+    assert "nSnt1F'" in diag["message"], diag
+    path = UPSTREAM_DIR / "cf1s_folklore" / "cf1s_folklore.tla"
+    source = path.read_bytes()
+    lines = source.splitlines()
+    assert lines[diag["line"] - 1].strip() == b"Next ==", diag
+    typo = b"""IF pc[i] = "V1" THEN nSnt0F' = nSnt1F + 1"""
+    assert typo in lines[53] and source.count(typo) == 1
+    assert b"UNCHANGED" in lines[54] and b"nSnt1F" not in lines[54]
+    with tempfile.TemporaryDirectory(prefix="moon-lint-control-") as tmp:
+        fixed = Path(tmp) / path.name
+        fixed.write_bytes(source.replace(typo, typo.replace(b"nSnt0F", b"nSnt1F")))
+        remaining = lint(binary, fixed, path.with_name("ThreeCorrect.cfg"))
+        assert not remaining, remaining
+    print(f"LINT_CONTROL_OK {name} Faulty lines 54-55, Next line {diag['line']}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--moon-bin", type=lambda path: Path(path).resolve())
@@ -60,11 +94,7 @@ def main():
                 assert not mapped, (name, "unexpected source map on plain TLA+")
             verdict = normalize_moon_verdict(plain)
             if name.startswith(("upstream/", "pluscal/")):
-                proc = subprocess.run([
-                    binary, "lint", tla, "--cfg", cfg, "--format", "json", "--exit-zero",
-                    *(["--pluscal"] if pluscal else []),
-                ], capture_output=True, text=True, encoding="utf-8", check=True)
-                diagnostics = json.loads(proc.stdout)
+                diagnostics = lint(binary, tla, cfg, pluscal)
                 rows.append({"name": name, "verdict": verdict, "diagnostics": diagnostics})
                 for diag in diagnostics:
                     print(f"LINT {name} {diag['source']}:{diag['line']}:{diag['column']} "
@@ -76,7 +106,7 @@ def main():
     print(f"Lint: {len(normal)} upstream success cases; "
           f"{sum(bool(row['diagnostics']) for row in normal)} with diagnostics; "
           f"{dict(Counter(d['code'] for row in normal for d in row['diagnostics']))}")
-    assert not any(d["severity"] == "error" for row in normal for d in row["diagnostics"])
+    verify_faulty_branch(binary, normal)
 
 
 if __name__ == "__main__":
