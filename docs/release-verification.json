@@ -1,13 +1,13 @@
 {
   "package": "Sam-Hui-dot/moon-tla",
-  "version": "0.6.0",
-  "published_commit": "bac6939ab7f02cd0555efcd99ab4fa157c3f9c71",
-  "published_at_utc": "2026-12-14T16:24:26.011103Z",
-  "mooncakes_zip_url": "https://download.mooncakes.io/user/Sam-Hui-dot/moon-tla/0.6.0.zip",
-  "zip_bytes": 255876,
-  "zip_sha256": "8ab5a7ad7c98c09d9e8f440dc528419c653a18b59fef62846f859a83132bd496",
-  "zip_file_count": 74,
-  "manifest_url": "https://mooncakes.io/api/v0/manifest/Sam-Hui-dot/moon-tla/0.6.0",
+  "version": "0.7.0",
+  "published_commit": "3e47ae898e62c9f933885135d3ef664eaeec2a90",
+  "published_at_utc": "2026-12-15T02:38:53.127324Z",
+  "mooncakes_zip_url": "https://download.mooncakes.io/user/Sam-Hui-dot/moon-tla/0.7.0.zip",
+  "zip_bytes": 282357,
+  "zip_sha256": "353e7744161822c9bf4da8c3ccf4123dddd98c5b339faf35e489a9317b019186",
+  "zip_file_count": 85,
+  "manifest_url": "https://mooncakes.io/api/v0/manifest/Sam-Hui-dot/moon-tla/0.7.0",
   "manifest_checksum_matches": true,
   "zip_contents_match_package_list": true,
   "contains_demo": false,
@@ -21,8 +21,15 @@
   ],
   "consumer_zip_sha256_matches": true,
   "consumer_test": [
-    "let expr = @lib.parse_expr_str(\"6 * 7\")",
-    "assert_true(@lib.eval_expr_standalone(expr) == @lib.TlaVal::Int(42L))"
+    "let expr = @lib.parse_expr_str(\"FoldSet(+,0,1..6)\")",
+    "assert_true(@lib.eval_expr_standalone(expr) == @lib.TlaVal::Int(21L))",
+    "let spec = \"---- MODULE Counter ----\\nEXTENDS Naturals\\nVARIABLE x\\nInit == x = 0\\nNext == x' = x + 1\\n====\"",
+    "let session = @lib.simulation_from_sources(spec, \"\")",
+    "session.select_initial(0)",
+    "session.advance(0)",
+    "assert_true(session.current_state() == [@lib.TlaVal::Int(1L)])",
+    "session.back()",
+    "assert_true(session.current_state() == [@lib.TlaVal::Int(0L)])"
   ],
   "pages_http_checks": [
     {
@@ -58,12 +65,12 @@
   ],
   "pre_publish_actions": {
     "ci": {
-      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/49321016096",
+      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/49446946500",
       "status": "completed",
       "conclusion": "success"
     },
     "pages": {
-      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/49321016124",
+      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/49446946518",
       "status": "completed",
       "conclusion": "success"
     }
@@ -71,5 +78,5 @@
   "consumer_command": "moon test --deny-warn --target <target>",
   "consumer_import": "Sam-Hui-dot/moon-tla @lib",
   "pages_comparison_basis": "HTTP response bytes after content decoding compared with root and docs/ Git blobs at published_commit, without newline conversion.",
-  "verified_at_utc": "2026-12-14T16:26:59Z"
+  "verified_at_utc": "2026-12-15T02:41:24Z"
 }

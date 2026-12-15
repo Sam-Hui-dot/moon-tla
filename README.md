@@ -1,6 +1,6 @@
 # moon-tla
 
-**[12 月验收评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.7.0 (source, pending publication on Mooncakes) · [0.6.0 release receipt](docs/release-verification.json)
+**[12 月验收评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.7.0 published on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.7.0 发版回执](docs/release-verification.json)
 
 Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples and a zero-upload browser studio.
 
@@ -301,7 +301,7 @@ See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic con
 
 ## Library Usage (MoonBit)
 
-The latest published version is [0.6.0](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla). Its [release receipt](docs/release-verification.json) records the ZIP checksum and test results for all four targets. Once 0.7.0 is published, run `moon add Sam-Hui-dot/moon-tla@0.7.0` or add the following import to `moon.mod`.
+Version 0.7.0 is available on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla). The [0.7.0 发版回执](docs/release-verification.json) records the ZIP checksum and test results for all four targets. Run `moon add Sam-Hui-dot/moon-tla@0.7.0` or add the following import to `moon.mod`.
 
 ```moonbit
 import {
@@ -361,7 +361,7 @@ if (sample.ok) {
 
 Omit `checkDeadlock` to respect the configuration. The API also accepts `max_depth` and `check_deadlock`. The result includes the verdict, trace and optional coverage. The response carries `diagnosis`, `trace_svg`, `trace_itf` (JSON string), text and Markdown reports. With `pluscal: true` it includes the translated source and maps coverage back to labels. Sampling produces a timeline without constructing a state-space graph.
 
-The 0.7.0 source includes the [T12 higher-order folds and seeded safety simulation](docs/conformance.md#t12) and [T13 CommunityModules extensions and deterministic Studio simulation](docs/conformance.md#t13). Until 0.7.0 is published, use this checkout to build the CLI below or run `moon run --target native cmd/main -- simulate ...`. The Node.js CLI uses `process.getBuiltinModule` (tested on Node 24). Both WebAssembly targets use MoonBit's runner.
+Version 0.7.0 includes the [T12 higher-order folds and seeded safety simulation](docs/conformance.md#t12) and [T13 CommunityModules extensions and deterministic Studio simulation](docs/conformance.md#t13). From the repository root, build the CLI below or run `moon run --target native cmd/main -- simulate ...`. The Node.js CLI uses `process.getBuiltinModule` (tested on Node 24). Both WebAssembly targets use MoonBit's runner.
 
 ```bash
 moon-tla simulate demo/specs/TwoPhaseBuggy.tla --cfg demo/specs/TwoPhaseBuggyLarge.cfg \
