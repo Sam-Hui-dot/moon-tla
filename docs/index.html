@@ -205,7 +205,8 @@
       line-height: 1.5;
       padding: 12px 14px;
     }
-    #tla-editor { flex: 1; min-height: 360px; }
+    #tla-editor { flex: 1; min-height: 360px; white-space: pre; }
+    #tla-editor::selection { background: #fbbf24; color: #111827; }
     #cfg-editor { height: 135px; border-top: 1px solid var(--border); }
 
     .kpi-grid {
@@ -566,6 +567,7 @@
       let activeTab = "trace";
       let reportFmt = "text";
       let lastResponse = null;
+      let checkedSource = "";
       let currentSpecId = null;
 
       function updateModeControls() {
@@ -630,6 +632,7 @@
         cfgEditor.value = spec.cfg;
         chkDeadlock.checked = spec.check_deadlock !== false;
         chkPlusCal.checked = Boolean(spec.pluscal);
+        if (spec.coverage) chkCoverage.checked = true;
         updateModeControls();
 
         if (spec.pair && byId.has(spec.pair)) {
@@ -675,9 +678,15 @@
           const path = [loc.process, loc.procedure, loc.label].filter(Boolean).join(" / ");
           return `<td>${escHtml(path)} (L${loc.start_line}-${loc.end_line})</td>`;
         };
+        const actionLink = row => {
+          const line = row.source?.start_line ?? lastResponse.operator_lines?.[row.action];
+          const name = escHtml(row.action);
+          if (!Number.isInteger(line) || line < 1) return name;
+          return `<button data-line="${line}">${name} · L${line}</button>`;
+        };
         const rows = coverage.actions.map(row => `
           <tr class="${row.hits === 0 ? "zero-hits" : ""}">
-            <td>${escHtml(row.phase)}</td><td>${row.branch}</td><td>${escHtml(row.action)}</td>${sourceCell(row.source)}
+            <td>${escHtml(row.phase)}</td><td>${row.branch}</td><td>${actionLink(row)}</td>${sourceCell(row.source)}
             <td>${row.hits}</td><td>${row.generated}</td><td>${row.distinct}</td>
             <td>${pct(row.generated_share)}</td><td>${pct(row.distinct_share)}</td>
             <td>${row.dead ? "DEAD" : row.hits === 0 ? "0 hits" : ""}</td>
@@ -730,6 +739,22 @@
       }
 
       outputBody.addEventListener("click", event => {
+        const line = Number(event.target.closest("button[data-line]")?.dataset.line);
+        if (line) {
+          if (checkedSource !== tlaEditor.value) {
+            outputBody.textContent = "Source changed. Run again to refresh action locations.";
+            return;
+          }
+          const lines = checkedSource.split("\n");
+          const start = lines.slice(0, line - 1).reduce((n, s) => n + s.length + 1, 0);
+          if (line > lines.length) return;
+          tlaEditor.focus();
+          tlaEditor.setSelectionRange(start, start + lines[line - 1].length);
+          const height = parseFloat(getComputedStyle(tlaEditor).lineHeight);
+          tlaEditor.scrollTop = Math.max(0, (line - 1) * height - tlaEditor.clientHeight / 2);
+          tlaEditor.scrollLeft = 0;
+          return;
+        }
         const step = event.target.closest("button[data-jump]")?.dataset.jump;
         if (step) outputBody.querySelector(`[data-trace-step="${step}"]`)?.scrollIntoView({ block: "center" });
       });
@@ -826,7 +851,8 @@
         const api = globalThis.MoonTla;
         const simulating = mode.value === "simulate";
         const check = simulating ? api.simulateSpec : chkPlusCal.checked ? api.checkPlusCal : api.checkSpec;
-        lastResponse = check(tlaEditor.value, cfgEditor.value, {
+        checkedSource = tlaEditor.value;
+        lastResponse = check(checkedSource, cfgEditor.value, {
           pluscal: chkPlusCal.checked,
           traces: simTraces.valueAsNumber, maxDepth: simDepth.valueAsNumber, seed: simSeed.valueAsNumber,
           maxStates,

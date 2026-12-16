@@ -125,6 +125,7 @@ pub(all) struct ActionCoverage {
   complete : Bool
   actions : Array[ActionCoverageRow]
 }
+pub fn ActionCoverage::operator_lines(Self, String) -> Map[String, Int32]
 
 #derive(Eq, @debug.Debug, @json.ToJson)
 pub(all) struct ActionCoverageRow {
@@ -271,6 +272,7 @@ pub(all) struct CounterexampleDiagnosis {
   raft : RaftDoubleVote?
   two_phase : PrematureCommit?
   starvation : StarvationLoop?
+  mutex : MutexConflict?
 }
 
 #derive(@json.ToJson)
@@ -413,6 +415,13 @@ pub(all) struct LintDiagnostic {
   column : Int32
   message : String
   suggestion : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct MutexConflict {
+  occupant : String
+  entrant : String
+  check_step : Int32
 }
 
 #derive(Eq, @debug.Debug)

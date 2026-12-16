@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from verify_graph import verify_graph
 from oracle_manifest import case_ids, require_cases
 
 
@@ -65,43 +66,6 @@ def compile_pluscal(command: list[str], directory: Path) -> None:
         raise RuntimeError(f"{' '.join(command)} failed:\n{result.stdout}{result.stderr}")
 
 
-def state_key(text: str) -> tuple[str, ...]:
-    return tuple(sorted(line.removeprefix("/\\ ") for line in text.splitlines()))
-
-
-def tlc_graph(path: Path, *, key=state_key):
-    dot = path.read_text(encoding="utf-8")
-    states, initial, edges = {}, set(), set()
-    escapes = {"n": "\n", "\\": "\\", '"': '"'}
-    for match in re.finditer(r'^(-?\d+) \[label="((?:\\.|[^"\\])*)"([^\n]*)', dot, re.MULTILINE):
-        num, encoded, options = match.groups()
-        decoded = key(re.sub(r'\\([n\\"])', lambda m: escapes[m[1]], encoded))
-        states[num] = decoded
-        if "style = filled" in options:
-            initial.add(decoded)
-    for match in re.finditer(r"^(-?\d+) -> (-?\d+) ([^\n]*)", dot, re.MULTILINE):
-        origin, destination, attributes = match.groups()
-        if 'style="dashed"' not in attributes:  # artificial stuttering loop
-            edges.add((states[origin], states[destination]))
-    return set(states.values()), initial, edges
-
-
-def verify_chang_roberts_graph(paths: list[Path], moon: dict) -> dict:
-    states = {node["id"]: state_key(node["detail"]) for node in moon["graph_nodes"]}
-    initial = {states[node["id"]] for node in moon["graph_nodes"] if node.get("is_init")}
-    edges = {(states[edge["from"]], states[edge["to"]]) for edge in moon["graph_edges"]}
-    if not initial or len(states) != moon["distinct_states"]:
-        raise AssertionError("ChangRoberts: the exported MoonBit graph is incomplete")
-    for path in paths:
-        oracle = tlc_graph(path)
-        if oracle != (set(states.values()), initial, edges):
-            raise AssertionError(
-                f"ChangRoberts graph mismatch ({path.stem}): "
-                f"TLC={tuple(map(len, oracle))}, moon={(len(states), len(initial), len(edges))}"
-            )
-    return {"states": len(states), "initial": len(initial), "edges": len(edges)}
-
-
 def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moon, shard=None):
     rows = []
     for entry, algorithm, configs in pluscal_cases(upstream, shard):
@@ -132,7 +96,7 @@ def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moo
                 source = f"{entry}.tla"
                 for directory in stages.values():
                     shutil.copyfile(cfg, directory / cfg.name)
-                dump_graph = algorithm == "ChangRoberts" and cfg.stem == entry
+                dump_graph = (algorithm == "ChangRoberts" and cfg.stem == entry) or algorithm == "2PCwithBTM"
                 graphs = [root / f"{label}.dot" for label in ("vendored", "official", "compiled")]
                 original, _ = run_java(jar, vendor / source, cfg, graph_path=graphs[0] if dump_graph else None)
                 official, _ = run_java(
@@ -148,9 +112,12 @@ def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moo
                 moon_stage = stages["raw"] if entry == algorithm else stages["moon"]
                 checked, _ = run_moon(
                     bin_path, moon_stage / source, moon_stage / cfg.name,
-                    pluscal=entry == algorithm, graph_nodes=256 if dump_graph else 80,
+                    pluscal=entry == algorithm, graph_nodes=original["distinct_states"] if dump_graph else 80,
                 )
-                graph = verify_chang_roberts_graph(graphs, checked) if dump_graph else None
+                graph = None
+                if dump_graph:
+                    for path in graphs:
+                        graph = verify_graph(checked, path, name + "/" + path.stem)
                 expected = EXPECTED_FAILURES.get((entry, cfg.stem), "OK")
                 java_verdict = "LIVENESS" if expected.startswith("LIVENESS:") else expected
                 moon_verdict = normalize_moon(checked)

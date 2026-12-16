@@ -71,7 +71,25 @@ PRESET_META = [
         "description": "Classic Gray/Lamport Two-Phase Commit over 3 Resource Managers (r1, r2, r3). Verifies TCConsistent (no RM commits while another aborts) across the complete state graph.",
     },
     {
+        "id": "SharedGate",
+        "title": "Three-Process Gate (Safe)",
+        "tag": "Safe",
+        "pair": "SharedGateBuggy",
+        "coverage": True,
+        "description": "Observe a free gate, then recheck all flags atomically in Acquire. Click Inject Bug to remove the recheck.",
+    },
+    {
+        "id": "SharedGateBuggy",
+        "config": "SharedGate",
+        "title": "Three-Process Gate (Stale Check)",
+        "tag": "Buggy",
+        "pair": "SharedGate",
+        "coverage": True,
+        "description": "Acquire trusts an earlier observation. Jump to the conflicting entry, open Acquire in Action Coverage and replay the trace.",
+    },
+    {
         "id": "MutexBuggy",
+        "coverage": True,
         "title": "Concurrent Mutual Exclusion (Race Bug)",
         "tag": "Buggy",
         "pair": "MutexPeterson",
@@ -80,6 +98,7 @@ PRESET_META = [
     },
     {
         "id": "MutexPeterson",
+        "coverage": True,
         "title": "Peterson's Mutual Exclusion (Safe)",
         "tag": "Safe",
         "pair": "MutexBuggy",
@@ -267,9 +286,9 @@ def main() -> None:
         "if (badCheck.ok || !badCheck.error?.includes('UndefinedOp') || badCheck.translated_tla !== defaultSpec.translated_tla) fail('missing check error or translation');\n"
         "const badSource = M.checkPlusCal('---- MODULE NoAlgorithm ----\\n====', '');\n"
         "if (badSource.ok || !badSource.error || 'translated_tla' in badSource) fail('unexpected translation on invalid input');\n"
-        "const patterns = {RaftSplitBrainBuggy:'raft_double_vote', TwoPhaseBuggy:'two_phase_early_commit', StarvationBuggy:'starvation_lasso'};\n"
+        "const patterns = {MutexBuggy:'mutex_stale_check', SharedGateBuggy:'mutex_stale_check', RaftSplitBrainBuggy:'raft_double_vote', TwoPhaseBuggy:'two_phase_early_commit', StarvationBuggy:'starvation_lasso'};\n"
         "const assert = require('node:assert/strict');\n"
-        "assert.equal(MOON_TLA_SAMPLES.filter(s => !s.simulation).length, 22);\n"
+        "assert.equal(MOON_TLA_SAMPLES.filter(s => !s.simulation).length, 24);\n"
         "assert.ok(MOON_TLA_SAMPLES.find(s => s.id === 'TwoPhaseBuggyLarge')?.simulation);\n"
         "const sim = M.simulateSpec;\n"
         "const opts = {traces:3, maxDepth:1, seed:0, coverage:true};\n"

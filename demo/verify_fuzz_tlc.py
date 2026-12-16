@@ -9,7 +9,8 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from verify_pcal import compile_pluscal, state_key, tlc_graph
+from verify_pcal import compile_pluscal
+from verify_graph import state_key, tlc_graph
 from verify_tlc import OUT_DIR, ensure_tlc_jar, find_moon_tla_bin, normalize_moon_verdict, run_java_tlc, run_moon_tla
 
 

@@ -1,10 +1,12 @@
 """Guard against silent loss of differential coverage without modifying fixtures."""
 import argparse
+import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
+import benchmark_matrix
 import verify_pcal
 import verify_tlc
 
@@ -25,11 +27,16 @@ class OracleCoverageTest(unittest.TestCase):
         self.assertEqual(full, inventory((1, 1)))
         left, right = [inventory(verify_tlc.parse_shard(part)) for part in ("1/2", "2/2")]
         self.assertEqual({group: len(ids) for group, ids in full.items()},
-                         {"tla": 472, "graphs": 176, "pluscal": 53})
+                         {"tla": 494, "graphs": 198, "pluscal": 57})
         self.assertEqual([len(part["tla"]) + len(part["pluscal"]) for part in (left, right)],
-                         [263, 262])
-        self.assertEqual(len(set(verify_tlc.UPSTREAM_MODELS)), 100)
+                         [276, 275])
+        self.assertEqual(len(set(verify_tlc.UPSTREAM_MODELS)), 105)
         for part in (left, right):
+            t15 = {name for name in part["tla"]
+                   if name.removeprefix("upstream/").split(".")[0] in verify_tlc.T15_MODELS
+                   or name in verify_tlc.T15_GRAPH_CASES}
+            self.assertEqual(len(t15), 11)
+            self.assertTrue(t15 <= set(part["graphs"]))
             t14 = [name for name in part["tla"]
                    if name.removeprefix("upstream/").split(".")[0] in verify_tlc.T14_MODELS
                    or name.startswith("upstream/SimpleAllocator.C")]
@@ -47,6 +54,34 @@ class OracleCoverageTest(unittest.TestCase):
                 self.assertEqual(Counter(left[group] + right[group]), Counter(names))
                 for index, subset in enumerate((left, right), 1):
                     verify_tlc.require_cases(group, subset[group], (index, 2))
+
+    def test_safety_pairs_only_toggle_symmetry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cases = list(benchmark_matrix.matrix(Path(tmp)))
+            pairs = {name: configs for name, _, configs, _ in cases if len(configs) == 2}
+            self.assertEqual(set(pairs), {"SimpleAllocator C6R1", "SimpleAllocator C6R2",
+                                          "GermanControl N3", "FLASH N2D3", "ACP_SB P3"})
+            for name, (plain, sym) in pairs.items():
+                with self.subTest(name=name):
+                    original = plain.read_text(encoding="utf-8")
+                    self.assertNotIn("SYMMETRY", original)
+                    operator = "Perms" if name == "ACP_SB P3" else "Symmetry"
+                    self.assertEqual(sym.read_text(encoding="utf-8"), original + f"SYMMETRY {operator}\n")
+            self.assertIn("{r1, r2}", pairs["SimpleAllocator C6R2"][0].read_text(encoding="utf-8"))
+            self.assertNotIn("{r1, r2}", pairs["SimpleAllocator C6R1"][0].read_text(encoding="utf-8"))
+
+    def test_matrix_rejects_each_metric_and_verdict_drift(self):
+        moon = dict(status_text="No errors", symmetry_applied=False,
+                    distinct_states=4, states_generated=7, diameter=3)
+        for key in ("verdict", *benchmark_matrix.COUNTERS):
+            java = dict(moon, verdict="OK")
+            java[key] = "DEADLOCK" if key == "verdict" else moon[key] + 1
+            with self.subTest(key=key), patch.object(benchmark_matrix, "PeakMemoryRunner") as runner:
+                runner.return_value.peak_mib = runner.return_value.wall_ms = 1
+                with patch.object(benchmark_matrix, "run_moon_tla", return_value=(moon, 1)), \
+                     patch.object(benchmark_matrix, "run_java_tlc", return_value=(java, 1)):
+                    with self.assertRaisesRegex(AssertionError, "TLC round 1"):
+                        benchmark_matrix.measure(None, None, 2, "tiny", None, [Path("tiny.cfg")], None)
 
     def test_invalid_shards(self):
         for arg in ("0/2", "3/2", "1/0", "1", "-1/2", "1/2/3", "x/y"):

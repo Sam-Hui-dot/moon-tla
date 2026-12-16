@@ -168,9 +168,15 @@ T14_MODELS = (
     "Elevator", "FlashWithMutex", "FlashWithMutexCMP", "GermanCMPWithMutex",
     "GermanData", "LamportMutex", "MCDisruptor_MPMC", "MCDisruptor_SPMC",
 )
+T15_MODELS = ("VoucherCancel", "VoucherIssue", "VoucherLifeCycle", "VoucherRedeem", "VoucherTransfer")
+T15_GRAPH_CASES = {
+    *(f"upstream/MCInnerFIFO.{tag}" for tag in ("M2Q1", "M2Q2", "M2Q3", "M3Q1")),
+    *(f"upstream/MCInnerSequential.{tag}Q1"
+      for tag in ("P2R1A1V2", "P1R2A1V2", "P1R2A2V1", "P2R1A2V1")),
+}
 UPSTREAM_MODELS.extend((
     *T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS,
-    *T12_MODELS, *T13_MODELS, *T14_MODELS,
+    *T12_MODELS, *T13_MODELS, *T14_MODELS, *T15_MODELS,
 ))
 
 # These cfgs request symmetry, but every permuted domain is a singleton.
@@ -232,9 +238,9 @@ T11_GRAPH_CASES = {
 
 
 def compare_graph(name, tla):
-    return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS + T14_MODELS)
+    return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS + T14_MODELS + T15_MODELS)
             or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES
-            | T12_GRAPH_CASES | T13_GRAPH_CASES)
+            | T12_GRAPH_CASES | T13_GRAPH_CASES | T15_GRAPH_CASES)
 
 
 def parse_shard(value):
@@ -309,11 +315,12 @@ def ensure_tlc_jar(custom_path: str | None) -> Path:
             time.sleep(2)
 
 
-def find_moon_tla_bin() -> Path:
-    build_dir = ROOT / "_build" / "native" / "release" / "build" / "cmd" / "main"
-    print("Building native release binary for moon-tla ...")
+def find_moon_tla_bin(*, debug=False) -> Path:
+    profile = "debug" if debug else "release"
+    build_dir = ROOT / "_build" / "native" / profile / "build" / "cmd" / "main"
+    print(f"Building native {profile} binary for moon-tla ...", flush=True)
     subprocess.run(
-        ["moon", "build", "--target", "native", "--release", "--deny-warn", "cmd/main"],
+        ["moon", "build", "--target", "native", f"--{profile}", "--deny-warn", "cmd/main"],
         cwd=ROOT,
         check=True,
     )

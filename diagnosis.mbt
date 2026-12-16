@@ -38,6 +38,14 @@ pub(all) struct StarvationLoop {
 }
 
 ///|
+#derive(ToJson)
+pub(all) struct MutexConflict {
+  occupant : String
+  entrant : String
+  check_step : Int32
+}
+
+///|
 /// The root is the destination of the first offending transition (the first
 /// bypass on a starvation cycle). Generic summaries have no root or repair.
 #derive(ToJson)
@@ -51,6 +59,7 @@ pub(all) struct CounterexampleDiagnosis {
   raft : RaftDoubleVote?
   two_phase : PrematureCommit?
   starvation : StarvationLoop?
+  mutex : MutexConflict?
 }
 
 ///|
@@ -198,6 +207,7 @@ fn diagnose_raft(r : CheckResult) -> CounterexampleDiagnosis? {
         repair: Some(
           "RaftElection · GrantVote allows a different candidate only in a newer term.",
         ),
+        mutex: None,
         raft: Some({
           term,
           voter: v,
@@ -257,6 +267,7 @@ fn diagnose_commit(r : CheckResult) -> CounterexampleDiagnosis? {
       guard_condition: Some("tmPrepared = RM"),
       repair: Some("TwoPhase · TMCommit must wait for every resource manager."),
       raft: None,
+      mutex: None,
       starvation: None,
       two_phase: Some({
         prepared: ready,
@@ -320,6 +331,7 @@ fn diagnose_starvation(r : CheckResult) -> CounterexampleDiagnosis? {
             "Weak fairness only guarantees progress for continuously enabled actions. PetersonLiveness · SetTurn gives the peer priority and EnterCS checks flag and turn.",
           ),
           raft: None,
+          mutex: None,
           two_phase: None,
           starvation: Some({
             waiting: w,
@@ -335,6 +347,79 @@ fn diagnose_starvation(r : CheckResult) -> CounterexampleDiagnosis? {
 }
 
 ///|
+/// A split check/enter race. Require an observed idle -> checked edge, a
+/// competing entry during the gap, then a second entry without releasing.
+/// Neither action names nor pretty-printed bindings are evidence.
+fn diagnose_mutex(r : CheckResult) -> CounterexampleDiagnosis? {
+  let end = r.trace.length() - 1
+  let pcs = r.entries_at(end, "pc")
+  let inside = pcs.filter(p => p.1 == Str("cs")).map(p => p.0)
+  guard inside.length() == 2 else { return None }
+  for entrant in inside {
+    let occupant = if entrant == inside[0] { inside[1] } else { inside[0] }
+    guard r.changed_at(end, "pc", entrant) == Some(end) &&
+      end >= 3 &&
+      r.field_at(end - 1, "pc", entrant) == Some(Str("checked")) &&
+      r.changed_at(end - 1, "pc", entrant) is Some(check) &&
+      r.field_at(check - 1, "pc", entrant) == Some(Str("idle")) &&
+      r.changed_at(end, "pc", occupant) is Some(enter) &&
+      check < enter &&
+      enter < end &&
+      r.field_at(enter - 1, "pc", occupant) == Some(Str("checked")) else {
+      continue
+    }
+    // Stable domains, Boolean flags, no hidden third owner or intervening release.
+    for i in (check - 1)..<=end {
+      guard r.entries_at(i, "flag").length() == pcs.length() &&
+        r.entries_at(i, "pc").length() == pcs.length() else {
+        return None
+      }
+      for (id, _) in pcs {
+        let active = (id == occupant && i >= enter) ||
+          (id == entrant && i == end)
+        guard r.field_at(i, "flag", id) == Some(Bool(active)) &&
+          r.field_at(i, "pc", id) is Some(Str(label)) &&
+          (if active {
+            label == "cs"
+          } else {
+            label == "idle" || label == "checked"
+          }) else {
+          return None
+        }
+      }
+    }
+    let a = format_val(occupant)
+    let b = format_val(entrant)
+    let checked = r.trace[check].step
+    return Some({
+      kind: "mutex_stale_check",
+      summary: "Process \{b} checked at state \{checked} while all flags were clear. Process \{a} then entered and still held its flag when \{b} entered the critical section.",
+      root_step: Some(r.trace[end].step),
+      events: [
+        r.event(check, "Clear flags"),
+        r.event(enter, "First entry"),
+        r.event(end, "Conflicting entry"),
+      ],
+      guard_condition: Some(
+        if pcs.length() == 2 {
+          "~flag[Other(i)]"
+        } else {
+          "\\A j \\in Procs : ~flag[j]"
+        },
+      ),
+      repair: Some(
+        "Recheck for a competing owner atomically with entry, or use Peterson's flag and turn protocol for two processes.",
+      ),
+      mutex: Some({ occupant: a, entrant: b, check_step: checked, }),
+      raft: None,
+      two_phase: None,
+      starvation: None,
+    })
+  }
+  None
+}
+
+///|
 /// Explain a checked witness without re-running search. No trace means no
 /// diagnosis. Unknown or incomplete patterns retain the original trace.
 pub fn diagnose_counterexample(
@@ -345,6 +430,7 @@ pub fn diagnose_counterexample(
     return None
   }
   let diagnosis = match result.status {
+    InvariantViolation("MutualExclusion") => diagnose_mutex(result)
     InvariantViolation("ElectionSafety") => diagnose_raft(result)
     InvariantViolation("TCConsistent") => diagnose_commit(result)
     LivenessViolation("StarvationFree") => diagnose_starvation(result)
@@ -361,6 +447,7 @@ pub fn diagnose_counterexample(
     guard_condition: None,
     repair: None,
     raft: None,
+    mutex: None,
     two_phase: None,
     starvation: None,
   })

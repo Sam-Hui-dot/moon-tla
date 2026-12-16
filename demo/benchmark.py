@@ -4,6 +4,7 @@ import shutil
 import statistics
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from verify_tlc import (
@@ -72,12 +73,14 @@ def windows_wait_for_peak(proc):
 class PeakMemoryRunner:
     def __init__(self):
         self.peak_mib = 0.0
+        self.wall_ms = 0.0
 
     def __call__(self, cmd, *, cwd, capture_output, text, encoding, check=False):
         # File-backed output lets wait4 collect the exact child's usage without
         # pipe backpressure or a cumulative RUSAGE_CHILDREN high-water mark.
         assert capture_output and text
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            start = time.perf_counter()
             with subprocess.Popen(cmd, cwd=cwd, stdout=out, stderr=err) as proc:
                 if os.name == "nt":
                     peak = windows_wait_for_peak(proc)
@@ -85,6 +88,7 @@ class PeakMemoryRunner:
                     _, status, usage = os.wait4(proc.pid, 0)
                     proc.returncode = os.waitstatus_to_exitcode(status)
                     peak = usage.ru_maxrss * (1 if os.uname().sysname == "Darwin" else 1024)
+                self.wall_ms = (time.perf_counter() - start) * 1000
                 self.peak_mib = peak / MIB
                 out.seek(0)
                 err.seek(0)

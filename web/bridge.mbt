@@ -63,7 +63,7 @@ pub fn check_spec_json(
     } else {
       @moon-tla.check_spec_sources(tla_src, cfg_src, options=opts)
     }
-    result_json(result, translation)
+    result_json(result, translation, tla_src)
   } catch {
     err => json_err(err, translated?=translation)
   }
@@ -107,7 +107,12 @@ pub fn simulate_spec_json(
     } else {
       @moon-tla.simulate_from_sources(tla_src, cfg_src, options~)
     }
-    result_json(sample.result, translation, simulation=(sample, options))
+    result_json(
+      sample.result,
+      translation,
+      tla_src,
+      simulation=(sample, options),
+    )
   } catch {
     err => json_err(err, translated?=translation)
   }
@@ -117,6 +122,7 @@ pub fn simulate_spec_json(
 fn result_json(
   result : @moon-tla.CheckResult,
   translation : String?,
+  source : String,
   simulation? : (@moon-tla.SimulationResult, @moon-tla.SimulationOptions),
 ) -> String {
   let sampled = simulation is Some(_)
@@ -140,6 +146,11 @@ fn result_json(
       @json.ToJson::to_json(@moon-tla.export_trace_itf_json(result))
     },
     "trace_svg": @json.ToJson::to_json(trace_svg),
+  }
+  if translation is None && result.coverage is Some(coverage) {
+    response["operator_lines"] = @json.ToJson::to_json(
+      coverage.operator_lines(source),
+    )
   }
   let mut prefix = ""
   if simulation is Some((sample, options)) {

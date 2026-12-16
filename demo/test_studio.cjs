@@ -13,6 +13,8 @@ function element(id) {
     nodes.set(id, {
       get valueAsNumber() { return this.value === "" ? NaN : Number(this.value); },
       value: "", style: {}, firstElementChild: {}, classList: { add() {}, remove() {} },
+      clientHeight: 360, focus() { this.focused = true; },
+      setSelectionRange(start, end) { this.selection = this.value.slice(start, end); },
       replaceChildren() {}, append() {}, scrollIntoView() {}, appendChild() {}, addEventListener(event, handler) { this[event] = handler; },
     });
   }
@@ -34,8 +36,9 @@ for (const [, id] of html.matchAll(/document\.getElementById\("([^"]+)"\)/g)) {
 }
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 vm.runInNewContext(script, {
-  document, performance, createStudioDebugger: () => () => {},
-  MoonTla: globalThis.MoonTla, MOON_TLA_SAMPLES: [sample, ...MOON_TLA_SAMPLES.filter(s => !s.pluscal)],
+  document, performance, getComputedStyle: () => ({lineHeight:"18.75px"}),
+  createStudioDebugger: () => () => {},
+  MoonTla: globalThis.MoonTla, MOON_TLA_SAMPLES: [sample, ...MOON_TLA_SAMPLES.filter(s => s !== sample)],
 });
 function assertDisabled(expected) {
   for (const id of ["dl-itf-btn", "replay-use-trace", "replay-now"]) {
@@ -49,6 +52,19 @@ function choose(id) {
   select.value = id;
   select.change();
 }
+const failures = {
+  QueensPluscalCounterexample: "VIOLATION", RaftSplitBrainBuggy: "VIOLATION",
+  TwoPhaseBuggy: "VIOLATION", TwoPhaseBuggyLarge: "VIOLATION",
+  MutexBuggy: "VIOLATION", SharedGateBuggy: "VIOLATION", BankTransferBuggy: "VIOLATION",
+  DiningPhilosophers: "DEADLOCK", DieHard: "VIOLATION",
+  StarvationBuggy: "LIVENESS", ComplexLtlBuggy: "LIVENESS",
+};
+for (const preset of MOON_TLA_SAMPLES) {
+  choose(preset.id);
+  assert.equal(element("kpi-verdict").textContent, failures[preset.id] || "PASS", preset.id);
+}
+console.log("STUDIO_PRESETS_OK", MOON_TLA_SAMPLES.length);
+
 function verifyEdges(response) {
   const {diagnosis: d, result: {trace}, trace_svg: svg} = response;
   assert.ok(d.events.length);
@@ -64,6 +80,8 @@ function verifyEdges(response) {
 for (const [id, kind, verdict] of [
   ["RaftElection", "raft_double_vote", "VIOLATION"],
   ["TwoPhase", "two_phase_early_commit", "VIOLATION"],
+  ["MutexPeterson", "mutex_stale_check", "VIOLATION"],
+  ["SharedGate", "mutex_stale_check", "VIOLATION"],
   ["PetersonLiveness", "starvation_lasso", "LIVENESS"],
 ]) {
   choose(id);
@@ -89,6 +107,31 @@ for (const [id, kind, verdict] of [
   if (d.two_phase) {
     assert.deepEqual(d.two_phase, {prepared:["r1"], missing:["r2","r3"], committed:"r1", aborted:"r2"});
     assert.equal(root.action, "TMCommit");
+  }
+  if (d.mutex) {
+    const gate = id === "SharedGate";
+    const enter = gate ? "Acquire" : "RaiseAndEnter";
+    const entrant = gate ? "alpha" : "1";
+    assert.deepEqual(d.mutex, {occupant:gate ? "beta" : "0", entrant, check_step:3});
+    assert.deepEqual(d.events.map(e => e.step), [3,4,5]);
+    assert.equal(d.root_step, 5);
+    assert.equal(root.action, enter + "(" + entrant + ")");
+    assert.equal(element("chk-coverage").checked, true);
+    coverageTab.click();
+    const editor = element("tla-editor");
+    const line = editor.value.split("\n").findIndex(s => s.startsWith(enter + "(i) ==")) + 1;
+    assert.ok(line > 0 && output.innerHTML.includes('data-line="' + line + '">' + enter));
+    output.click({target: {closest: () => ({dataset: {line:String(line)}})}});
+    assert.ok(editor.focused);
+    assert.equal(editor.selection, enter + "(i) ==");
+    assert.ok(editor.scrollTop > 0);
+    element("replay-now").click();
+    assert.match(element("replay-status").textContent, /FAIL at step 4 .*MutualExclusion/);
+    const path = MoonTla.replayTrace(buggy.tla, buggy.cfg.replace("MutualExclusion", ""), response.trace_itf);
+    assert.equal(path.result.valid, true);
+    editor.value += "\n";
+    output.click({target: {closest: () => ({dataset: {line:String(line)}})}});
+    assert.match(output.textContent, /Source changed/);
   }
   if (d.starvation) {
     assert.deepEqual(d.starvation, {waiting:"1", entering:"0",

@@ -1,8 +1,8 @@
 # `moon-tla` 与官方 Java TLC `v1.7.4` 语义对齐矩阵
 
-本文记录 `moon-tla` 当前源码（含 0.7.0 发布后新增的 T14）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[12 月评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
+本文记录 `moon-tla` 当前源码（含 0.7.0 发布后新增的 T14、T15）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[12 月评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
 
-**525/525 = 472 TLA+ + 53 PlusCal**，其中 176 组 TLA+ 完整状态图匹配。519 组（468 组 TLA+、51 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
+**551/551 = 494 TLA+ + 57 PlusCal**，其中 198 组 TLA+ 完整状态图匹配。545 组（490 组 TLA+、55 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
 
 ## 1. 支持矩阵
 
@@ -22,7 +22,7 @@
 2. **算子与值**。仅支持有限可枚举的状态。实际求值时遇到未覆盖的无界 `CHOOSE` 会报错，需要在 `.cfg` 赋模型值。函数整体取值要求有限域，递归深度和有限集合枚举有上限。任意高阶参数转传、模块限定 `.cfg` 覆盖和无限集运算仍有限制。数值采用 64 位整数。
 3. **时序与配置**。时序量化 `\AA` 和 `\EE` 仍未覆盖。动作时序与公平性见第 11 节。`VIEW` 需要保留被检查性质关心的状态和可达行为。丢失这些信息的投影不能用于推断原状态空间中的性质。
 4. **搜索资源**。引擎采用单线程、内存状态图。在 Init 枚举原始候选和 BFS 存入新状态时实行资源上限。表达式中仍可能物化有限集合，并受到相关枚举上限约束。
-5. **跨实现检查**。472 组 TLA+ 配置匹配判定、搜索计数和深度，其中 441 组来自 100 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。176 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组，T12 有 16 组，T13 有 20 组，T14 有 32 组。11 份 PlusCal 算法有 53 组现场翻译对拍，合计 525/525 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
+5. **跨实现检查**。494 组 TLA+ 配置匹配判定、搜索计数和深度，其中 463 组来自 105 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。198 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组，T12 有 16 组，T13 有 20 组，T14 有 32 组，T15 有 22 组。11 份 PlusCal 算法有 57 组现场翻译对拍，合计 551/551 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
 6. **PlusCal**。每次翻译接受一个算法注释块。标号写法遵守 PlusCal 的语句边界规则，同一进程或过程内重复的标号、未定义的跳转和调用会报出原始行列。无标号单进程可自动补标号。官方翻译器的 `-label`、`-spec`、校验和与 Toolbox 元数据未复刻。省略变量初值时，在 `.cfg` 中为生成的 `defaultInitValue` 指定模型值。过程调用和打印分别需要源模块引入 `Sequences` 和 `TLC`。本机及浏览器检验器会求值 `print` 的表达式，打印输出由 Java TLC 实现。生成代码使用的 TLA+ 表达式仍受本节所列模型检验边界约束。 [PlusCal C-syntax 用户手册](https://lamport.azurewebsites.net/tla/c-manual.pdf) · [P-syntax 用户手册](https://lamport.azurewebsites.net/tla/p-manual.pdf)
 
 ## 3. PlusCal 端到端对拍
@@ -37,13 +37,13 @@
 | N-Queens | 3 | 公平终止通过，`NoSolutions` 和无公平假设的 `Termination` 违例 | 同左 | 完整探索 786 / 2,972 / 17。安全违例在不同搜索前缀遇到 |
 | Echo | 2 | 全部通过 | 全部通过 | 完全图 75 / 116 / 16，原文的连通图选择 19 / 26 / 14 |
 | EWD687a | 4 | 全部通过 | 全部通过 | 队列界 1–4 为 157/664/15、343/1,574/17、601/2,868/19、931/4,546/21 |
-| 2PC with BTM | 1 | 通过 | 通过 | 1,245 / 5,841 / 15 |
+| 2PC with BTM | 5 | 全部通过 | 同左 | 原版 1,245/5,841/15。2 RM 下按无故障、仅 TM、仅 RM、两者均可故障依次为 71/218/10、113/354/12、163/460/10、257/738/12 |
 | Slush | 4 | 全部通过 | 全部通过 | 迭代 1–4，2,498 至 19,376 个唯一态 |
 | Binary Search | 16 | 全部通过 | 全部通过 | 4 种值域大小与 4 种序列长度界，3 至 1,055 个唯一态 |
 | Misra Reachable | 2 | 全部通过 | 同左 | 2、3 节点均为 8 / 11 / 6 |
 | Misra ParReach | 12 | T8 的 6 组 Termination 和 T11 的 6 组 Refines 全部通过 | 同左 | 1、2、3 个进程分别为 28/34/16、393/747/18、3,993/10,704/21 |
 
-53 组中有 52 组的四路搜索计数和深度一致，其中 51 组的见证指标也完全一致。Chang–Roberts 常规配置还对齐了完整图的 137 个状态赋值、8 个初态和 219 条有向边。N-Queens 的 `NoSolutions` 四路都给出 5 状态最短反例。Chang–Roberts 的活性反例均为 4 状态，循环从第 4 状态开始。N-Queens 的无公平终止检查允许初态无限停顿，模型检验器可以选择不同的有效 lasso。逐组计数和见证记录在 `demo/out/pcal-oracle-results.json` 与 `demo/out/pcal-oracle-summary.md`。
+57 组中有 56 组的四路搜索计数和深度一致，其中 55 组的见证指标也完全一致。Chang–Roberts 常规配置还对齐了完整图的 137 个状态赋值、8 个初态和 219 条有向边。N-Queens 的 `NoSolutions` 四路都给出 5 状态最短反例。Chang–Roberts 的活性反例均为 4 状态，循环从第 4 状态开始。N-Queens 的无公平终止检查允许初态无限停顿，模型检验器可以选择不同的有效 lasso。逐组计数和见证记录在 `demo/out/pcal-oracle-results.json` 与 `demo/out/pcal-oracle-summary.md`。
 
 ## 4. 交互式仿真
 
@@ -70,19 +70,35 @@
 | 作用域变量查找和绑定 | 77 | 3.0% |
 | 引用数组分配、复制和搬移 | 118 | 4.7% |
 
-对保留的 d5e4954 native release、T4 native release 和单 worker Java TLC v1.7.4 各运行五次。表格每格依次为墙钟耗时中位数、每秒生成状态及峰值工作集中位数。两版 native 都关闭图预览，耗时含进程启动。
+### T15 同机性能与内存矩阵
 
-| 工作负载 | 唯一态 | 生成态 | 深度 | d5e4954 | T4 | Java TLC v1.7.4 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Grid 100x100 | 10,000 | 20,001 | 199 | 22.6 ms / 885,259 / 9.3 MiB | 20.5 ms / 975,897 / 9.3 MiB | 713.7 ms / 28,025 / 130.9 MiB |
-| Grid 200x250 | 50,000 | 100,001 | 449 | 56.3 ms / 1,775,763 / 13.4 MiB | 50.0 ms / 1,999,296 / 13.4 MiB | 825.0 ms / 121,216 / 202.0 MiB |
-| Grid 400x250 | 100,000 | 200,001 | 649 | 106.4 ms / 1,879,666 / 18.2 MiB | 83.2 ms / 2,404,803 / 18.0 MiB | 861.7 ms / 232,109 / 217.5 MiB |
-| Grid 1000x500 | 500,000 | 1,000,001 | 1499 | 445.3 ms / 2,245,882 / 48.3 MiB | 397.3 ms / 2,517,052 / 48.4 MiB | 1,289.7 ms / 775,347 / 323.4 MiB |
-| **Grid 1000x1000** | 1,000,000 | 2,000,001 | 1999 | 876.6 ms / 2,281,639 / 85.9 MiB | 758.5 ms / 2,636,730 / 86.9 MiB | 1,500.8 ms / 1,332,655 / 492.8 MiB |
-| RaftLogScale | 29,923 | 143,953 | 22 | 584.8 ms / 246,158 / 13.4 MiB | 159.3 ms / 903,727 / 13.3 MiB | 1,183.2 ms / 121,669 / 340.0 MiB |
-| **RaftLogScale (4 terms, 5 entries)** | 337,069 | 1,950,310 | 32 | 8,170.3 ms / 238,709 / 47.3 MiB | 2,032.3 ms / 959,651 / 45.7 MiB | 4,195.5 ms / 464,855 / 1302.7 MiB |
+运行 [`python3 demo/benchmark_matrix.py`](../demo/benchmark_matrix.py)。本轮使用 Windows 11、Intel Core Ultra 9 275HX、MoonBit 0.1.20261126 和 Temurin 17.0.10。native release 关闭图预览。Java TLC v1.7.4 校验 JAR 后用单 worker 和 Parallel GC。每轮串行轮换首个执行项，每格独立启动五次。墙钟耗时含启动、解析和输出，不含构建与下载。峰值工作集按子进程读取，包含 JVM，非堆占用。Windows 读取 PeakWorkingSetSize，POSIX 读取 wait4 的 ru_maxrss。两项分别取中位数。
 
-Raft 扩大配置耗时较 d5e4954 下降 75.1%，用时为 Java TLC 的 48.4%。Raft 29K 耗时下降 72.8%，1M 网格耗时下降 13.5%。
+| 负载 | 对称约简 | 唯一态 | 生成态 | 深度 | 压缩比 | native ms / MiB | TLC ms / MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Grid 1000×1000 | - | 1,000,000 | 2,000,001 | 1999 | - | 1,149.7 / 86.0 | 1,828.2 / 494.0 |
+| RaftLogScale | - | 29,923 | 143,953 | 22 | - | 176.3 / 13.5 | 1,457.2 / 345.6 |
+| RaftLogScale（4 任期、5 条目） | - | 337,069 | 1,950,310 | 32 | - | 2,060.7 / 45.8 | 4,678.5 / 1,302.7 |
+| SimpleRegular P7 | - | 57,964 | 265,757 | 22 | - | 3,015.0 / 20.5 | 1,646.9 / 402.7 |
+| TwoPhase RM6 | - | 50,816 | 402,306 | 20 | - | 1,630.4 / 18.7 | 1,941.6 / 371.2 |
+| SimpleAllocator C6R1 | 关 | 256 | 1,057 | 8 | - | 35.1 / 9.7 | 832.7 / 124.4 |
+| SimpleAllocator C6R1 | 开 | 13 | 64 | 8 | 19.69× | 24.7 / 9.6 | 874.7 / 145.9 |
+| SimpleAllocator C6R2 | 关 | 65,536 | 434,689 | 9 | - | 8,695.9 / 24.7 | 2,342.7 / 793.5 |
+| SimpleAllocator C6R2 | 开 | 275 | 2,136 | 9 | 238.31× | 1,177.8 / 9.7 | 1,478.7 / 363.0 |
+| GermanControl N3 | 关 | 27,513 | 109,729 | 27 | - | 846.1 / 12.9 | 1,425.2 / 339.6 |
+| GermanControl N3 | 开 | 4,947 | 19,748 | 27 | 5.56× | 772.8 / 9.7 | 984.7 / 237.6 |
+| FLASH N2D3 | 关 | 22,716 | 91,680 | 21 | - | 1,348.3 / 15.6 | 1,781.3 / 449.4 |
+| FLASH N2D3 | 开 | 2,274 | 9,101 | 21 | 9.99× | 631.1 / 9.9 | 1,044.6 / 254.8 |
+| ACP_SB P3 | 关 | 54,944 | 218,352 | 21 | - | 1,607.9 / 18.6 | 1,549.3 / 342.2 |
+| ACP_SB P3 | 开 | 10,100 | 40,208 | 21 | 5.44× | 1,798.3 / 10.2 | 1,199.9 / 249.1 |
+
+本轮 SimpleAllocator C6R2 的唯一态压缩 238.31 倍，native 耗时缩短到约 1/7.38。ACP_SB 虽压缩 5.44 倍，native 却从 1,607.9 ms 增至 1,798.3 ms。SimpleRegular P7 也是 Java 更快。状态减少不能保证耗时同步下降。
+
+所有行均为 OK。每轮逐项核对判定、唯一态、生成态、深度。初态深度为 1。压缩比为关 / 开的唯一态数。每对配置只增删 `SYMMETRY`，要求 native 实际开启折叠且深度不变。测量为有限模型的同机结果，短任务对进程启动和主机负载敏感。
+
+- Grid 是合成网格，RaftLogScale 为仓库的有界模型。上游 SimpleRegular 用 7 个进程检查并发寄存器，TwoPhase 对 6 个资源管理器检查 TPTypeOK。
+- SimpleAllocator 独立置换客户端与资源。GermanControl 对 3 节点检查 TypeOK 和 Coherence，省略单独的 Refinement。FLASH 对 2 节点和 3 个数据值检查原有安全不变量。ACP_SB 对 3 个参与者检查 TypeInv，沿用关闭死锁检查的设置。
+- 对称矩阵只测安全搜索，不推断活性、无死锁或无界正确性。基准不额外计入对拍总数。
 
 134 组旧 TLA+ 配置回放了 d5e4954 与 T4 的判定及计数。其中 18 组的结构化反例逐字段一致。
 
@@ -301,7 +317,7 @@ Windows 11、Core Ultra 9 275HX、MoonBit 0.1.20261126。以 T7 提交 `f7c03d1`
 
 ## T10 反例因果诊断
 
-[`diagnose_counterexample`](../diagnosis.mbt) 按变量声明顺序读取轨迹中带有动态类型的 `TlaVal`，以相邻状态的实际值变化定位同任期改投、未收齐确认就提交、循环中持续等待三类事件。工作台用 `root_step` 标出关键转移的目标状态，初态编号为 1。缺少类型或事件证据时保留通用摘要和原轨迹，不推断修复条件。[三组安全与故障对照](../README.md#diagnose-three-protocol-failures) · [回归测试](../t10_test.mbt)
+[`diagnose_counterexample`](../diagnosis.mbt) 按变量声明顺序读取轨迹中带有动态类型的 `TlaVal`，以相邻状态的实际值变化定位同任期改投、未收齐确认就提交、循环中持续等待三类事件。T15 增加了互斥冲突。工作台用 `root_step` 标出关键转移的目标状态，初态编号为 1。缺少类型或事件证据时保留通用摘要和原轨迹，不推断修复条件。[四类安全与故障对照](../README.md#diagnose-four-protocol-failures) · [回归测试](../t10_test.mbt)
 
 ## T11 refinement
 
@@ -370,7 +386,7 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 
 `MoonTla.simulateSpec(tla, cfg, { traces: 50, maxDepth: 64, seed: 42, coverage: true })` 与检验器共用结果视图。可传 `pluscal: true` 保留生成源码和动作标号映射，省略 `checkDeadlock` 时沿用 cfg。也接受 `max_depth`、`check_deadlock`。返回的 `result` 附带 `seed`、`traces_run`、`sampled_states`、`distinct_states` 和 `longest_depth`。后者以转移为单位，等于 `diameter - 1`。界面与导出的 SVG 将采样成功标为 **SAMPLED**，不绘制全状态图。
 
-`diagnosis`、`trace_svg` 和 `trace_itf` 与 `result` 同级。点击根因可跳转到图中对应的状态，**Replay trace** 会将 ITF 填入回放面板并立即按编辑器中的规约和配置验真。**Download ITF** 保存同一份 JSON。覆盖率始终为部分覆盖。23 个预设的 Node 烟测还覆盖空深度、死锁覆盖参数、确定性复跑和 PlusCal 源码映射。
+`diagnosis`、`trace_svg` 和 `trace_itf` 与 `result` 同级。点击根因可跳转到图中对应的状态，**Replay trace** 会将 ITF 填入回放面板并立即按编辑器中的规约和配置验真。**Download ITF** 保存同一份 JSON。覆盖率始终为部分覆盖。25 个预设的 Node 烟测还覆盖空深度、死锁覆盖参数、确定性复跑和 PlusCal 源码映射。
 
 ### 18 个新增算子
 
@@ -405,16 +421,7 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 
 ### 六客户端分配器
 
-[SimpleAllocator 原文](../demo/specs/upstream/SimpleAllocator/SimpleAllocator.tla)中每个客户端可以请求、分批获得和归还资源。两端均检查 `TypeInvariant` 和 `ResourceMutex`，每对配置仅切换 `SYMMETRY Symmetry`。Java TLC v1.7.4 与 moon-tla 的判定均为 OK，下表的唯一态、生成态和深度两端相同，初态深度为 1。
-
-| 客户端 × 资源 | 对称约简 | 唯一态 | 生成态 | 深度 | native 中位数 | Java TLC 中位数 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 6 × 1 | 关 | 256 | 1,057 | 8 | 45.9 ms | 1,138.2 ms |
-| 6 × 1 | 开，720 个置换 | 13 | 64 | 8 | 35.2 ms | 1,094.2 ms |
-| 6 × 2 | 关 | 65,536 | 434,689 | 9 | 10,369.7 ms | 3,964.2 ms |
-| 6 × 2 | 开，1,440 个置换 | 275 | 2,136 | 9 | 1,294.2 ms | 1,962.5 ms |
-
-运行 [`python3 demo/benchmark_symmetry.py`](../demo/benchmark_symmetry.py) 可复现。Windows 11、Core Ultra 9 275HX、JDK 17，native release 关闭图预览，Java 使用单 worker。每种组合运行五次独立进程，交替开关顺序，墙钟耗时包含启动。采样时全量对拍也在运行，短任务尤其受启动和机器负载影响。两资源时唯一态减少 99.58%，native 耗时约为原来的八分之一。一资源的两组配置列入清单，两资源的六客户端测量独立于总数。
+[SimpleAllocator 原文](../demo/specs/upstream/SimpleAllocator/SimpleAllocator.tla)中每个客户端可以请求、分批获得和归还资源。两端均检查 `TypeInvariant` 和 `ResourceMutex`，每对配置仅切换 `SYMMETRY Symmetry`。Java TLC v1.7.4 与 moon-tla 的判定均为 OK，两端的唯一态、生成态和深度逐项一致。[T15 五轮实测](#5-大状态空间检验)包含一资源的 720 个置换和两资源的 1,440 个置换。一资源的两组配置列入清单，两资源的六客户端测量独立于总数。
 
 ### 新增上游配置
 
@@ -422,12 +429,23 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 
 ### 上游拼写缺陷与诊断对照
 
-[`python3 -u demo/verify_diagnostics.py`](../demo/verify_diagnostics.py) 对 525 组配置开关覆盖率回放，判定、搜索统计、图预览和反例均一致。481 组成功的上游检查（含现场翻译）中，只有 `cf1s_folklore.ThreeCorrect` 产生一条 `unassigned-prime` 警告。其余 480 组没有诊断，观察到的误报为 0。
+[`python3 -u demo/verify_diagnostics.py`](../demo/verify_diagnostics.py) 对 551 组配置开关覆盖率回放，判定、搜索统计、图预览和反例均一致。507 组成功的上游检查（含现场翻译）中，只有 `cf1s_folklore.ThreeCorrect` 产生一条 `unassigned-prime` 警告。其余 506 组没有诊断，观察到的误报为 0。
 
 [固定原文第 53–55 行](../demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L53-L55)中，`Faulty(i)` 第 53 行已约束 `nSnt0F'`。第 54 行的 `IF pc[i] = "V1" THEN nSnt0F' = nSnt1F + 1` 把左值 `nSnt1F'` 误写成了 `nSnt0F'`。第 55 行的 `UNCHANGED` 也没有包含 `nSnt1F`，因此该分支漏赋 `nSnt1F'`。Linter 在动作入口 [`Next` 第 96 行](../demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L96)报告这条警告。
 
 [ThreeCorrect.cfg](../demo/specs/upstream/cf1s_folklore/ThreeCorrect.cfg) 设 `F = 0`，从初值 0 开始，`nFaulty < F` 不成立，所以动态检查通过。诊断脚本保留原件，只在临时副本中把第 54 行的左值改为 `nSnt1F'`。同一配置再次静态检查时警告消失，确认原警告命中了真实的上游拼写缺陷。
 
+<a id="t15"></a>
+## T15 互斥冲突与上游完整图
+
+[带类型诊断](../diagnosis.mbt)在 `MutualExclusion` 失败时，检查同域的 `pc` 和布尔 `flag`。要求观察到进入者从 idle 到 checked，随后另一进程从 checked 到 cs 并持续持旗，最后进入者也从 checked 到 cs。根因指向第二次进入的目标状态。动作名和展示文本仅用于呈现。域变化、非布尔标志、同时进入或缺失检查证据时仅保留摘要和原轨迹。该模式描述可见状态上的冲突，无法推断不可见的读操作。
+
+`check` 与 `simulate` 的 JSON 均返回 `diagnosis`，没有反例时为 `null`。`mutex_stale_check` 的 `mutex` 包含先进入者、后进入者和旧检查的状态编号。三进程 [Safe](../demo/specs/SharedGate.tla) 与 [Buggy](../demo/specs/SharedGateBuggy.tla) 共用配置，只改变 Acquire 进入时的复查。示例独立于上游清单。Studio 通过解析器定位主模块内动作声明，PlusCal 使用原算法标签位置。编辑后需重新运行才能跳转。[白盒](../t15_wbtest.mbt) · [黑盒](../t15_test.mbt) · [Node 交互回归](../demo/test_studio.cjs)
+
+[新增 26 组](../demo/specs/upstream/README.md#t15-additions)全部比较状态赋值、初态与有向边。新增 22 组 TLA+ 包括 14 组凭证生命周期、签发、转移、兑付、注销，以及各 4 组 FIFO、顺序存储器。仅签发协议额外检查对生命周期的精化。另有 4 组双 RM 的 2PCwithBTM 现场翻译。禁止主 TM 故障时，备用 TM 持续等待 hidden，这两组只检查类型与一致性，关闭死锁检查。原三 RM 和新增四组均核对三个 Java 图与 MoonBit 图，加上 Chang–Roberts 共 6 组 PlusCal 完整图，独立于 198 组 TLA+ 完整图。
+
+筛选时还遇到未支持的 `LET CC == INSTANCE ...`（MCCheckpointCoordination）、直接把 `\intersect` 作为算子实参（MCKVsnap 的 Util）和带参数的模块实例（DiskSynod 依赖的 Synod）。bcastByz 的证明含无界全称量化。MCReplicatedLog 的动作组合依赖新版 TLC，未引入替代关系。这些候选均未计入通过集。
+
 ### CI 分片
 
-省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 525 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单。TLA+ 先排完整图组，再排其余组，各组内忽略 `upstream/` 前缀按名称排序，同名按完整 ID 排序，连续轮询分配。PlusCal 单独按 ID 排序轮询。两路各运行 236 组 TLA+，另分别运行 27 和 26 组 PlusCal。两片合计分别为 263 和 262 组。T14 每片新增 18 组，其中 16 组比较完整图。每片共包含 88 组完整图，随对应的 TLA+ 用例分配。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。
+省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 551 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单。TLA+ 先排完整图组，再排其余组，各组内忽略 `upstream/` 前缀按名称排序，同名按完整 ID 排序，连续轮询分配。PlusCal 单独按 ID 排序轮询。两路各运行 247 组 TLA+，另分别运行 29 和 28 组 PlusCal。两片合计分别为 276 和 275 组。T15 每片新增 11 组 TLA+ 完整图。每片共包含 99 组 TLA+ 完整图，随对应的 TLA+ 用例分配。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。

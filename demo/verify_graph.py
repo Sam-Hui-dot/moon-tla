@@ -2,8 +2,28 @@
 
 import json
 import re
+from pathlib import Path
 
-from verify_pcal import tlc_graph
+
+def state_key(text: str) -> tuple[str, ...]:
+    return tuple(sorted(line.removeprefix("/\\ ") for line in text.splitlines()))
+
+
+def tlc_graph(path: Path, *, key=state_key):
+    dot = path.read_text(encoding="utf-8")
+    states, initial, edges = {}, set(), set()
+    escapes = {"n": "\n", "\\": "\\", '"': '"'}
+    for match in re.finditer(r'^(-?\d+) \[label="((?:\\.|[^"\\])*)"([^\n]*)', dot, re.MULTILINE):
+        num, encoded, options = match.groups()
+        decoded = key(re.sub(r'\\([n\\"])', lambda m: escapes[m[1]], encoded))
+        states[num] = decoded
+        if "style = filled" in options:
+            initial.add(decoded)
+    for match in re.finditer(r"^(-?\d+) -> (-?\d+) ([^\n]*)", dot, re.MULTILINE):
+        origin, destination, attributes = match.groups()
+        if 'style="dashed"' not in attributes:  # artificial stuttering loop
+            edges.add((states[origin], states[destination]))
+    return set(states.values()), initial, edges
 
 
 TOKENS = re.compile(r'\s*("(?:\\.|[^"\\])*"|<<|>>|\|->|:>|@@|\.\.|-?\d+|[A-Za-z_]\w*|[{}\[\](),])')

@@ -1,4 +1,25 @@
 ///|
+/// Map plain TLA+ coverage to declaration lines in the main source module.
+/// Imported definitions have no local target. PlusCal has its own label map.
+pub fn ActionCoverage::operator_lines(
+  self : ActionCoverage,
+  source : String,
+) -> Map[String, Int32] {
+  let declarations = []
+  let lines = Map([])
+  let module_ = parse_located_module(source, declarations~) catch {
+    _ => return lines
+  }
+  for (name, token) in declarations {
+    if self.actions.any(row => row.action == name) &&
+      module_.find_def(name) is Some(_) {
+      lines[name] = token.line
+    }
+  }
+  lines
+}
+
+///|
 /// Candidate and state attribution for one source-level Init or Next branch.
 #derive(Debug, Eq, ToJson)
 pub(all) struct ActionCoverageRow {

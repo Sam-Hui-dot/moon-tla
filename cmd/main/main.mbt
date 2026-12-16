@@ -284,9 +284,24 @@ async fn cmd_check(args : Array[String]) -> Int32 {
   let result = @moon-tla.check_module(tla_mod, cfg, options=opts, origins?)
   let rendered = match format {
     "text" => @moon-tla.render_result_text(result)
-    "json" => @json.ToJson::to_json(result).stringify()
+    "json" => {
+      let json = @json.ToJson::to_json(result)
+      if json is Object(fields) {
+        fields["diagnosis"] = match @moon-tla.diagnose_counterexample(result) {
+          Some(d) => @json.ToJson::to_json(d)
+          None => Json::null()
+        }
+      }
+      json.stringify()
+    }
     "md" | "markdown" => @moon-tla.render_result_markdown(result)
-    "trace-svg" | "svg" => @moon-tla.render_trace_svg(result)
+    "trace-svg" | "svg" => {
+      let root_step = match @moon-tla.diagnose_counterexample(result) {
+        Some(d) => d.root_step
+        None => None
+      }
+      @moon-tla.render_trace_svg(result, root_step~)
+    }
     "graph-svg" => @moon-tla.render_state_graph_svg(result)
     "itf" => @moon-tla.export_trace_itf_json(result)
     _ =>
