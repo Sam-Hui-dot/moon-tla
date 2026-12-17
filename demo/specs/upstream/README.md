@@ -72,9 +72,9 @@ The 191 example `.tla` files in this directory are byte-for-byte copies from [tl
 
 T5 adds 12 verbatim TLA+ files and 8 verbatim upstream configurations. The other 25 configurations vary parameters while keeping the original operators under test. Use the two FlashProtocol upstream configurations for the original parameter bounds. The new models are checked against Java TLC v1.7.4 for verdict, distinct states, generated states and depth.
 
-The tree contains 205 TLA+ files. Of these, 191 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 521 configuration files, 63 are byte-for-byte copies from Examples.
+The tree contains 205 TLA+ files. Of these, 191 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 561 configuration files, 63 are byte-for-byte copies from Examples.
 
-The TLA+ oracle covers 498 configurations across 105 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 233 configurations across T4, T7, T8, T11, T12, T13, T14, T15 and T16. Local configurations select and bound operators while preserving the example sources.
+The TLA+ oracle covers 538 configurations across 105 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 273 configurations across T4, T7, T8, T11, T12, T13, T14, T15, T16 and T17. Local configurations select and bound operators while preserving the example sources.
 
 The `_libraries` directory supplies pinned CommunityModules source and the proof library modules used by Java SANY. The runnable EWD998 directories include the relevant CommunityModules source alongside the example modules. [Library origins and licenses](../../../THIRD_PARTY_NOTICES.md#3-conformance-library-sources)
 
@@ -216,13 +216,28 @@ These 35 local configurations reuse nine unmodified entry modules from the pinne
 
 The Paxos family runs above keep deadlock checking disabled, as do both constrained Disruptor models. The matrix and its separate orbit comparison do not increase the oracle count.
 
+## T17 additions
+
+These 40 local configurations use eight unchanged Examples entries. All check temporal properties and compare the full graph, including initial valuations and distinct directed edges. The [manifest](../../oracle_cases.json) and `T17_GRAPH_CASES` independently list them. Each shard takes 20. The four new Chang–Roberts runs also enter the fresh PlusCal suite.
+
+| File under `specifications/` | Runs | Bounds and properties |
+| --- | ---: | --- |
+| `chang_roberts/MCChangRoberts.tla` | 4 | N = 4, 5. Election liveness with TypeOK and Correctness passes. Termination fails with a stuttering loop at state 5 or 6, respectively. |
+| `ReadersWriters/ReadersWriters.tla` | 2 | One and two actors. Recurring entry and exit for both roles under weak fairness. |
+| `DiningPhilosophers/DiningPhilosophers.tla` | 4 | 8–11 philosophers. NoLivelock and NoStarvation under per-philosopher strong fairness. |
+| `ewd426/TokenRing.tla` | 6 | (N, M) = (3, 2), (3, 4), (4, 3), (4, 4), (5, 4), (5, 5). Stab under weak fairness of Next, without the display alias. |
+| `SpanningTree/SpanTree.tla` | 10 | Triangle3, Path4, Star4, Ring4, Complete4, Ring5, Split5, Diamond5, Tree5 and Chord5. Root n1, MaxCardinality = node count + 1. Liveness and Safety include the disconnected case. |
+| `allocator/SimpleAllocator.tla` | 8 | LiveC1R2, LiveC1R3, LiveC2R1, LiveC2R2, LiveC2R3, LiveC3R1, LiveC4R1 and LiveC4R2. ClientsWillReturn, ClientsWillObtain and InfOftenSatisfied on concrete graphs. |
+| `ewd840/EWD840.tla` | 4 | 1–4 nodes. SpecWFNext with the nested action property AllNodesTerminateIfNoMessages. |
+| `GermanProtocol/GermanData.tla` | 2 | Two nodes with two or three data values. FairSpec, all seven invariants, Refinement and three request progress properties. |
+
 ## Fresh PlusCal translations
 
-`demo/verify_tlc.py` removes the vendored translation from the algorithm module before compiling with Java `pcal.trans` and MoonBit. It compares both translations with the vendored Java baseline and runs the MoonBit translation through the native checker. The PlusCal suite runs 57 configurations across eleven source algorithms.
+`demo/verify_tlc.py` removes the vendored translation from the algorithm module before compiling with Java `pcal.trans` and MoonBit. It compares both translations with the vendored Java baseline and runs the MoonBit translation through the native checker. The PlusCal suite runs 61 configurations across eleven source algorithms.
 
 | PlusCal source | Path under upstream `specifications/` | Configurations |
 | --- | --- | --- |
-| `ChangRoberts` | `chang_roberts/{ChangRoberts,MCChangRoberts}.tla` | The existing three-node configuration and the expected `Termination` violation. |
+| `ChangRoberts` | `chang_roberts/{ChangRoberts,MCChangRoberts}.tla` | Three, four and five nodes. Each size checks election liveness and the expected `Termination` violation separately. |
 | `DijkstraMutex` | `dijkstra-mutex/DijkstraMutex.tla` | The existing two-process mutual exclusion case. |
 | `DiningPhilosophersPCal` | `DiningPhilosophers/DiningPhilosophersPCal.tla` | The original five-philosopher configuration and the existing 2, 3, 4, 6 and 7 variants. |
 | `QueensPluscal` | `N-Queens/QueensPluscal.tla` | Local 4-queens safety and termination checks using upstream `LiveSpec`, plus `NoSolutions` and unfair-termination counterexamples. |

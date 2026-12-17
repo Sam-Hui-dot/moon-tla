@@ -6,6 +6,7 @@ from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
+import benchmark_liveness
 import benchmark_matrix
 import verify_pcal
 import verify_tlc
@@ -27,20 +28,23 @@ class OracleCoverageTest(unittest.TestCase):
         self.assertEqual(full, inventory((1, 1)))
         left, right = [inventory(verify_tlc.parse_shard(part)) for part in ("1/2", "2/2")]
         self.assertEqual({group: len(ids) for group, ids in full.items()},
-                         {"tla": 529, "graphs": 233, "pluscal": 57})
+                         {"tla": 569, "graphs": 273, "pluscal": 61})
         self.assertEqual([len(part["tla"]) + len(part["pluscal"]) for part in (left, right)],
-                         [293, 293])
+                         [315, 315])
         self.assertEqual(len(set(verify_tlc.UPSTREAM_MODELS)), 105)
         self.assertEqual(len(verify_tlc.T16_GRAPH_CASES), 35)
         self.assertTrue(verify_tlc.T16_GRAPH_CASES <= set(full["graphs"]))
+        self.assertEqual(len(verify_tlc.T17_GRAPH_CASES), 40)
+        self.assertTrue(verify_tlc.T17_GRAPH_CASES <= set(full["graphs"]))
         for part in (left, right):
+            self.assertEqual(len(set(part["graphs"]) & verify_tlc.T17_GRAPH_CASES), 20)
             self.assertIn(len(set(part["graphs"]) & verify_tlc.T16_GRAPH_CASES), (17, 18))
             t15 = {name for name in part["tla"]
                    if name.removeprefix("upstream/").split(".")[0] in verify_tlc.T15_MODELS
                    or name in verify_tlc.T15_GRAPH_CASES}
             self.assertEqual(len(t15), 11)
             self.assertTrue(t15 <= set(part["graphs"]))
-            previous = set(part["tla"]) - verify_tlc.T16_GRAPH_CASES
+            previous = set(part["tla"]) - verify_tlc.T16_GRAPH_CASES - verify_tlc.T17_GRAPH_CASES
             t14 = [name for name in previous
                    if name.removeprefix("upstream/").split(".")[0] in verify_tlc.T14_MODELS
                    or name.startswith("upstream/SimpleAllocator.C")]
@@ -86,6 +90,62 @@ class OracleCoverageTest(unittest.TestCase):
                      patch.object(benchmark_matrix, "run_java_tlc", return_value=(java, 1)):
                     with self.assertRaisesRegex(AssertionError, "TLC round 1"):
                         benchmark_matrix.measure(None, None, 2, "tiny", None, [Path("tiny.cfg")], None)
+
+    def test_liveness_workloads_cover_upstream_graphs_and_legacy_baselines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cases = list(benchmark_liveness.workloads(Path(tmp)))
+            self.assertEqual(cases[:3], list(benchmark_liveness.workloads(Path(tmp), legacy=True)))
+            self.assertEqual(len(cases), 8)
+            self.assertEqual(sum(witness is not None for *_, witness in cases), 1)
+            for _, tla, cfg, counts, _ in cases[3:]:
+                name = f"upstream/{tla.stem}.{cfg.stem}"
+                self.assertIn(name, verify_tlc.T17_GRAPH_CASES)
+                self.assertGreaterEqual(counts[0], 1000)
+                self.assertRegex(cfg.read_text(encoding="utf-8"), r"(?m)^PROPERT(?:Y|IES) ")
+                self.assertNotIn("SYMMETRY", cfg.read_text(encoding="utf-8"))
+
+    def test_liveness_matrix_rotation_and_child_measurements(self):
+        order = []
+        stats = dict(distinct_states=4, states_generated=7, diameter=3)
+
+        def native(exe, tla, cfg, *, runner, graph_nodes):
+            self.assertEqual(graph_nodes, 0)
+            order.append(exe)
+            runner.wall_ms, runner.peak_mib = 10, 3
+            return dict(stats, status_text="No errors", trace=[]), 999
+
+        def java(jar, tla, cfg, *, runner):
+            order.append("J")
+            runner.wall_ms, runner.peak_mib = 50, 40
+            return dict(stats, verdict="OK", trace_len=0, loop_start=None), 999
+
+        engines = [("baseline", "B"), ("native", "N"), ("TLC", None)]
+        with patch.object(benchmark_liveness, "run_moon_tla", native), \
+             patch.object(benchmark_liveness, "run_java_tlc", java):
+            result = benchmark_liveness.measure(engines, None, 5, "tiny", None, None, (4, 7, 3), None)
+        self.assertEqual("".join(order), "BNJNJBJBNBNJNJB")
+        self.assertEqual(result["native"], (10, 3))
+        self.assertEqual(result["TLC"], (50, 40))
+
+    def test_liveness_matrix_rejects_mismatches_and_open_loops(self):
+        stats = dict(distinct_states=4, states_generated=7, diameter=3)
+        moon = dict(stats, status_text="Temporal property Goal is violated",
+                    trace=[{"state_id": i} for i in (0, 1, 1)], lasso_loop_start=2)
+        java = dict(stats, verdict="LIVENESS", trace_len=2, loop_start=2)
+        engines = [("native", "N"), ("TLC", None)]
+        args = (engines, None, 2, "tiny", None, None, (4, 7, 3), ("Goal", 2, 2))
+        for key in ("verdict", *benchmark_liveness.COUNTERS, "trace_len", "loop_start"):
+            bad = {**java, key: "OK" if key == "verdict" else java[key] + 1}
+            with self.subTest(key=key), patch.object(benchmark_liveness, "PeakMemoryRunner") as runner:
+                runner.return_value.peak_mib = runner.return_value.wall_ms = 1
+                with patch.object(benchmark_liveness, "run_moon_tla", return_value=(moon, 1)), \
+                     patch.object(benchmark_liveness, "run_java_tlc", side_effect=[(java, 1), (bad, 1)]):
+                    with self.assertRaisesRegex(AssertionError, "TLC round 2"):
+                        benchmark_liveness.measure(*args)
+        moon["trace"][-1]["state_id"] = 0
+        with patch.object(benchmark_liveness, "run_moon_tla", return_value=(moon, 1)):
+            with self.assertRaisesRegex(AssertionError, "unclosed lasso"):
+                benchmark_liveness.measure(*args)
 
     def test_invalid_shards(self):
         for arg in ("0/2", "3/2", "1/0", "1", "-1/2", "1/2/3", "x/y"):

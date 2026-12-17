@@ -43,10 +43,27 @@ Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples an
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
 - **Replay production and simulation traces** from ITF JSON against the same TLA+ or PlusCal model used for checking. Export checker counterexamples with typed state values and replay full traces or selected variables.
-- **586/586 configurations passed the Java TLC v1.7.4 oracle** across 529 TLA+ checks (including 233 complete graph matches) and 57 fresh-translation checks against `pcal.trans` across eleven upstream PlusCal algorithms. Of these, 580 match all counters and witness metrics and six are supplemental counterexample checks. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
+- **630/630 configurations passed the Java TLC v1.7.4 oracle** across 569 TLA+ checks (including 273 complete graph matches) and 61 fresh-translation checks against `pcal.trans` across eleven upstream PlusCal algorithms. Of these, 624 match all counters and witness metrics and six are supplemental counterexample checks. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and switch between safe and faulty models (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso, Two Locks), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 Try **[Simulate] Two-Phase Commit (24 RMs, Early Commit)** in Studio. The preset opens the [seeded simulation](#seeded-safety-simulation) with coverage enabled. The 27 presets comprise 26 checker examples and this simulation.
+
+## T17 活性与公平性基准
+
+同机串行测量 T16（71ff602）、T17 native release 和 Java TLC v1.7.4 单 worker。每项每端启动 5 个独立进程，每轮轮换起始顺序。耗时含进程启动，墙钟毫秒和峰值工作集 MiB 取中位数。大于 1 表示 T17 更快。
+
+| 负载 | 判定 | 唯一态 | 生成态 | 深度 | T16 ms / MiB | T17 ms / MiB | TLC 1.7.4 ms / MiB | T16 ÷ T17 | TLC ÷ T17 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| FLASH N2D3 | OK | 22,716 | 91,680 | 21 | 1,177.4 / 42.0 | 924.3 / 33.2 | 26,654.5 / 1,347.5 | 1.27× | 28.84× |
+| FairComponents Terminates | OK | 24,000 | 32,000 | 2 | 66.9 / 19.6 | 49.0 / 14.6 | 1,364.3 / 269.6 | 1.36× | 27.82× |
+| FairComponents Settles | OK | 24,000 | 32,000 | 2 | 163.0 / 43.9 | 86.8 / 20.2 | 2,062.5 / 220.0 | 1.88× | 23.76× |
+| SimpleAllocator LiveC4R2 | OK | 2,304 | 11,457 | 7 | 96.2 / 10.8 | 99.2 / 9.9 | 8,510.0 / 1,311.8 | 0.97× | 85.82× |
+| GermanData N2D3 | OK | 5,787 | 18,633 | 19 | 1,192.0 / 15.5 | 1,237.2 / 13.3 | 4,755.9 / 657.0 | 0.96× | 3.84× |
+| TokenRing N5M5 | OK | 3,125 | 13,750 | 1 | 54.2 / 11.2 | 45.4 / 10.2 | 933.1 / 180.9 | 1.19× | 20.57× |
+| EWD840 NoMessagesN4 | OK | 1,566 | 15,986 | 12 | 136.5 / 14.5 | 102.1 / 10.9 | 1,058.4 / 263.9 | 1.34× | 10.37× |
+| MCChangRoberts Termination5 | Termination 6@6 | 5,455 | 15,113 | 21 | 142.3 / 14.2 | 127.1 / 11.7 | 1,267.0 / 278.2 | 1.12× | 9.97× |
+
+本轮 T17 在 8 项上的耗时和峰值工作集都低于 TLC。与 T16 相比，8 项峰值均下降，6 项耗时缩短。SimpleAllocator 和 GermanData 的耗时分别增加约 3.1% 和 3.8%。
 
 ## Diagnose five protocol failures
 
@@ -71,31 +88,31 @@ moon-tla check demo/specs/LockOrderBuggy.tla --cfg demo/specs/LockOrder.cfg --co
 
 The [deadlock analysis](deadlock.mbt) evaluates current-state preconditions on the typed terminal state after the solver finds no successor. CLI JSON exposes `diagnosis.deadlock.blocked_actions`. Markdown and SVG show the same evidence. The highlighted step is the deadlocked state. Unsupported branches, missing evidence and empty witness domains keep the generic summary.
 
-The three-process gate and two-lock pairs are separate Studio examples outside the 586 configurations. Run `python -u demo/verify_tlc.py` for the other pairs. For `StarvationBuggy`, the T11 shard recorded 7 witness states looping to state 2 in moon-tla and 5 looping to state 3 in TLC. The Studio trace includes the closing state. Both witnesses violate `StarvationFree`. For unrecognized failures, Studio keeps the summary and raw trace without suggesting a fix.
+The three-process gate and two-lock pairs are separate Studio examples outside the 630 configurations. Run `python -u demo/verify_tlc.py` for the other pairs. For `StarvationBuggy`, the T11 shard recorded 7 witness states looping to state 2 in moon-tla and 5 looping to state 3 in TLC. The Studio trace includes the closing state. Both witnesses violate `StarvationFree`. For unrecognized failures, Studio keeps the summary and raw trace without suggesting a fix.
 
 ![Raft Split-Brain Counterexample Trace](docs/assets/raft-splitbrain-trace.svg)
 
 ## Official Java TLC `v1.7.4` Differential Oracle
 
-Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the representative configuration for each of the 105 upstream entries in the 529-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
+Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the representative configuration for each of the 105 upstream entries in the 569-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
 
 | Upstream model | Matched configurations | Verdict | Distinct states | Generated states | Depth | Witness states |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
-| `MCChangRoberts` | 2/2 | `OK` | 137 | 227 | 10 | — |
+| `MCChangRoberts` | 6/6 | `OK` | 137 | 227 | 10 | — |
 | `DijkstraMutex` | 1/1 | `OK` | 660 | 1,322 | 29 | — |
-| `TokenRing` | 1/1 | `OK` | 27 | 72 | 1 | — |
+| `TokenRing` | 7/7 | `OK` | 27 | 72 | 1 | — |
 | `MissionariesAndCannibals` | 1/1 | `INVARIANT:Solution` | 61 | 225 | 12 | 12 |
 | `Barrier` | 1/1 | `OK` | 64 | 194 | 7 | — |
 | `GermanControl` | 1/1 | `OK` | 1,461 | 3,865 | 19 | — |
-| `SpanTree` | 1/1 | `OK` | 1,236 | 10,278 | 5 | — |
-| `ReadersWriters` | 1/1 | `OK` | 21,527 | 59,674 | 13 | — |
+| `SpanTree` | 11/11 | `OK` | 1,236 | 10,278 | 5 | — |
+| `ReadersWriters` | 3/3 | `OK` | 21,527 | 59,674 | 13 | — |
 | `CoffeeCan` | 1/1 | `OK` | 5,150 | 20,002 | 1 | — |
 | `HourClock` | 1/1 | `OK` | 12 | 24 | 1 | — |
-| `SimpleAllocator` | 9/9 | `OK` | 400 | 1,633 | 6 | — |
+| `SimpleAllocator` | 17/17 | `OK` | 400 | 1,633 | 6 | — |
 | `CigaretteSmokers` | 4/4 | `OK` | 6 | 15 | 2 | — |
 | `DieHard` | 2/2 | `INVARIANT:NotSolved` | 14 | 73 | 7 | 7 |
 | `MCDieHarder` | 8/8 | `INVARIANT:NotSolved` | 14 | 73 | 7 | 7 |
-| `DiningPhilosophers` | 6/6 | `OK` | 58 | 174 | 6 | — |
+| `DiningPhilosophers` | 10/10 | `OK` | 58 | 174 | 6 | — |
 | `DiningPhilosophersPCal` | 6/6 | `OK` | 67 | 336 | 29 | — |
 | `Chameneos` | 6/6 | `OK` | 34,534 | 104,697 | 13 | — |
 | `MCMajority` | 6/6 | `OK` | 2,733 | 3,459 | 6 | — |
@@ -119,7 +136,7 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay both s
 | `Consensus` | 6/6 | `OK` | 2 | 2 | 2 | — |
 | `MCBakery` | 3/3 | `OK` | 84 | 236 | 1 | — |
 | `MCBoulanger` | 6/6 | `OK` | 5 | 10 | 4 | — |
-| `EWD840` | 8/8 | `OK` | 6 | 13 | 2 | — |
+| `EWD840` | 12/12 | `OK` | 6 | 13 | 2 | — |
 | `SyncTerminationDetection` | 6/6 | `OK` | 3 | 8 | 1 | — |
 | `AsyncTerminationDetection` | 4/4 | `OK` | 9 | 20 | 5 | — |
 | `EWD998` | 2/2 | `OK` | 6 | 13 | 2 | — |
@@ -177,7 +194,7 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay both s
 | FlashWithMutex (N1D2) | 4/4 | OK | 16 | 42 | 6 | — |
 | FlashWithMutexCMP (N1D2) | 2/2 | OK | 448 | 1,534 | 11 | — |
 | GermanCMPWithMutex (N2) | 2/2 | OK | 2,163 | 6,382 | 19 | — |
-| GermanData (N2D1) | 4/4 | OK | 1,461 | 4,027 | 19 | — |
+| GermanData (N2D1) | 6/6 | OK | 1,461 | 4,027 | 19 | — |
 | LamportMutex (N2C3) | 6/6 | OK | 191 | 384 | 22 | — |
 | MCDisruptor_MPMC (R2S2M3) | 9/9 | OK | 369 | 879 | 19 | — |
 | MCDisruptor_SPMC (R2S2M3) | 9/9 | OK | 88 | 185 | 20 | — |
@@ -186,25 +203,25 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay both s
 | VoucherCancel | 3/3 | OK | 261 | 948 | 8 | — |
 | VoucherRedeem | 3/3 | OK | 261 | 948 | 8 | — |
 | VoucherTransfer | 3/3 | OK | 261 | 948 | 8 | — |
-| **Upstream TLA+ subtotal** | **498/498** | | | | | |
+| **Upstream TLA+ subtotal** | **538/538** | | | | | |
 
-Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` case matches on verdict, four witness states and the loop anchor. The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
+Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` counterexamples at 3, 4 and 5 nodes match on verdict, witness length and anchor (4@4, 5@5 and 6@6). The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
 
-The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All 529 TLA+ configurations match verdicts and search counters, including 498 configurations across 105 upstream models. The 233 graph checks (82 T4, eight T7, eight T8, ten T11, sixteen T12, twenty T13, thirty-two T14, twenty-two T15 and thirty-five T16) compare complete assignments, initial states, and directed edges. The original replicated-log configuration checks both AllExtending and InSync. The checkers report the expected InSync violation with different quotient lassos.
+The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All 569 TLA+ configurations match verdicts and search counters, including 538 configurations across 105 upstream models. The 273 graph checks (82 T4, eight T7, eight T8, ten T11, sixteen T12, twenty T13, thirty-two T14, twenty-two T15, thirty-five T16 and forty T17) compare complete assignments, initial states, and directed edges. The original replicated-log configuration checks both AllExtending and InSync. The checkers report the expected InSync violation with different quotient lassos.
 
-Across both suites, 580 cases (525 TLA+ and 55 PlusCal) match all counters and witness metrics. Six counterexample cases allow different valid lassos or different exploration prefixes up to the first safety violation. All 35 [T16 additions](demo/specs/upstream/README.md#t16-additions) match exactly, including complete graphs. Six PlusCal graphs (Chang–Roberts and five 2PCwithBTM configurations) are checked separately from the 233 TLA+ graphs.
+Across both suites, 624 cases (565 TLA+ and 59 PlusCal) match all counters and witness metrics. Six counterexample cases allow different valid lassos or different exploration prefixes up to the first safety violation. All 40 [T17 additions](demo/specs/upstream/README.md#t17-additions) match exactly, including complete graphs. The four new Chang–Roberts translation checks also match exactly. Six PlusCal graphs (Chang–Roberts and five 2PCwithBTM configurations) are checked separately from the 273 TLA+ graphs.
 
 [The oracle manifest](demo/oracle_cases.json) lists the expected TLA+, PlusCal and graph comparison IDs. Both discovery and completed checks must match those lists, including when a configuration goes missing or a duplicate replaces another case. Only the six IDs in `ALLOWED_DIFFERENCES` in [verify_tlc.py](demo/verify_tlc.py) may differ on the metrics described above. An exact match on any of those cases also passes. CI runs `python demo/verify_tlc.py --shard 1/2` and `--shard 2/2` in parallel. Each has a 30-minute limit. The other matrix jobs have 15 minutes each. The verify gate requires the entire matrix to pass.
 
-The verifier checks discovery against the full manifest before alternating sorted IDs. TLA+ graph runs come first. Within each group, local and upstream models sort together by name without the `upstream/` prefix, with full IDs breaking ties. Both shards run 293 cases. Shard 1 has 265 TLA+ cases (117 graphs, 18 new) and 28 fresh translations. Shard 2 has 264 TLA+ cases (116 graphs, 17 new) and 29 fresh translations. Shard reports go to `demo/out/shard-1-of-2/` and `demo/out/shard-2-of-2/`. For fresh translations alone, use `--pluscal-only` with or without a shard.
+The verifier checks discovery against the full manifest before alternating sorted IDs. TLA+ graph runs come first. Within each group, local and upstream models sort together by name without the `upstream/` prefix, with full IDs breaking ties. Both shards run 315 cases. Shard 1 has 285 TLA+ cases (137 graphs, 20 new) and 30 fresh translations. Shard 2 has 284 TLA+ cases (136 graphs, 20 new) and 31 fresh translations. Shard reports go to `demo/out/shard-1-of-2/` and `demo/out/shard-2-of-2/`. For fresh translations alone, use `--pluscal-only` with or without a shard.
 
-The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 57-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
+The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 61-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
 
 ### T16 symmetry and diagnostics
 
 The separate [hot graph check](demo/verify_hot_graphs.py) compares SimpleRegular P7 and ten paired graphs against TLC. It enumerates permutations independently for symmetry runs. Five paired safety workloads use the same specification and change only the SYMMETRY directive. [Reduction limits](docs/conformance.md#t14) · [Measurements](#performance-and-peak-memory)
 
-The [diagnostic replay](demo/verify_diagnostics.py) found one warning across 542 successful upstream checks. In [Faulty(i), lines 54–55](demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L54-L55), the V1 branch writes `nSnt0F'` twice and leaves `nSnt1F'` unassigned. The warning at `Next` disappears when only that target is corrected in a temporary copy. The fault-free configuration cannot execute this branch.
+The [diagnostic replay](demo/verify_diagnostics.py) found one warning across 582 successful upstream checks. In [Faulty(i), lines 54–55](demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L54-L55), the V1 branch writes `nSnt0F'` twice and leaves `nSnt1F'` unassigned. The warning at `Next` disappears when only that target is corrected in a temporary copy. The fault-free configuration cannot execute this branch.
 
 ## ITF trace export and replay
 
@@ -311,7 +328,7 @@ Run the paired safety and liveness suites with the host scheduler using the foll
 
 ```sh
 python3 demo/benchmark.py --native-only --baseline-bin PATH_TO_PRIOR_BINARY --repeats 5
-python3 demo/benchmark_liveness.py --baseline-bin PATH_TO_PRIOR_BINARY --repeats 5
+python3 demo/benchmark_liveness.py --native-only --baseline-bin PATH_TO_PRIOR_BINARY --repeats 5
 ```
 
 ## Supported TLA+ & TLC Features
@@ -485,7 +502,7 @@ python3 demo/build_web.py
 # Check the CommunityModules reference and sampled 24-RM counterexample
 python3 demo/test_t12.py
 
-# Compare the 529 TLA+ and 57 freshly translated PlusCal configurations
+# Compare the 569 TLA+ and 61 freshly translated PlusCal configurations
 python3 demo/test_oracle.py
 python3 -u demo/verify_tlc.py
 python3 -u demo/verify_diagnostics.py

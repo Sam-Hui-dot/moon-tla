@@ -2142,7 +2142,7 @@ pub fn check_module(
     compact: graph_properties.is_empty(),
     prefix: options.max_graph_nodes,
     states: [],
-    adj: [],
+    adj: LiveGraph::new(),
     values: [],
     parents: [],
     ordinals: [],
@@ -2295,7 +2295,7 @@ pub fn check_module(
         if entry != 0 {
           if view_targets is Some(targets) &&
             storage.states[entry - 1].vals != next_vals {
-            targets[(cur_id, storage.adj[cur_id].length())] = next_vals
+            targets[(cur_id, storage.adj.degree(cur_id))] = next_vals
           }
           storage.record_edge(cur_id, entry - 1, act)
           if step_properties.is_empty() {
@@ -2429,6 +2429,7 @@ pub fn check_module(
             constraints,
             action_constraints,
             graph_properties,
+            spec.next_expr,
             spec.fairness,
             spec.temporal_assumptions,
             view_targets,
@@ -2486,7 +2487,8 @@ pub fn check_module(
     id => storage.graph_state(id),
     id => {
       if !storage.compact {
-        storage.adj[id]
+        let start = storage.adj.start(id)
+        Array::makei(storage.adj.degree(id), i => storage.adj.edge(start + i))
       } else {
         let edges = []
         if id < head {

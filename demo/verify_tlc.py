@@ -187,6 +187,19 @@ T16_GRAPH_CASES = {
     *(f"upstream/PaxosCommit.{tag}" for tag in ("RM1A2", "RM1A3")),
     *(f"upstream/LamportMutex.{tag}" for tag in ("N2C5", "N2C6")),
 }
+T17_GRAPH_CASES = {
+    *(f"upstream/MCChangRoberts.{tag}" for tag in (
+        "MCChangRoberts4", "MCChangRoberts5", "Termination4", "Termination5")),
+    *(f"upstream/ReadersWriters.{tag}" for tag in ("Actors1", "Actors2")),
+    *(f"upstream/DiningPhilosophers.{tag}" for tag in ("N8", "N9", "N10", "N11")),
+    *(f"upstream/TokenRing.{tag}" for tag in ("N3M2", "N3M4", "N4M3", "N4M4", "N5M4", "N5M5")),
+    *(f"upstream/SpanTree.{tag}" for tag in (
+        "Triangle3", "Path4", "Star4", "Ring4", "Complete4", "Ring5", "Split5", "Diamond5", "Tree5", "Chord5")),
+    *(f"upstream/SimpleAllocator.{tag}" for tag in (
+        "LiveC1R2", "LiveC1R3", "LiveC2R1", "LiveC2R2", "LiveC2R3", "LiveC3R1", "LiveC4R1", "LiveC4R2")),
+    *(f"upstream/EWD840.{tag}" for tag in ("NoMessagesN1", "NoMessagesN2", "NoMessagesN3", "NoMessagesN4")),
+    *(f"upstream/GermanData.{tag}" for tag in ("N2D2", "N2D3")),
+}
 UPSTREAM_MODELS.extend((
     *T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS,
     *T12_MODELS, *T13_MODELS, *T14_MODELS, *T15_MODELS,
@@ -253,7 +266,7 @@ T11_GRAPH_CASES = {
 def compare_graph(name, tla):
     return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS + T14_MODELS + T15_MODELS)
             or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES
-            | T12_GRAPH_CASES | T13_GRAPH_CASES | T15_GRAPH_CASES | T16_GRAPH_CASES)
+            | T12_GRAPH_CASES | T13_GRAPH_CASES | T15_GRAPH_CASES | T16_GRAPH_CASES | T17_GRAPH_CASES)
 
 
 def parse_shard(value):
@@ -658,7 +671,8 @@ def main() -> None:
         t_verdict = t_res["verdict"]
         if name == "upstream/MCDistributedReplicatedLog":
             assert m_verdict == "LIVENESS:InSync", f"{name}: expected the original InSync counterexample"
-        if name == "upstream/MCChangRoberts.Termination" and m_verdict != "LIVENESS:Termination":
+        if name in {"upstream/MCChangRoberts.Termination", "upstream/MCChangRoberts.Termination4",
+                    "upstream/MCChangRoberts.Termination5"} and m_verdict != "LIVENESS:Termination":
             raise AssertionError(f"[{name}] expected a Termination counterexample, got {m_verdict}")
 
         verdict_match = (m_verdict == t_verdict) or (

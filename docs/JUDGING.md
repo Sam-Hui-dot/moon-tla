@@ -1,6 +1,6 @@
 # moon-tla · 12 月验收评审导览
 
-**586/586 = 529 TLA+ + 57 PlusCal**，其中 233 组 TLA+ 完整状态图匹配。0.8.0 已在 Mooncakes 正式发布，包含 [T16 精确对称约简、安全性 BFS 加速与死锁守卫诊断](conformance.md#t16)。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
+**630/630 = 569 TLA+ + 61 PlusCal**，其中 273 组 TLA+ 完整状态图匹配。0.8.0 已在 Mooncakes 正式发布，包含 [T16 精确对称约简、安全性 BFS 加速与死锁守卫诊断](conformance.md#t16)。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
 
 ## 30 秒本地验收
 
@@ -20,13 +20,13 @@
 
 | 核验项 | 可复核结果 |
 | --- | --- |
-| [Java TLC v1.7.4](../demo/verify_tlc.py) 单 worker | 529/529 组判定、唯一态、生成态和深度一致。含 105 个上游入口的 498 组配置，MCCRDT 有 1 组使用有限等价 Java 参考关系。 |
-| [官方 `pcal.trans` 现场翻译](conformance.md#3-pluscal-端到端对拍) | 11 个算法，57/57 组四路判定一致。上游预译、官方新译、MoonBit 新译均交给 TLC，MoonBit 新译也交给本机引擎。 |
-| [完整图清单](../demo/oracle_cases.json) | 233/233 组 TLA+ 和另 6 组 PlusCal 逐项比较状态赋值、初态和有向边。含 [T11 的 10 组精化检查](conformance.md#t11-refinement)，其中 EWD840 的 N=4 有 1,566 个状态、1,024 个初态和 9,928 条边。 |
-| [CI 双分片](conformance.md#ci-分片) | 两片各 293 组。第一片 265 组 TLA+、28 组 PlusCal，第二片 264 组 TLA+、29 组 PlusCal。分别含 117、116 组 TLA+ 完整图。 |
+| [Java TLC v1.7.4](../demo/verify_tlc.py) 单 worker | 569/569 组判定、唯一态、生成态和深度一致。含 105 个上游入口的 538 组配置，MCCRDT 有 1 组使用有限等价 Java 参考关系。 |
+| [官方 `pcal.trans` 现场翻译](conformance.md#3-pluscal-端到端对拍) | 11 个算法，61/61 组四路判定一致。上游预译、官方新译、MoonBit 新译均交给 TLC，MoonBit 新译也交给本机引擎。 |
+| [完整图清单](../demo/oracle_cases.json) | 273/273 组 TLA+ 和另 6 组 PlusCal 逐项比较状态赋值、初态和有向边。含 [T11 的 10 组精化检查](conformance.md#t11-refinement)，其中 EWD840 的 N=4 有 1,566 个状态、1,024 个初态和 9,928 条边。 |
+| [CI 双分片](conformance.md#ci-分片) | 两片各 315 组。第一片 285 组 TLA+、30 组 PlusCal，第二片 284 组 TLA+、31 组 PlusCal。分别含 137、136 组 TLA+ 完整图。 |
 | [Studio 烟测](../demo/build_web.py) | CI 独立构建 JS，在 Node.js 中逐项检查 27 个预设（26 个模型检验、1 个仿真），覆盖 SVG、五类因果诊断、Action Coverage 与 ITF 回放。 |
 
-580 组（525 组 TLA+、55 组 PlusCal）的搜索计数和见证指标完全一致。[其余 6 组](../demo/verify_tlc.py) 判定一致，其中 5 组允许不同的有效回环，N-Queens 的 `NoSolutions` 搜索前缀不同，四路均找到 5 状态最短反例。
+624 组（565 组 TLA+、59 组 PlusCal）的搜索计数和见证指标完全一致。[其余 6 组](../demo/verify_tlc.py) 判定一致，其中 5 组允许不同的有效回环，N-Queens 的 `NoSolutions` 搜索前缀不同，四路均找到 5 状态最短反例。
 
 ### 本机无头 Playwright 验证
 
@@ -50,7 +50,7 @@
 
 两资源的 SimpleAllocator 置换 6 个客户端和 2 个资源。唯一态由 65,536 降到 275，搜索深度仍为 9。[对称约简的安全边界](conformance.md#t14)
 
-诊断回放中，542 组上游成功检查只有一条 `unassigned-prime`，其余 541 组无诊断。[cf1s_folklore.tla 第 54–55 行](../demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L53-L55)有真实拼写缺陷。第 54 行 `IF pc[i] = "V1" THEN nSnt0F' = nSnt1F + 1` 应写入 `nSnt1F'`，第 55 行 `UNCHANGED` 也未覆盖它。Linter 在第 96 行 `Next` 报告漏赋。`ThreeCorrect` 的 `F = 0` 使该动作不可达。[验证脚本](../demo/verify_diagnostics.py)只在临时副本改正左值，警告随之消失。原件保持不变，本轮观察到 0 条误报。
+诊断回放中，582 组上游成功检查只有一条 `unassigned-prime`，其余 581 组无诊断。[cf1s_folklore.tla 第 54–55 行](../demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L53-L55)有真实拼写缺陷。第 54 行 `IF pc[i] = "V1" THEN nSnt0F' = nSnt1F + 1` 应写入 `nSnt1F'`，第 55 行 `UNCHANGED` 也未覆盖它。Linter 在第 96 行 `Next` 报告漏赋。`ThreeCorrect` 的 `F = 0` 使该动作不可达。[验证脚本](../demo/verify_diagnostics.py)只在临时副本改正左值，警告随之消失。原件保持不变，本轮观察到 0 条误报。
 
 ### T13 · 在 Studio 复现 24 个资源管理器的违例
 
@@ -66,7 +66,7 @@ moon run --target native cmd/main -- simulate demo/specs/TwoPhaseBuggy.tla \
   --coverage --format json --itf-out bug.itf.json --exit-zero
 ```
 
-[专项回归](../demo/test_t12.py) 用原配置复现末态违例，再保留类型不变量复验整条路径。它还将高阶折叠与固定的 CommunityModules 原文交给 Java TLC 对照。专项测试独立于 586 组对拍。仿真通过只能说明采样范围内未发现错误。
+[专项回归](../demo/test_t12.py) 用原配置复现末态违例，再保留类型不变量复验整条路径。它还将高阶折叠与固定的 CommunityModules 原文交给 Java TLC 对照。专项测试独立于 630 组对拍。仿真通过只能说明采样范围内未发现错误。
 
 ### T16 · 同机基准
 
@@ -92,6 +92,23 @@ moon run --target native cmd/main -- simulate demo/specs/TwoPhaseBuggy.tla \
 
 T15 列沿用同机提交 `c8113f9` 的历史中位数，T16 与 Java TLC 为本轮 150 次独立进程的结果。15 行判定、唯一态、生成态与深度均匹配。本轮 native 在 15 行的耗时和峰值工作集都低于 TLC。ACP_SB P3 开启约简后从 485.4 ms 降到 154.5 ms。SimpleRegular P7 与未约简的 SimpleAllocator C6R2 相对 T15 分别提速 7.84 倍和 11.19 倍。
 
+## T17 活性与公平性基准
+
+同机串行测量 T16（71ff602）、T17 native release 和 Java TLC v1.7.4 单 worker。每项每端启动 5 个独立进程，每轮轮换起始顺序。耗时含进程启动，墙钟毫秒和峰值工作集 MiB 取中位数。大于 1 表示 T17 更快。
+
+| 负载 | 判定 | 唯一态 | 生成态 | 深度 | T16 ms / MiB | T17 ms / MiB | TLC 1.7.4 ms / MiB | T16 ÷ T17 | TLC ÷ T17 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| FLASH N2D3 | OK | 22,716 | 91,680 | 21 | 1,177.4 / 42.0 | 924.3 / 33.2 | 26,654.5 / 1,347.5 | 1.27× | 28.84× |
+| FairComponents Terminates | OK | 24,000 | 32,000 | 2 | 66.9 / 19.6 | 49.0 / 14.6 | 1,364.3 / 269.6 | 1.36× | 27.82× |
+| FairComponents Settles | OK | 24,000 | 32,000 | 2 | 163.0 / 43.9 | 86.8 / 20.2 | 2,062.5 / 220.0 | 1.88× | 23.76× |
+| SimpleAllocator LiveC4R2 | OK | 2,304 | 11,457 | 7 | 96.2 / 10.8 | 99.2 / 9.9 | 8,510.0 / 1,311.8 | 0.97× | 85.82× |
+| GermanData N2D3 | OK | 5,787 | 18,633 | 19 | 1,192.0 / 15.5 | 1,237.2 / 13.3 | 4,755.9 / 657.0 | 0.96× | 3.84× |
+| TokenRing N5M5 | OK | 3,125 | 13,750 | 1 | 54.2 / 11.2 | 45.4 / 10.2 | 933.1 / 180.9 | 1.19× | 20.57× |
+| EWD840 NoMessagesN4 | OK | 1,566 | 15,986 | 12 | 136.5 / 14.5 | 102.1 / 10.9 | 1,058.4 / 263.9 | 1.34× | 10.37× |
+| MCChangRoberts Termination5 | Termination 6@6 | 5,455 | 15,113 | 21 | 142.3 / 14.2 | 127.1 / 11.7 | 1,267.0 / 278.2 | 1.12× | 9.97× |
+
+本轮 T17 在 8 项上的耗时和峰值工作集都低于 TLC。与 T16 相比，8 项峰值均下降，6 项耗时缩短。SimpleAllocator 和 GermanData 的耗时分别增加约 3.1% 和 3.8%。
+
 ## 第 3 分钟 · 本地复现
 
 在仓库根目录用 Bash 启动。需 MoonBit 工具链。外部对拍另需 Python 3.12 和 JDK 17，首次运行会下载并校验官方 JAR。1 分钟用于启动检查，全套对拍需更长时间。
@@ -114,6 +131,7 @@ python3 -u demo/verify_diagnostics.py
 python3 -u demo/verify_hot_graphs.py
 python3 demo/build_web.py  # 另需 Node.js
 python3 demo/benchmark_matrix.py  # 待其余验证结束后运行
+python3 demo/benchmark_liveness.py
 ```
 
 在 `demo/out/` 查看 `tlc-oracle-summary.md` 和 `pcal-oracle-summary.md`。单跑现场翻译可加 `--pluscal-only`。[确定性差分](conformance.md#6-确定性差分-harness) 默认检查 324 个表达式和 144 个状态机。

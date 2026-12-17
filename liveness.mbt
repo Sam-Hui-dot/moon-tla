@@ -20,11 +20,14 @@ fn SccSearch::new(n : Int32) -> SccSearch {
 }
 
 ///|
-fn[L] SccSearch::components(
+// The callback borrows a single scratch component in Tarjan pop order.
+// Copy only components retained for a witness. Returning false ends the search.
+fn[L] SccSearch::visit_components(
   self : SccSearch,
-  adj : Array[Array[(Int32, L)]],
+  adj : LiveGraph[L],
   allowed : Array[Int32],
-) -> Array[Array[Int32]] {
+  visit : (Array[Int32]) -> Bool,
+) -> Unit {
   self.epoch += 1
   let epoch = self.epoch
   for v in allowed {
@@ -34,7 +37,7 @@ fn[L] SccSearch::components(
   let stack : Array[Int32] = []
   let path : Array[Int32] = []
   let offsets : Array[Int32] = []
-  let sccs : Array[Array[Int32]] = []
+  let component : Array[Int32] = []
   let mut index = 0
   fn enter(v : Int32) -> Unit {
     self.indices[v] = index
@@ -43,7 +46,7 @@ fn[L] SccSearch::components(
     stack.push(v)
     self.on_stack[v] = true
     path.push(v)
-    offsets.push(0)
+    offsets.push(adj.start(v))
   }
   for root in allowed {
     if self.indices[root] != -1 {
@@ -53,11 +56,10 @@ fn[L] SccSearch::components(
     while !path.is_empty() {
       let frame = path.length() - 1
       let v = path[frame]
-      let edges = adj[v]
       let offset = offsets[frame]
-      if offset < edges.length() {
+      if offset < adj.start(v + 1) {
         offsets[frame] = offset + 1
-        let w = edges[offset].0
+        let w = adj.targets[offset]
         if self.membership[w] == epoch {
           if self.indices[w] == -1 {
             enter(w)
@@ -74,7 +76,7 @@ fn[L] SccSearch::components(
         self.lowlink[parent] = self.lowlink[parent].min(self.lowlink[v])
       }
       if self.lowlink[v] == self.indices[v] {
-        let component = []
+        component.clear()
         while true {
           let w = stack.unsafe_pop()
           self.on_stack[w] = false
@@ -83,11 +85,15 @@ fn[L] SccSearch::components(
             break
           }
         }
-        sccs.push(component)
+        if !visit(component) {
+          for w in stack {
+            self.on_stack[w] = false
+          }
+          return
+        }
       }
     }
   }
-  sccs
 }
 
 ///|
@@ -107,48 +113,45 @@ fn remaining_scc(
 priv struct PreparedFairness {
   kind : FairnessKind
   enabled : Array[Bool]
-  taken_edges : Array[Array[Int32]?]
-  view_taken_edges : Set[(Int32, Int32, String)]?
-  view_taken_ordinals : Set[(Int32, Int32)]?
+  // One bit per concrete BFS edge, including parallel edges under VIEW.
+  taken : FixedArray[UInt32]
 }
 
 ///|
-fn PreparedFairness::took(
+fn PreparedFairness::new(
+  kind : FairnessKind,
+  n : Int32,
+  edges : Int32,
+) -> PreparedFairness {
+  {
+    kind,
+    enabled: Array::make(n, false),
+    taken: FixedArray::make((edges + 31) >> 5, 0U),
+  }
+}
+
+///|
+fn PreparedFairness::mark(self : PreparedFairness, i : Int32) -> Unit {
+  self.taken[i >> 5] = self.taken[i >> 5] | (1U << (i & 31))
+}
+
+///|
+fn PreparedFairness::took(self : PreparedFairness, i : Int32) -> Bool {
+  (self.taken[i >> 5] & (1U << (i & 31))) != 0U
+}
+
+///|
+fn PreparedFairness::took_self_loop(
   self : PreparedFairness,
-  u : Int32,
+  adj : LiveGraph[String],
   v : Int32,
 ) -> Bool {
-  guard self.taken_edges[u] is Some(targets) else { return false }
-  if targets.length() <= 16 {
-    return targets.contains(v)
-  }
-  let mut low = 0
-  let mut high = targets.length()
-  while low < high {
-    let mid = low + (high - low) / 2
-    let target = targets[mid]
-    if target == v {
+  for i in adj.start(v)..<adj.start(v + 1) {
+    if adj.targets[i] == v && self.took(i) {
       return true
-    }
-    if target < v {
-      low = mid + 1
-    } else {
-      high = mid
     }
   }
   false
-}
-
-///|
-fn PreparedFairness::took_edge(
-  self : PreparedFairness,
-  u : Int32,
-  edge : (Int32, String),
-) -> Bool {
-  match self.view_taken_edges {
-    Some(edges) => edges.contains((u, edge.0, edge.1))
-    None => self.took(u, edge.0)
-  }
 }
 
 ///|
@@ -181,10 +184,11 @@ fn prepare_fairness(
   fp_to_id : SearchIndex,
   sym_spec : SymmetrySpec,
   view : Expr?,
-  adj : Array[Array[(Int32, String)]],
+  adj : LiveGraph[String],
   view_targets : Map[(Int32, Int32), Array[TlaVal]]?,
   constraints : Array[Expr],
   action_constraints : Array[Expr],
+  next_expr : Expr,
   fairness : Array[FairnessClause],
 ) -> Array[PreparedFairness] raise TlaError {
   let n = states.length()
@@ -200,28 +204,35 @@ fn prepare_fairness(
     } catch {
       _ => None
     }
+    let obligation = PreparedFairness::new(fc.kind, n, adj.targets.length())
+    prepared.push(obligation)
+    // Only the unfiltered concrete Next relation proves both enabledness
+    // and taken edges directly. Subactions can have successors outside Next.
+    if concrete &&
+      constraints.is_empty() &&
+      action_constraints.is_empty() &&
+      fc.bindings.is_empty() &&
+      fc.action_expr == next_expr &&
+      projection is Some(indices) {
+      for u in 0..<n {
+        let curr = states[u].vals
+        for k in adj.start(u)..<adj.start(u + 1) {
+          let target = states[adj.targets[k]].vals
+          if indices.any(slot => curr[slot] != target[slot]) {
+            obligation.enabled[u] = true
+            obligation.mark(k)
+          }
+        }
+      }
+      continue
+    }
     let plan = prepare_search_actions(
       fctx,
       fc.action_expr,
       var_names.length(),
       compile_guards=true,
     )
-    plans.push((fc, fctx, projection, plan))
-    prepared.push({
-      kind: fc.kind,
-      enabled: Array::make(n, false),
-      taken_edges: Array::make(n, None),
-      view_taken_ordinals: if view is Some(_) {
-        Some(Set([]))
-      } else {
-        None
-      },
-      view_taken_edges: if view is Some(_) {
-        Some(Set([]))
-      } else {
-        None
-      },
-    })
+    plans.push((fc, fctx, projection, plan, obligation))
   }
   if plans.is_empty() {
     return prepared
@@ -231,33 +242,29 @@ fn prepare_fairness(
   } else {
     []
   }
+  // Stamp targets once per large concrete row, then intersect with Next
+  // in linear time. Small rows need neither fingerprints nor a target map.
+  let marked = FixedArray::make(if concrete { n } else { 0 }, 0)
+  let mut stamp = 0
   for u in 0..<n {
     let curr = states[u].vals
+    let start = adj.start(u)
+    let end = adj.start(u + 1)
+    let wide = concrete && end - start > 12
     let mut previous : StateFingerprints? = None
-    for i, (fc, fctx, slots, plan) in plans {
-      let obligation = prepared[i]
+    for (fc, fctx, slots, plan, obligation) in plans {
       guard slots is Some(indices) else {
-        // A projected action generally cannot generate a complete concrete
-        // successor. Test actual edges separately from existential enabledness.
+        // A projection may not determine a complete concrete successor.
         let taken = Bin(
           And,
           Unary(Not, Unary(Unchanged, fc.vars_expr)),
           fc.action_expr,
         )
-        for j, (w, label) in adj[u] {
-          let target = ltl_edge_target(states, adj, view_targets, u, j)
+        for k in start..<end {
+          let target = ltl_edge_target(states, adj, view_targets, u, k - start)
           if eval_edge_pred_ctx(fctx, curr, target, taken, "fairness action") {
             obligation.enabled[u] = true
-            if obligation.view_taken_edges is Some(edges) &&
-              obligation.view_taken_ordinals is Some(ordinals) {
-              edges.insert((u, w, label))
-              ordinals.insert((u, j))
-            } else {
-              match obligation.taken_edges[u] {
-                Some(targets) => targets.push(w)
-                None => obligation.taken_edges[u] = Some([w])
-              }
-            }
+            obligation.mark(k)
           }
         }
         if !obligation.enabled[u] {
@@ -270,34 +277,22 @@ fn prepare_fairness(
             names=var_names,
           )
         }
-        if obligation.taken_edges[u] is Some(targets) && targets.length() > 16 {
-          targets.sort()
-        }
         continue
+      }
+      if wide {
+        stamp += 1
       }
       visit_search_actions(plan, fctx, curr, fc.action_expr, var_names, (
         _,
         next_vals,
       ) => {
-        let takes = indices.any(slot => curr[slot] != next_vals[slot])
-        if takes {
+        if indices.any(slot => curr[slot] != next_vals[slot]) {
+          // ENABLED is existential even when a constraint removes every edge.
           obligation.enabled[u] = true
           if constraints_hold(ctx, next_vals, constraints) &&
             action_constraints_hold(ctx, curr, next_vals, action_constraints) {
-            let target = if concrete && adj[u].length() <= 12 {
-              // Only taken edges of the actual Next graph are queried by
-              // either SCC engine. Check sparse rows with concrete values and
-              // retain enabledness even when A can leave the reachable graph.
-              let mut found = None
-              for (w, _) in adj[u] {
-                if states[w].vals == next_vals {
-                  found = Some(w)
-                  break
-                }
-              }
-              found
-            } else {
-              if concrete && previous is None {
+            if wide {
+              if previous is None {
                 previous = cache_state_components(curr)
               }
               let fp = model_fingerprint(
@@ -307,23 +302,33 @@ fn prepare_fairness(
                 view,
                 previous?,
               )
-              fp_to_id.get(fp)
-            }
-            if target is Some(w) {
-              if obligation.view_taken_edges is Some(edges) &&
-                obligation.view_taken_ordinals is Some(ordinals) {
-                for i, (to, label) in adj[u] {
-                  if to == w &&
-                    ltl_edge_target(states, adj, view_targets, u, i) ==
-                    next_vals {
-                    edges.insert((u, w, label))
-                    ordinals.insert((u, i))
-                  }
+              if fp_to_id.get(fp) is Some(w) {
+                marked[w] = stamp
+              }
+            } else if concrete {
+              // Once a value matches, equal parallel transitions have the
+              // same ID. Avoid further structural comparisons for this result.
+              let mut found = -1
+              for k in start..<end {
+                let w = adj.targets[k]
+                if found < 0 && states[w].vals == next_vals {
+                  found = w
                 }
-              } else {
-                match obligation.taken_edges[u] {
-                  Some(targets) => targets.push(w)
-                  None => obligation.taken_edges[u] = Some([w])
+                if found == w {
+                  obligation.mark(k)
+                }
+              }
+            } else {
+              for k in start..<end {
+                let target = ltl_edge_target(
+                  states,
+                  adj,
+                  view_targets,
+                  u,
+                  k - start,
+                )
+                if target == next_vals {
+                  obligation.mark(k)
                 }
               }
             }
@@ -331,8 +336,12 @@ fn prepare_fairness(
         }
         true
       })
-      if obligation.taken_edges[u] is Some(targets) && targets.length() > 16 {
-        targets.sort()
+      if wide && obligation.enabled[u] {
+        for k in start..<end {
+          if marked[adj.targets[k]] == stamp {
+            obligation.mark(k)
+          }
+        }
       }
     }
   }
@@ -341,16 +350,19 @@ fn prepare_fairness(
 
 ///|
 fn has_taken_edge_in_comp(
-  adj : Array[Array[(Int32, String)]],
+  adj : LiveGraph[String],
   comp : Array[Int32],
   in_comp : FixedArray[Int32],
   tag : Int32,
   fairness : PreparedFairness,
 ) -> Bool {
   for u in comp {
-    for pair in adj[u] {
-      let w = pair.0
-      if in_comp[w] == tag && fairness.took_edge(u, pair) {
+    if !fairness.enabled[u] {
+      continue
+    }
+    for i in adj.start(u)..<adj.start(u + 1) {
+      let w = adj.targets[i]
+      if in_comp[w] == tag && fairness.took(i) {
         return true
       }
     }
@@ -364,7 +376,7 @@ fn has_taken_edge_in_comp(
 /// satisfying every `WF_v(A)` and `SF_v(A)` obligation.
 fn find_fair_sccs(
   n : Int32,
-  adj : Array[Array[(Int32, String)]],
+  adj : LiveGraph[String],
   allowed : Array[Bool],
   fairness : Array[PreparedFairness],
 ) -> Array[Array[Int32]] {
@@ -383,23 +395,21 @@ fn find_fair_sccs(
 
   while !worklist.is_empty() {
     let mask = worklist.unsafe_pop()
-    let sccs = search.components(adj, mask)
-    for comp in sccs {
+    search.visit_components(adj, mask, comp => {
       if comp.length() == 1 {
         let v = comp[0]
         // A VIEW quotient can have a non-stuttering edge back to the same node.
         let mut blocked_by_fairness = false
         for fc in fairness {
-          if fc.enabled[v] &&
-            !adj[v].iter().any(pair => pair.0 == v && fc.took_edge(v, pair)) {
+          if fc.enabled[v] && !fc.took_self_loop(adj, v) {
             blocked_by_fairness = true
             break
           }
         }
         if !blocked_by_fairness {
-          fair_sccs.push(comp)
+          fair_sccs.push(comp.copy())
         }
-        continue
+        return true
       }
 
       // Multi-state SCC (|C| >= 2)
@@ -448,7 +458,7 @@ fn find_fair_sccs(
       }
 
       if rejected {
-        continue
+        return true
       }
       if pruned {
         let remaining = remaining_scc(comp, removed, tag)
@@ -456,9 +466,10 @@ fn find_fair_sccs(
           worklist.push(remaining)
         }
       } else {
-        fair_sccs.push(comp)
+        fair_sccs.push(comp.copy())
       }
-    }
+      true
+    })
   }
   fair_sccs
 }
@@ -467,7 +478,7 @@ fn find_fair_sccs(
 /// Find shortest path inside `allowed` subgraph from any state in `starts` to any state in `targets`.
 fn[L] bfs_path_masked(
   n : Int32,
-  adj : Array[Array[(Int32, L)]],
+  adj : LiveGraph[L],
   allowed : Array[Bool],
   starts : Array[Int32],
   is_target : Array[Bool],
@@ -491,9 +502,9 @@ fn[L] bfs_path_masked(
   while head < queue.length() {
     let u = queue[head]
     head += 1
-    for pair in adj[u] {
-      let w = pair.0
-      let act = pair.1
+    for i in adj.start(u)..<adj.start(u + 1) {
+      let w = adj.targets[i]
+      let act = adj.labels[i]
       if allowed[w] && !visited[w] {
         visited[w] = true
         parent[w] = u
@@ -529,7 +540,7 @@ fn[L] bfs_path_masked(
 /// Find shortest path inside `in_scc` from `src` to `dst` (excluding `src` itself).
 fn[L] bfs_shortest_in_scc(
   n : Int32,
-  adj : Array[Array[(Int32, L)]],
+  adj : LiveGraph[L],
   in_scc : Array[Bool],
   src : Int32,
   dst : Int32,
@@ -547,12 +558,12 @@ fn[L] bfs_shortest_in_scc(
   while head < queue.length() && !found {
     let u = queue[head]
     head += 1
-    for pair in adj[u] {
-      let w = pair.0
+    for i in adj.start(u)..<adj.start(u + 1) {
+      let w = adj.targets[i]
       if in_scc[w] && !visited[w] {
         visited[w] = true
         parent[w] = u
-        parent_act[w] = Some(pair.1)
+        parent_act[w] = Some(adj.labels[i])
         if w == dst {
           found = true
           break
@@ -583,7 +594,7 @@ fn[L] bfs_shortest_in_scc(
 /// that needs a witness, otherwise choosing a short cycle or stuttering loop.
 fn find_fair_cycle_in_scc(
   n : Int32,
-  adj : Array[Array[(Int32, String)]],
+  adj : LiveGraph[String],
   comp : Array[Int32],
   in_scc : Array[Bool],
   anchor : Int32,
@@ -604,10 +615,10 @@ fn find_fair_cycle_in_scc(
       if disabled is None && !fc.enabled[u] {
         disabled = Some(u)
       }
-      for pair in adj[u] {
-        let w = pair.0
-        if in_scc[w] && fc.took_edge(u, pair) {
-          picked = Some((u, w, pair.1))
+      for i in adj.start(u)..<adj.start(u + 1) {
+        let w = adj.targets[i]
+        if in_scc[w] && fc.took(i) {
+          picked = Some((u, w, adj.labels[i]))
           break
         }
       }
@@ -632,9 +643,9 @@ fn find_fair_cycle_in_scc(
   }
 
   if comp.length() == 1 {
-    for pair in adj[anchor] {
-      if pair.0 == anchor {
-        return [(anchor, pair.1)]
+    for i in adj.start(anchor)..<adj.start(anchor + 1) {
+      if adj.targets[i] == anchor {
+        return [(anchor, adj.labels[i])]
       }
     }
     return [(anchor, "Stutter")]
@@ -645,12 +656,12 @@ fn find_fair_cycle_in_scc(
   let parent : Array[Int32] = Array::make(n, -1)
   let parent_act : Array[String] = Array::make(n, "")
   let queue : Array[Int32] = []
-  for pair in adj[anchor] {
-    let w = pair.0
+  for i in adj.start(anchor)..<adj.start(anchor + 1) {
+    let w = adj.targets[i]
     if in_scc[w] && !visited[w] {
       visited[w] = true
       parent[w] = anchor
-      parent_act[w] = pair.1
+      parent_act[w] = adj.labels[i]
       queue.push(w)
     }
   }
@@ -660,17 +671,17 @@ fn find_fair_cycle_in_scc(
   while head < queue.length() {
     let u = queue[head]
     head += 1
-    for pair in adj[u] {
-      let w = pair.0
+    for i in adj.start(u)..<adj.start(u + 1) {
+      let w = adj.targets[i]
       if w == anchor {
         back_from = u
-        back_act = pair.1
+        back_act = adj.labels[i]
         break
       }
       if in_scc[w] && !visited[w] {
         visited[w] = true
         parent[w] = u
-        parent_act[w] = pair.1
+        parent_act[w] = adj.labels[i]
         queue.push(w)
       }
     }
@@ -700,7 +711,7 @@ fn find_fair_cycle_in_scc(
 fn find_avoidance_lasso(
   var_names : Array[String],
   states : Array[StoredState],
-  adj : Array[Array[(Int32, String)]],
+  adj : LiveGraph[String],
   start_ids : Array[Int32],
   goal_holds : Array[Bool],
   fairness : Array[PreparedFairness],
@@ -710,7 +721,13 @@ fn find_avoidance_lasso(
   for i = 0; i < n; i = i + 1 {
     allowed[i] = !goal_holds[i]
   }
+  if start_ids.is_empty() {
+    return None
+  }
   let fair_sccs = find_fair_sccs(n, adj, allowed, fairness)
+  if fair_sccs.is_empty() {
+    return None
+  }
   let bad_target : Array[Bool] = Array::make(n, false)
   let scc_of : Array[Int32] = Array::make(n, -1)
   for ci = 0; ci < fair_sccs.length(); ci = ci + 1 {
@@ -760,7 +777,7 @@ fn find_avoidance_lasso(
 fn find_instability_lasso(
   var_names : Array[String],
   states : Array[StoredState],
-  adj : Array[Array[(Int32, String)]],
+  adj : LiveGraph[String],
   start_ids : Array[Int32],
   stable_holds : Array[Bool],
   fairness : Array[PreparedFairness],
@@ -885,7 +902,7 @@ fn check_temporal_expr(
   ctx : EvalCtx,
   var_names : Array[String],
   states : Array[StoredState],
-  adj : Array[Array[(Int32, String)]],
+  adj : LiveGraph[String],
   init_ids : Array[Int32],
   all_ids : Array[Int32],
   prop_name : String,
@@ -1189,8 +1206,9 @@ fn check_temporal_expr(
     }
     // [][Action]_vars (step/refinement action property)
     Unary(Always, StutterAction(act, vars_e)) => {
-      for u, row in adj {
-        for edge, (w, action) in row {
+      for u in 0..<n {
+        for edge in 0..<adj.degree(u) {
+          let (w, action) = adj.edge(adj.start(u) + edge)
           let target = ltl_edge_target(states, adj, view_targets, u, edge)
           let ok = eval_edge_pred_ctx(
             ctx,
@@ -1268,13 +1286,14 @@ fn check_liveness_properties(
   ctx : EvalCtx,
   var_names : Array[String],
   states : Array[StoredState],
-  adj : Array[Array[(Int32, String)]],
+  adj : LiveGraph[String],
   fp_to_id : SearchIndex,
   sym_spec : SymmetrySpec,
   view : Expr?,
   constraints : Array[Expr],
   action_constraints : Array[Expr],
   properties : Array[String],
+  next_expr : Expr,
   fairness : Array[FairnessClause],
   assumptions : Array[Expr],
   view_targets : Map[(Int32, Int32), Array[TlaVal]]?,
@@ -1290,7 +1309,7 @@ fn check_liveness_properties(
   }
   let prepared = prepare_fairness(
     ctx, states, var_names, fp_to_id, sym_spec, view, adj, view_targets, constraints,
-    action_constraints, fairness,
+    action_constraints, next_expr, fairness,
   )
 
   for prop_name in properties {

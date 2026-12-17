@@ -639,18 +639,18 @@ fn gba_state_matches_kripke(
 ///|
 fn ltl_edge_target(
   states : Array[StoredState],
-  adj : Array[Array[(Int32, String)]],
+  adj : LiveGraph[String],
   view_targets : Map[(Int32, Int32), Array[TlaVal]]?,
   s : Int32,
   edge : Int32,
 ) -> Array[TlaVal] {
-  if edge == adj[s].length() {
+  if edge == adj.degree(s) {
     return states[s].vals
   }
   if view_targets is Some(targets) && targets.get((s, edge)) is Some(vals) {
     return vals
   }
-  states[adj[s][edge].0].vals
+  states[adj.targets[adj.start(s) + edge]].vals
 }
 
 ///|
@@ -658,7 +658,7 @@ fn eval_ltl_atom(
   scope : EvalCtx,
   atom : LtlAtom,
   states : Array[StoredState],
-  adj : Array[Array[(Int32, String)]],
+  adj : LiveGraph[String],
   view_targets : Map[(Int32, Int32), Array[TlaVal]]?,
   var_names : Array[String],
   prop_name : String,
@@ -693,9 +693,9 @@ fn eval_ltl_atom(
       Bin(And, Unary(Not, Unary(Unchanged, vars)), action)
   }
   let vals = []
-  for s, row in adj {
+  for s in 0..<states.length() {
     let results = []
-    for edge in 0..<=row.length() {
+    for edge in 0..<=adj.degree(s) {
       let target = ltl_edge_target(states, adj, view_targets, s, edge)
       results.push(
         eval_edge_pred_ctx(scope, states[s].vals, target, edge_expr, prop_name),
@@ -713,7 +713,7 @@ fn check_general_ltl_gba(
   ctx : EvalCtx,
   var_names : Array[String],
   states : Array[StoredState],
-  adj : Array[Array[(Int32, String)]],
+  adj : LiveGraph[String],
   init_ids : Array[Int32],
   prop_name : String,
   expr : Expr,
@@ -763,36 +763,43 @@ fn check_general_ltl_gba(
   let sparse_index : Map[(Int32, Int32), Int32] = Map([])
   let pid_to_s : Array[Int32] = []
   let pid_to_q : Array[Int32] = []
-  let prod_adj : Array[Array[(Int32, Int32)]] = []
+  let prod_adj : LiveGraph[Int32] = LiveGraph::new()
   let prod_inits : Array[Int32] = []
-  fn intern(s : Int32, q : Int32) -> (Int32, Bool) {
+  // Cache state-only rejection in the existing dense index. Edge atoms
+  // still depend on the outgoing ordinal and must be checked separately.
+  fn intern(s : Int32, q : Int32) -> Int32 {
     let pid = pid_to_s.length()
     if dense_index.length() > 0 {
       let slot = q * n + s
-      if dense_index[slot] >= 0 {
-        return (dense_index[slot], false)
+      if dense_index[slot] != -1 {
+        return dense_index[slot]
+      }
+      if !gba_state_matches_kripke(gba, q, s, atom_vals) {
+        dense_index[slot] = -2
+        return -2
       }
       dense_index[slot] = pid
     } else {
       let key = (s, q)
       if sparse_index.get(key) is Some(existing) {
-        return (existing, false)
+        return existing
+      }
+      if !gba_state_matches_kripke(gba, q, s, atom_vals) {
+        return -2
       }
       sparse_index[key] = pid
     }
     pid_to_s.push(s)
     pid_to_q.push(q)
-    prod_adj.push([])
-    (pid, true)
+    pid
   }
 
   for s in init_ids {
     for q in gba.init_states {
-      if gba_state_matches_kripke(gba, q, s, atom_vals) {
-        let (pid, fresh) = intern(s, q)
-        if fresh {
-          prod_inits.push(pid)
-        }
+      let before = pid_to_s.length()
+      let pid = intern(s, q)
+      if pid == before {
+        prod_inits.push(pid)
       }
     }
   }
@@ -808,18 +815,18 @@ fn check_general_ltl_gba(
 
     // Tableau node q reads the current state and the outgoing edge.
     // Preserve parallel VIEW edges even when both use the same action label.
-    for i in 0..<=adj[s].length() {
+    for i in 0..<=adj.degree(s) {
       if has_edge_atoms &&
         !gba_state_matches_kripke(gba, q, s, atom_vals, edge=i) {
         continue
       }
-      let stuttering = i == adj[s].length()
-      let s2 = if stuttering { s } else { adj[s][i].0 }
+      let stuttering = i == adj.degree(s)
+      let s2 = if stuttering { s } else { adj.targets[adj.start(s) + i] }
       let ordinal = if stuttering { -1 } else { i }
       for q2 in next_qs {
-        if gba_state_matches_kripke(gba, q2, s2, atom_vals) {
-          let (pid2, _) = intern(s2, q2)
-          prod_adj[pid].push((pid2, ordinal))
+        let pid2 = intern(s2, q2)
+        if pid2 >= 0 {
+          prod_adj.append(pid, pid2, ordinal)
         }
       }
     }
@@ -829,7 +836,7 @@ fn check_general_ltl_gba(
     if ordinal < 0 {
       "Stuttering"
     } else {
-      adj[pid_to_s[pid]][ordinal].1
+      adj.labels[adj.start(pid_to_s[pid]) + ordinal]
     }
   }
 
@@ -842,10 +849,7 @@ fn check_general_ltl_gba(
       return false
     }
     let u = pid_to_s[source]
-    match fc.view_taken_ordinals {
-      Some(ordinals) => ordinals.contains((u, edge.1))
-      None => fc.took(u, pid_to_s[edge.0])
-    }
+    fc.took(adj.start(u) + edge.1)
   }
 
   let p_len = pid_to_s.length()
@@ -854,7 +858,6 @@ fn check_general_ltl_gba(
   }
 
   // Emerson-Lei iterative fair & accepting SCC search on the product graph
-  let all_allowed = Array::make(p_len, true)
   let worklist = [Array::makei(p_len, i => i)]
   let search = SccSearch::new(p_len)
   let component_of = FixedArray::make(p_len, 0)
@@ -864,22 +867,21 @@ fn check_general_ltl_gba(
 
   while !worklist.is_empty() && witness_comp is None {
     let mask = worklist.unsafe_pop()
-    let sccs = search.components(prod_adj, mask)
-    for comp in sccs {
+    search.visit_components(prod_adj, mask, comp => {
 
       // Check non-triviality (must have at least 1 edge inside comp)
       let mut has_edge = comp.length() >= 2
       if !has_edge {
         let p0 = comp[0]
-        for e in prod_adj[p0] {
-          if e.0 == p0 {
+        for i in prod_adj.start(p0)..<prod_adj.start(p0 + 1) {
+          if prod_adj.targets[i] == p0 {
             has_edge = true
             break
           }
         }
       }
       if !has_edge {
-        continue
+        return true
       }
 
       // 1. Check all GBA acceptance sets F_k
@@ -898,7 +900,7 @@ fn check_general_ltl_gba(
         }
       }
       if !gba_ok {
-        continue
+        return true
       }
 
       // 2. Check all WF / SF fairness obligations on projected Kripke states/edges
@@ -911,9 +913,12 @@ fn check_general_ltl_gba(
       for fc in fairness {
         let mut taken = false
         for u_p in comp {
-          for e in prod_adj[u_p] {
-            let v_p = e.0
-            if component_of[v_p] == tag && takes_edge(fc, u_p, e) {
+          if !fc.enabled[pid_to_s[u_p]] {
+            continue
+          }
+          for i in prod_adj.start(u_p)..<prod_adj.start(u_p + 1) {
+            let v_p = prod_adj.targets[i]
+            if component_of[v_p] == tag && takes_edge(fc, u_p, prod_adj.edge(i)) {
               taken = true
               break
             }
@@ -955,7 +960,7 @@ fn check_general_ltl_gba(
       }
 
       if rejected {
-        continue
+        return true
       }
       if pruned {
         let remaining = remaining_scc(comp, removed, tag)
@@ -963,10 +968,11 @@ fn check_general_ltl_gba(
           worklist.push(remaining)
         }
       } else {
-        witness_comp = Some(comp)
-        break
+        witness_comp = Some(comp.copy())
+        return false
       }
-    }
+      true
+    })
   }
 
   let comp = match witness_comp {
@@ -979,6 +985,7 @@ fn check_general_ltl_gba(
   for p in comp {
     in_comp[p] = true
   }
+  let all_allowed = Array::make(p_len, true)
   let prefix_path = match
     bfs_path_masked(p_len, prod_adj, all_allowed, prod_inits, in_comp, -1) {
     Some(p) => p
@@ -1015,7 +1022,8 @@ fn check_general_ltl_gba(
       if !fc.enabled[pid_to_s[u]] {
         disabled = Some(u)
       }
-      for edge in prod_adj[u] {
+      for i in prod_adj.start(u)..<prod_adj.start(u + 1) {
+        let edge = prod_adj.edge(i)
         if in_comp[edge.0] && takes_edge(fc, u, edge) {
           required_edge = Some((u, edge.0, edge.1))
           break
@@ -1036,7 +1044,8 @@ fn check_general_ltl_gba(
     }
   }
   if cycle_pids.is_empty() {
-    for edge in prod_adj[entry_pid] {
+    for i in prod_adj.start(entry_pid)..<prod_adj.start(entry_pid + 1) {
+      let edge = prod_adj.edge(i)
       if in_comp[edge.0] {
         cycle_pids.push(edge)
         cur = edge.0
@@ -1051,7 +1060,7 @@ fn check_general_ltl_gba(
   let mut previous : Int32? = None
   for step in prefix_path {
     if previous is Some(from) {
-      if !prod_adj[from].contains(step) {
+      if !prod_adj.has_step(from, step) {
         raise CheckError("internal error: invalid GBA prefix edge")
       }
     } else if !prod_inits.contains(step.0) {
@@ -1063,7 +1072,7 @@ fn check_general_ltl_gba(
   let visited : Set[Int32] = Set([entry_pid])
   let periodic_edges : Set[(Int32, (Int32, Int32))] = Set([])
   for step in cycle_pids {
-    if !prod_adj[u].contains(step) {
+    if !prod_adj.has_step(u, step) {
       raise CheckError("internal error: invalid GBA cycle edge")
     }
     periodic_edges.insert((u, step))

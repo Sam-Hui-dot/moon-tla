@@ -24,7 +24,8 @@ PLUSCAL_MODELS = (
     ("MCParReach", "ParReach"),
 )
 EXPECTED_FAILURES = {
-    ("MCChangRoberts", "Termination"): "LIVENESS:Termination",
+    **{("MCChangRoberts", tag): "LIVENESS:Termination"
+       for tag in ("Termination", "Termination4", "Termination5")},
     ("QueensPluscal", "NoSolutions"): "INVARIANT:NoSolutions",
     ("QueensPluscal", "UnfairTermination"): "LIVENESS:Termination",
 }

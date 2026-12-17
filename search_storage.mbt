@@ -1,9 +1,71 @@
 ///|
+// BFS expands sources in increasing ID order. Store each row as a range
+// in parallel buffers, preserving duplicate edges and their local ordinals.
+// Unexpanded states (including an early failure) have empty trailing rows.
+priv struct LiveGraph[L] {
+  offsets : Array[Int32]
+  targets : Array[Int32]
+  labels : Array[L]
+}
+
+///|
+fn[L] LiveGraph::new() -> LiveGraph[L] {
+  { offsets: [0], targets: [], labels: [], }
+}
+
+///|
+fn[L] LiveGraph::start(self : LiveGraph[L], u : Int32) -> Int32 {
+  if u < self.offsets.length() {
+    self.offsets[u]
+  } else {
+    self.targets.length()
+  }
+}
+
+///|
+fn[L] LiveGraph::degree(self : LiveGraph[L], u : Int32) -> Int32 {
+  self.start(u + 1) - self.start(u)
+}
+
+///|
+fn[L] LiveGraph::append(
+  self : LiveGraph[L],
+  u : Int32,
+  v : Int32,
+  label : L,
+) -> Unit {
+  while self.offsets.length() <= u {
+    self.offsets.push(self.targets.length())
+  }
+  self.targets.push(v)
+  self.labels.push(label)
+}
+
+///|
+fn[L] LiveGraph::edge(self : LiveGraph[L], i : Int32) -> (Int32, L) {
+  (self.targets[i], self.labels[i])
+}
+
+///|
+fn[L : Eq] LiveGraph::has_step(
+  self : LiveGraph[L],
+  u : Int32,
+  step : (Int32, L),
+) -> Bool {
+  for i in self.start(u)..<self.start(u + 1) {
+    if self.targets[i] == step.0 && self.labels[i] == step.1 {
+      return true
+    }
+  }
+  false
+}
+
+///|
 priv struct SearchStorage {
   compact : Bool
   prefix : Int32
   states : Array[StoredState]
-  adj : Array[Array[(Int32, String)]]
+  adj : LiveGraph[String]
   values : Array[Array[TlaVal]?]
   parents : Array[Int32]
   ordinals : Array[Int32]
@@ -33,7 +95,6 @@ fn SearchStorage::push(
     self.depths.push(state.depth)
   } else {
     self.states.push(state)
-    self.adj.push([])
   }
 }
 
@@ -63,7 +124,7 @@ fn SearchStorage::record_edge(
   action : String,
 ) -> Unit {
   if !self.compact {
-    self.adj[from].push((to, action))
+    self.adj.append(from, to, action)
   }
 }
 
