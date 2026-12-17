@@ -1,5 +1,9 @@
 # moon-tla
 
+![moon-tla Studio 演示](docs/demo.gif)
+
+[仓库脚本](demo/make_demo_gif.py)驱动真实的本地 Studio 构建自动录制，展示 Raft 双重投票、两把锁的死锁守卫、源码跳转和 ITF 回放。
+
 **[12 月验收评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.7.0 published on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.7.0 发版回执](docs/release-verification.json)
 
 ## 评审 30 秒快速上手
@@ -490,12 +494,15 @@ python3 -u demo/verify_fuzz_tlc.py
 python3 demo/benchmark_matrix.py
 ```
 
-For the headless browser check, serve `docs/` with `python -m http.server 18763 --bind 127.0.0.1 --directory docs`. With Playwright CLI installed, run the following from the repository root to exercise the checker, PlusCal translation, debugger, ITF downloads and the Trace Replay panel over HTTP.
+Use Node.js and an installed Microsoft Edge for the headless Studio regression. The script starts and stops its own loopback HTTP server. It exercises Model Checker, Simulate and Interactive Debugger, checks the T15/T16 diagnostics, and verifies source jumps, downloads and Trace Replay. Install the Playwright package locally if needed. Pillow 10.1 or newer is required to regenerate the GIF.
 
 ```bash
-playwright-cli -s=moon-tla open http://127.0.0.1:18763/index.html --browser msedge
-playwright-cli -s=moon-tla run-code --filename demo/studio_browser.js
-playwright-cli -s=moon-tla close
+python3 demo/build_web.py
+npm install --prefix demo/out/playwright --no-save playwright@1.66.0
+node demo/studio_browser.js
+
+# Regenerate docs/demo.gif after building the Studio
+python3 demo/make_demo_gif.py
 ```
 
 ## Current Scope

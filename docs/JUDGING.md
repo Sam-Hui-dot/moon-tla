@@ -28,6 +28,10 @@
 
 580 组（525 组 TLA+、55 组 PlusCal）的搜索计数和见证指标完全一致。[其余 6 组](../demo/verify_tlc.py) 判定一致，其中 5 组允许不同的有效回环，N-Queens 的 `NoSolutions` 搜索前缀不同，四路均找到 5 状态最短反例。
 
+### 本机无头 Playwright 验证
+
+在 `127.0.0.1` 上用 Microsoft Edge 无头模式验证本地 T16 构建产物。实测 `console_errors = 0`、`page_errors = 0`、`request_failed = 0`、`non_200 = 0`。覆盖 Model Checker、Simulate、Interactive Debugger，以及 Raft、24-RM 2PC、T15 互斥冲突、T16 死锁守卫、PlusCal 翻译、Action Coverage 源码跳转、ITF 下载和回放。这组数据来自本地验收，线上 GitHub Pages 是单独的入口。[回归脚本](../demo/studio_browser.js) · [自动生成的演示动图](demo.gif)
+
 ### T16 · 两把锁为何都拿不到
 
 选择 **Two Locks (Global Order)**，点 **Inject Bug**。状态 3 的表格列出了 6 个动作实例各自第一条为假的守卫。进程 1 等待锁 2，实际 `owner[2] = 2`。进程 2 等待锁 1，实际 `owner[1] = 1`。打开 **Action Coverage** 点 **TakeSecond** 跳到定义。**Replay trace** 验证故障版这条三状态路径合法。切回安全版，两个进程统一先取锁 1，消除循环等待。
