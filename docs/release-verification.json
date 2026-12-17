@@ -1,13 +1,13 @@
 {
   "package": "Sam-Hui-dot/moon-tla",
-  "version": "0.7.0",
-  "published_commit": "3e47ae898e62c9f933885135d3ef664eaeec2a90",
-  "published_at_utc": "2026-12-15T02:38:53.127324Z",
-  "mooncakes_zip_url": "https://download.mooncakes.io/user/Sam-Hui-dot/moon-tla/0.7.0.zip",
-  "zip_bytes": 282357,
-  "zip_sha256": "353e7744161822c9bf4da8c3ccf4123dddd98c5b339faf35e489a9317b019186",
-  "zip_file_count": 85,
-  "manifest_url": "https://mooncakes.io/api/v0/manifest/Sam-Hui-dot/moon-tla/0.7.0",
+  "version": "0.8.0",
+  "published_commit": "1fc93417e5af61d09755eac61077f7ad7096d505",
+  "published_at_utc": "2026-12-17T12:51:26.820737Z",
+  "mooncakes_zip_url": "https://download.mooncakes.io/user/Sam-Hui-dot/moon-tla/0.8.0.zip",
+  "zip_bytes": 307793,
+  "zip_sha256": "18896e9f3ccff9b2d3bad561519bad93bef6095e8e4f2decb5d471cf767ccb47",
+  "zip_file_count": 90,
+  "manifest_url": "https://mooncakes.io/api/v0/manifest/Sam-Hui-dot/moon-tla/0.8.0",
   "manifest_checksum_matches": true,
   "zip_contents_match_package_list": true,
   "contains_demo": false,
@@ -31,52 +31,19 @@
     "session.back()",
     "assert_true(session.current_state() == [@lib.TlaVal::Int(0L)])"
   ],
-  "pages_http_checks": [
-    {
-      "url": "https://sam-hui-dot.github.io/moon-tla/",
-      "status": 200
-    },
-    {
-      "url": "https://sam-hui-dot.github.io/moon-tla/LICENSE",
-      "status": 200,
-      "matches_repository_bytes": true,
-      "matches_docs_bytes": true,
-      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-    },
-    {
-      "url": "https://sam-hui-dot.github.io/moon-tla/NOTICE",
-      "status": 200,
-      "matches_repository_bytes": true,
-      "matches_docs_bytes": true,
-      "sha256": "4369effd01a40662c5429038000bb7660f6cd9317a121b890af2a046116439ed"
-    },
-    {
-      "url": "https://sam-hui-dot.github.io/moon-tla/moon-tla.js",
-      "status": 200
-    },
-    {
-      "url": "https://sam-hui-dot.github.io/moon-tla/samples.js",
-      "status": 200
-    },
-    {
-      "url": "https://sam-hui-dot.github.io/moon-tla/debugger.js",
-      "status": 200
-    }
-  ],
   "pre_publish_actions": {
     "ci": {
-      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/49446946500",
+      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/50039065361",
       "status": "completed",
       "conclusion": "success"
     },
     "pages": {
-      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/49446946518",
+      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/50039065324",
       "status": "completed",
       "conclusion": "success"
     }
   },
   "consumer_command": "moon test --deny-warn --target <target>",
-  "consumer_import": "Sam-Hui-dot/moon-tla @lib",
-  "pages_comparison_basis": "HTTP response bytes after content decoding compared with root and docs/ Git blobs at published_commit, without newline conversion.",
-  "verified_at_utc": "2026-12-15T02:41:24Z"
+  "consumer_import": "Sam-Hui-dot/moon-tla @lib in import block for \"test\"",
+  "verified_at_utc": "2026-12-17T12:51:44Z"
 }
