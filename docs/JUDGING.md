@@ -1,6 +1,6 @@
 # moon-tla · 12 月验收评审导览
 
-**586/586 = 529 TLA+ + 57 PlusCal**，其中 233 组 TLA+ 完整状态图匹配。此处统计包含 [T16 源码更新](conformance.md#t16)。0.7.0 已在 Mooncakes 正式发布，包含 [T12 高阶折叠与轨迹仿真](conformance.md#t12) 和 [T13 浏览器确定性仿真与社区库扩展](conformance.md#t13)。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
+**586/586 = 529 TLA+ + 57 PlusCal**，其中 233 组 TLA+ 完整状态图匹配。0.8.0 已在 Mooncakes 正式发布，包含 [T16 精确对称约简、安全性 BFS 加速与死锁守卫诊断](conformance.md#t16)。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
 
 ## 30 秒本地验收
 
@@ -120,4 +120,4 @@ python3 demo/benchmark_matrix.py  # 待其余验证结束后运行
 
 **边界**　单线程内存搜索面向有限可枚举模型，采用 64 位整数并假定状态指纹无碰撞。未覆盖时序量化 `\AA`、`\EE`、一般证明检查和官方翻译器全部选项。ITF 回放只验证给定执行的安全语义。详见[支持范围与非目标](conformance.md#2-当前边界)和 [ENABLED 无法判定的情形](conformance.md#enabled-的边界)。
 
-**包与合规**　[Mooncakes 已发布版本](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.7.0 发版回执](release-verification.json) · [0.7.0 模块清单](../moon.mod) · [LICENSE](../LICENSE) · [NOTICE](../NOTICE) · [Studio LICENSE](LICENSE) · [Studio NOTICE](NOTICE) · [第三方声明](../THIRD_PARTY_NOTICES.md) · [示例许可](../demo/specs/LICENSE)
+**包与合规**　[Mooncakes 已发布版本](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.8.0 发版回执](release-verification.json) · [0.8.0 模块清单](../moon.mod) · [LICENSE](../LICENSE) · [NOTICE](../NOTICE) · [Studio LICENSE](LICENSE) · [Studio NOTICE](NOTICE) · [第三方声明](../THIRD_PARTY_NOTICES.md) · [示例许可](../demo/specs/LICENSE)
