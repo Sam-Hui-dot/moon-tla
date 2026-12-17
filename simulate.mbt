@@ -151,6 +151,7 @@ pub fn simulate_spec(
       break
     }
   }
+  let trace = sim.history_steps()
   let result : CheckResult = {
     module_name: sim.module_name,
     status,
@@ -164,10 +165,17 @@ pub fn simulate_spec(
     diameter: longest,
     transitions: sampled - traces_run,
     symmetry_applied: false,
+    deadlock: deadlock_evidence(
+      sim.ctx,
+      sim.names,
+      sim.spec.next_expr,
+      status,
+      trace,
+    ),
     variables: sim.names,
     invariants_checked: config.invariants,
     properties_checked: [],
-    trace: sim.history_steps(),
+    trace,
     lasso_loop_start: None,
     graph_nodes: [],
     graph_edges: [],

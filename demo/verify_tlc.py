@@ -174,6 +174,19 @@ T15_GRAPH_CASES = {
     *(f"upstream/MCInnerSequential.{tag}Q1"
       for tag in ("P2R1A1V2", "P1R2A1V2", "P1R2A2V1", "P2R1A2V1")),
 }
+T16_GRAPH_CASES = {
+    *(f"upstream/Paxos.{tag}" for tag in ("A1V3B2", "A2V3B1", "A1V4B1", "A3V3B1")),
+    *(f"upstream/Voting.{tag}" for tag in ("A1V3B2", "A1V3B3", "A2V3B2", "A2V1B2",
+                                          "A2V2B2", "A2V3B1", "A3V3B1")),
+    *(f"upstream/FastPaxos.{tag}" for tag in ("R1V3B1", "R3V3B1", "R3V2B1", "R1V4B1")),
+    *(f"upstream/SimpleAllocator.{tag}" for tag in ("C2R1Plain", "C2R2Plain", "C2R3Plain", "C3R1Plain")),
+    *(f"upstream/MCAlternatingBit.{tag}" for tag in (
+        "Data1Msg1Ack2", "Data1Msg2Ack1", "Data3Msg1Ack1", "Data3Msg1Ack2", "Data3Msg2Ack1", "Data3Msg2Ack2")),
+    *(f"upstream/MCDisruptor_MPMC.{tag}" for tag in ("R1S1M3", "R1S2M2", "R2S2M2")),
+    *(f"upstream/MCDisruptor_SPMC.{tag}" for tag in ("R1S1M3", "R1S2M2", "R2S2M2")),
+    *(f"upstream/PaxosCommit.{tag}" for tag in ("RM1A2", "RM1A3")),
+    *(f"upstream/LamportMutex.{tag}" for tag in ("N2C5", "N2C6")),
+}
 UPSTREAM_MODELS.extend((
     *T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS,
     *T12_MODELS, *T13_MODELS, *T14_MODELS, *T15_MODELS,
@@ -240,7 +253,7 @@ T11_GRAPH_CASES = {
 def compare_graph(name, tla):
     return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS + T14_MODELS + T15_MODELS)
             or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES
-            | T12_GRAPH_CASES | T13_GRAPH_CASES | T15_GRAPH_CASES)
+            | T12_GRAPH_CASES | T13_GRAPH_CASES | T15_GRAPH_CASES | T16_GRAPH_CASES)
 
 
 def parse_shard(value):

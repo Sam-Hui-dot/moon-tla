@@ -390,6 +390,7 @@ pub fn Simulation::trace_svg(self : Simulation) -> String raise TlaError {
     diameter: trace.length(),
     transitions: trace.length() - 1,
     symmetry_applied: false,
+    deadlock: None,
     variables: self.names,
     invariants_checked: self.config.invariants,
     properties_checked: [],

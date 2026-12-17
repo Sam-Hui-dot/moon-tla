@@ -721,6 +721,19 @@
       function renderDiagnosis(d) {
         if (!d) return "";
         const summary = `<p>${escHtml(d.summary)}</p>`;
+        if (d.deadlock) {
+          const rows = d.deadlock.blocked_actions.map(item => {
+            const line = lastResponse.operator_lines?.[item.action];
+            const name = escHtml(item.instance);
+            const link = Number.isInteger(line) ? '<button data-line="' + line + '">' + name + '</button>' : name;
+            return '<tr><td>' + link + '</td><td><code>' + escHtml(item.guard_condition) +
+              '</code></td><td><code>' + escHtml(item.observed) + '</code></td></tr>';
+          }).join("");
+          return '<section class="diagnosis" aria-label="Deadlock guards">' + summary +
+            '<button class="root" data-jump="' + d.root_step + '">State ' + d.root_step + '</button>' +
+            '<table class="diff-table"><thead><tr><th>Action</th><th>False guard</th><th>Observed</th></tr></thead>' +
+            '<tbody>' + rows + '</tbody></table></section>';
+        }
         const root = d.events.find(e => e.step === d.root_step);
         if (!root) return `<div class="diagnosis">${summary}</div>`;
         const events = d.events.map(e => `

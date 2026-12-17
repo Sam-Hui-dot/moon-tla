@@ -137,7 +137,11 @@ fn render_timeline_svg(
     card_hs.push(h)
     cur_y = cur_y + h + arrow_gap
   }
-  let total_h = cur_y + 12
+  let blocked = match result.blocked_endpoint() {
+    Some(d) => d.blocked_actions
+    None => []
+  }
+  let total_h = cur_y + 12 + blocked.length() * 20
 
   sb.write_string(
     "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"moon-tla-trace\" width=\"\{width}\" height=\"\{total_h}\" viewBox=\"0 0 \{width} \{total_h}\">\n",
@@ -316,6 +320,12 @@ fn render_timeline_svg(
     _ => ()
   }
 
+  for i, item in blocked {
+    let line = xml_escape(item.explanation())
+    sb.write_string(
+      "<text x=\"42\" y=\"\{cur_y+i*20}\" font-family=\"monospace\" font-size=\"12\" fill=\"#fde68a\"><title>\{line}</title>\{xml_escape(truncate_str(item.explanation(),96))}</text>\n",
+    )
+  }
   sb.write_string("</svg>\n")
   sb.to_string()
 }

@@ -27,17 +27,21 @@ class OracleCoverageTest(unittest.TestCase):
         self.assertEqual(full, inventory((1, 1)))
         left, right = [inventory(verify_tlc.parse_shard(part)) for part in ("1/2", "2/2")]
         self.assertEqual({group: len(ids) for group, ids in full.items()},
-                         {"tla": 494, "graphs": 198, "pluscal": 57})
+                         {"tla": 529, "graphs": 233, "pluscal": 57})
         self.assertEqual([len(part["tla"]) + len(part["pluscal"]) for part in (left, right)],
-                         [276, 275])
+                         [293, 293])
         self.assertEqual(len(set(verify_tlc.UPSTREAM_MODELS)), 105)
+        self.assertEqual(len(verify_tlc.T16_GRAPH_CASES), 35)
+        self.assertTrue(verify_tlc.T16_GRAPH_CASES <= set(full["graphs"]))
         for part in (left, right):
+            self.assertIn(len(set(part["graphs"]) & verify_tlc.T16_GRAPH_CASES), (17, 18))
             t15 = {name for name in part["tla"]
                    if name.removeprefix("upstream/").split(".")[0] in verify_tlc.T15_MODELS
                    or name in verify_tlc.T15_GRAPH_CASES}
             self.assertEqual(len(t15), 11)
             self.assertTrue(t15 <= set(part["graphs"]))
-            t14 = [name for name in part["tla"]
+            previous = set(part["tla"]) - verify_tlc.T16_GRAPH_CASES
+            t14 = [name for name in previous
                    if name.removeprefix("upstream/").split(".")[0] in verify_tlc.T14_MODELS
                    or name.startswith("upstream/SimpleAllocator.C")]
             self.assertEqual(len(t14), 18)

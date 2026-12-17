@@ -85,6 +85,12 @@ pub fn render_result_markdown(
     let props = result.properties_checked.join(", ")
     sb.write_string("- **Properties**: `\{props}`\n")
   }
+  if result.blocked_endpoint() is Some(d) {
+    sb.write_string("\n## Blocked actions at state \{d.step}\n\n")
+    for item in d.blocked_actions {
+      sb.write_string("    " + item.explanation() + "\n")
+    }
+  }
   if !result.trace.is_empty() {
     sb.write_string(
       if result.status == Ok {

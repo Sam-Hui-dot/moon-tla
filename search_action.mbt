@@ -3,6 +3,7 @@ priv enum SearchOperation {
   Write(Int32, SearchValue)
   Guard(SearchPredicate)
   Witnesses(Array[SearchPredicate])
+  ChooseUpdate(Int32, SearchValue, TlaVal, SearchValue)
 }
 
 ///|
@@ -19,6 +20,12 @@ fn search_reads_current(ctx : EvalCtx, expr : Expr) -> Bool {
     Ident(name) =>
       ctx.locals.contains(name) ||
       (ctx.consts.contains(name) && !ctx.var_index.contains(name))
+    SetEnum(items) => items.all(item => search_reads_current(ctx, item))
+    Bin(SubsetEq, lhs, Bin(SetInter, left, right)) if compile_set_source(
+        ctx, left,
+      )
+      is Some(_) =>
+      search_reads_current(ctx, lhs) && search_reads_current(ctx, right)
     FuncApply(target, keys) =>
       search_reads_current(ctx, target) &&
       keys.all(key => search_reads_current(ctx, key))
@@ -26,7 +33,13 @@ fn search_reads_current(ctx : EvalCtx, expr : Expr) -> Bool {
     Except(base, clauses) =>
       search_reads_current(ctx, base) &&
       clauses.all(clause => {
-        search_reads_current(ctx, clause.value) &&
+        (
+          search_reads_current(ctx, clause.value) ||
+          (
+            clause.value is Bin(SetDiff | SetUnion, At, rhs) &&
+            search_reads_current(ctx, rhs)
+          )
+        ) &&
         clause.path.all(part => {
           match part {
             Index(keys) => keys.all(key => search_reads_current(ctx, key))
@@ -64,7 +77,7 @@ fn search_reads_current(ctx : EvalCtx, expr : Expr) -> Bool {
 fn search_single_guard(expr : Expr) -> Bool {
   match expr {
     Exists(_, _) | Bin(Or, _, _) | DisjList(_) => false
-    ForAll(_, body) => search_single_guard(body)
+    ForAll(_, body) | Bin(Implies, _, body) => search_single_guard(body)
     ConjList(items) => items.all(search_single_guard)
     Bin(And, left, right) =>
       search_single_guard(left) && search_single_guard(right)
@@ -112,6 +125,27 @@ fn search_operations(
       }
       true
     }
+    // A single bound value written to a fixed path needs no PartialState
+    // or per-witness environment. Resume the suffix once per element.
+    Exists(
+      [{ pats: [Single(name)], domain, }],
+      Bin(
+        Eq,
+        NextVarSlot(slot),
+        Except(base, [{ path: [Index([key])], value: Ident(value), }]),
+      ),
+    ) if name == value &&
+      !writes[slot] &&
+      base is VarSlot(_) &&
+      !(key is Ident(k) && k == name) &&
+      (key is Ident(_) || key is IntLit(_) || key is StrLit(_)) &&
+      static_scalar(ctx, key) is Some(index) &&
+      compile_search_value(ctx, domain) is Some(read) &&
+      compile_search_value(ctx, base) is Some(target) => {
+      writes[slot] = true
+      operations.push(ChooseUpdate(slot, target, index, read))
+      true
+    }
     Exists(groups, body) if search_single_guard(body) => {
       // A solution of an action-level existential emits once per witness.
       // Keep both the original witness order and early termination by emit.
@@ -121,7 +155,8 @@ fn search_operations(
       let predicates = []
       let budget : Ref[Int32] = { val: 512, }
       for binding in bindings {
-        guard compile_search_predicate(
+        guard search_reads_current(ctx.with_locals(binding), body) &&
+          compile_search_predicate(
             ctx.with_locals(binding),
             body,
             "action guard",
@@ -401,6 +436,24 @@ fn run_search_operations(
         values[slot] = rhs(curr)
       }
       Guard(predicate) => if !predicate(curr) { return true }
+      ChooseUpdate(slot, target, key, domain) => {
+        let elements = expect_set(domain(curr), "quantifier domain")
+        for element in elements {
+          let values = next.unwrap_or(curr).copy()
+          values[slot] = replace_function_value(target(curr), key, _ => element)
+          if !run_search_operations(
+              curr,
+              operations,
+              i + 1,
+              Some(values),
+              label,
+              emit,
+            ) {
+            return false
+          }
+        }
+        return true
+      }
       Witnesses(tests) => {
         for predicate in tests {
           if predicate(curr) &&

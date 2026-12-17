@@ -71,6 +71,23 @@ PRESET_META = [
         "description": "Classic Gray/Lamport Two-Phase Commit over 3 Resource Managers (r1, r2, r3). Verifies TCConsistent (no RM commits while another aborts) across the complete state graph.",
     },
     {
+        "id": "LockOrder",
+        "title": "Two Locks (Global Order)",
+        "tag": "Safe",
+        "pair": "LockOrderBuggy",
+        "coverage": True,
+        "description": "Both workers take lock 1 before lock 2. Inject Bug to let each take its own lock first.",
+    },
+    {
+        "id": "LockOrderBuggy",
+        "title": "Two Locks (Circular Wait)",
+        "tag": "Buggy",
+        "config": "LockOrder",
+        "pair": "LockOrder",
+        "coverage": True,
+        "description": "Compare the two TakeSecond guards at the deadlock. Follow the action to its source and replay the ITF path.",
+    },
+    {
         "id": "SharedGate",
         "title": "Three-Process Gate (Safe)",
         "tag": "Safe",
@@ -288,7 +305,7 @@ def main() -> None:
         "if (badSource.ok || !badSource.error || 'translated_tla' in badSource) fail('unexpected translation on invalid input');\n"
         "const patterns = {MutexBuggy:'mutex_stale_check', SharedGateBuggy:'mutex_stale_check', RaftSplitBrainBuggy:'raft_double_vote', TwoPhaseBuggy:'two_phase_early_commit', StarvationBuggy:'starvation_lasso'};\n"
         "const assert = require('node:assert/strict');\n"
-        "assert.equal(MOON_TLA_SAMPLES.filter(s => !s.simulation).length, 24);\n"
+        "assert.equal(MOON_TLA_SAMPLES.filter(s => !s.simulation).length, 26);\n"
         "assert.ok(MOON_TLA_SAMPLES.find(s => s.id === 'TwoPhaseBuggyLarge')?.simulation);\n"
         "const sim = M.simulateSpec;\n"
         "const opts = {traces:3, maxDepth:1, seed:0, coverage:true};\n"
@@ -346,6 +363,10 @@ def main() -> None:
         "    if (d?.kind !== patterns[s.id] || !d.guard_condition || !safe.tla.includes(d.guard_condition)) fail('bad diagnosis or guard for ' + s.id);\n"
         "    if (!d.events.some(e => e.step === d.root_step) || !res.trace_svg.includes('[ROOT CAUSE]')) fail('missing root for ' + s.id);\n"
         "    console.log('WEB_DIAGNOSIS_OK', s.id, trace[d.root_step-1].action, d.summary);\n"
+        "  } else if (s.id === 'LockOrderBuggy' || s.id === 'DiningPhilosophers') {\n"
+        "    assert.equal(d.kind, 'deadlock_guard');\n"
+        "    assert.equal(d.deadlock.blocked_actions.length, s.id === 'LockOrderBuggy' ? 6 : 9);\n"
+        "    assert.ok(M.replayTrace(s.tla,s.cfg,res.trace_itf).result.valid);\n"
         "  } else if (trace.length) {\n"
         "    if (d?.kind !== 'generic' || d.events.length || d.root_step || d.guard_condition || !res.trace_itf) fail('bad fallback for ' + s.id);\n"
         "  } else if (d !== null) fail('unexpected diagnosis for ' + s.id);\n"

@@ -146,6 +146,7 @@ pub(all) struct CheckResult {
   lasso_loop_start : Int32?
   graph_nodes : Array[GraphNode]
   graph_edges : Array[GraphEdge]
+  deadlock : DeadlockDiagnosis?
   coverage : ActionCoverage?
 }
 
@@ -433,6 +434,11 @@ fn StateSolver::solve(
     }
     Bin(And, a, b) =>
       self.solve(ctx, a, ps, next => self.solve(ctx, b, next, emit))
+    // A true action antecedent exposes the consequent to the solver:
+    // each disjunct or existential witness can generate the same edge.
+    // A false antecedent contributes exactly one unchanged partial state.
+    Bin(Implies, cond, body) if !self.is_init =>
+      self.solve(scope, IfThenElse(cond, body, BoolLit(true)), ps, emit)
     Bin(Compose, first, second) => {
       guard !self.is_init && ctx.curr is Some(_) else {
         raise EvalError("action composition requires a current state")
@@ -2166,7 +2172,7 @@ pub fn check_module(
     next_ctx,
     next_expr,
     tla_mod.variables.length(),
-    compile_guards=!graph_properties.is_empty() && profile is None,
+    compile_guards=profile is None,
   )
   let mut states_generated = 0
   let mut transitions = 0
@@ -2525,6 +2531,13 @@ pub fn check_module(
     diameter,
     transitions,
     symmetry_applied,
+    deadlock: deadlock_evidence(
+      ctx,
+      tla_mod.variables,
+      spec.next_expr,
+      status,
+      trace,
+    ),
     variables: tla_mod.variables,
     invariants_checked: cfg.invariants,
     properties_checked: cfg.properties,

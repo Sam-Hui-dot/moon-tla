@@ -181,6 +181,14 @@ pub fn BinOp::equal(Self, Self) -> Bool
 pub fn BinOp::not_equal(Self, Self) -> Bool
 pub fn BinOp::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct BlockedAction {
+  action : String
+  instance : String
+  guard_condition : String
+  observed : String
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) struct BoundGroup {
   pats : Array[BoundPat]
@@ -240,6 +248,7 @@ pub(all) struct CheckResult {
   lasso_loop_start : Int32?
   graph_nodes : Array[GraphNode]
   graph_edges : Array[GraphEdge]
+  deadlock : DeadlockDiagnosis?
   coverage : ActionCoverage?
 }
 pub fn CheckResult::equal(Self, Self) -> Bool
@@ -273,7 +282,16 @@ pub(all) struct CounterexampleDiagnosis {
   two_phase : PrematureCommit?
   starvation : StarvationLoop?
   mutex : MutexConflict?
+  deadlock : DeadlockDiagnosis?
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeadlockDiagnosis {
+  step : Int32
+  blocked_actions : Array[BlockedAction]
+  terminal : Array[TlaVal]
+}
+pub impl @json.ToJson for DeadlockDiagnosis
 
 #derive(@json.ToJson)
 pub(all) struct DiagnosisEvent {

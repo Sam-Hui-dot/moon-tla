@@ -72,9 +72,9 @@ The 191 example `.tla` files in this directory are byte-for-byte copies from [tl
 
 T5 adds 12 verbatim TLA+ files and 8 verbatim upstream configurations. The other 25 configurations vary parameters while keeping the original operators under test. Use the two FlashProtocol upstream configurations for the original parameter bounds. The new models are checked against Java TLC v1.7.4 for verdict, distinct states, generated states and depth.
 
-The tree contains 205 TLA+ files. Of these, 191 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 486 configuration files, 63 are byte-for-byte copies from Examples.
+The tree contains 205 TLA+ files. Of these, 191 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 521 configuration files, 63 are byte-for-byte copies from Examples.
 
-The TLA+ oracle covers 463 configurations across 105 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 198 configurations across T4, T7, T8, T11, T12, T13, T14 and T15. Local configurations select and bound operators while preserving the example sources.
+The TLA+ oracle covers 498 configurations across 105 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 233 configurations across T4, T7, T8, T11, T12, T13, T14, T15 and T16. Local configurations select and bound operators while preserving the example sources.
 
 The `_libraries` directory supplies pinned CommunityModules source and the proof library modules used by Java SANY. The runnable EWD998 directories include the relevant CommunityModules source alongside the example modules. [Library origins and licenses](../../../THIRD_PARTY_NOTICES.md#3-conformance-library-sources)
 
@@ -198,6 +198,23 @@ All 26 additions compare full state valuations, initial states and directed edge
 | 2PCwithBTM | `transaction_commit/2PCwithBTM.tla` | 4 | Two RMs. Independently permit RM failure and primary TM failure. Check TypeOK and Consistency across all four execution paths of the translation oracle. |
 
 Each concrete voucher module imports the original VoucherLifeCycle. The three bounds (vouchers, first role, second role) are (1,2,2), (1,2,1) and (2,1,1). These exercise joint preparation, asymmetric roles and a choice of voucher. Transfer uses source and destination holders. The other protocols use a holder and issuer or collector. All four check VTPTypeOK and VTPConsistent. Only Issue requests refinement, following the original configurations. With primary TM failure disabled in 2PCwithBTM the backup waits for an unreachable `hidden` state. Those two runs disable deadlock checking and make no progress claim.
+
+## T16 additions
+
+These 35 local configurations reuse nine unmodified entry modules from the pinned Examples revision. Every run checks the verdict, generated and distinct states, depth, all state valuations, the initial set and directed edges. The configurations are listed in `T16_GRAPH_CASES` and independently in [the manifest](../../oracle_cases.json).
+
+| Entry under `specifications/` | Runs | Bounds and checks |
+| --- | ---: | --- |
+| `Paxos/Paxos.tla` | 4 | A1V3B2, A1V4B1, A2V3B1, A3V3B1. TypeOK with an all-acceptor quorum. A, V and B count acceptors, values and ballots. |
+| `Paxos/Voting.tla` | 7 | A1V3B2, A1V3B3, A2V1B2, A2V2B2, A2V3B1, A2V3B2, A3V3B1. Inv with an all-acceptor quorum. Two-ballot cases exercise multiple witnesses in ShowsSafeAt. |
+| `SimplifiedFastPaxos/FastPaxos.tla` | 4 | One replica with 3 or 4 values, three replicas with 2 or 3 values. Ballots 0 and 1, fast ballot 1. Both quorum families require all replicas. FastTypeOK, FastNontriviality and PaxosConsistency. |
+| `transaction_commit/PaxosCommit.tla` | 2 | One RM with 2 or 3 acceptors, all required. Ballots 0 and 1. PCTypeOK. |
+| `allocator/SimpleAllocator.tla` | 4 | C2R1, C2R2, C2R3, C3R1. Concrete safety graphs for TypeInvariant and ResourceMutex. |
+| `SpecifyingSystems/TLC/MCAlternatingBit.tla` | 6 | One data value with unequal queue bounds (1,2) and (2,1), or three values with all four message/acknowledgement bounds in {1,2}². ABTypeInv under SeqConstraint. |
+| `lamport_mutex/LamportMutex.tla` | 2 | Two processes, clock limits 5 and 6. BoundedNetwork and Mutex under ClockConstraint. |
+| `Disruptor/MCDisruptor_MPMC.tla` and `Disruptor/MCDisruptor_SPMC.tla` | 6 | Each uses (readers, size, MaxPublished) of (1,1,3), (1,2,2) and (2,2,2). TypeOk and NoDataRaces under StateConstraint. SPMC also checks Liveliness on that finite graph. |
+
+The Paxos family runs above keep deadlock checking disabled, as do both constrained Disruptor models. The matrix and its separate orbit comparison do not increase the oracle count.
 
 ## Fresh PlusCal translations
 

@@ -60,6 +60,7 @@ pub(all) struct CounterexampleDiagnosis {
   two_phase : PrematureCommit?
   starvation : StarvationLoop?
   mutex : MutexConflict?
+  deadlock : DeadlockDiagnosis?
 }
 
 ///|
@@ -207,6 +208,7 @@ fn diagnose_raft(r : CheckResult) -> CounterexampleDiagnosis? {
         repair: Some(
           "RaftElection · GrantVote allows a different candidate only in a newer term.",
         ),
+        deadlock: None,
         mutex: None,
         raft: Some({
           term,
@@ -267,6 +269,7 @@ fn diagnose_commit(r : CheckResult) -> CounterexampleDiagnosis? {
       guard_condition: Some("tmPrepared = RM"),
       repair: Some("TwoPhase · TMCommit must wait for every resource manager."),
       raft: None,
+      deadlock: None,
       mutex: None,
       starvation: None,
       two_phase: Some({
@@ -331,6 +334,7 @@ fn diagnose_starvation(r : CheckResult) -> CounterexampleDiagnosis? {
             "Weak fairness only guarantees progress for continuously enabled actions. PetersonLiveness · SetTurn gives the peer priority and EnterCS checks flag and turn.",
           ),
           raft: None,
+          deadlock: None,
           mutex: None,
           two_phase: None,
           starvation: Some({
@@ -410,6 +414,7 @@ fn diagnose_mutex(r : CheckResult) -> CounterexampleDiagnosis? {
       repair: Some(
         "Recheck for a competing owner atomically with entry, or use Peterson's flag and turn protocol for two processes.",
       ),
+      deadlock: None,
       mutex: Some({ occupant: a, entrant: b, check_step: checked, }),
       raft: None,
       two_phase: None,
@@ -429,6 +434,26 @@ pub fn diagnose_counterexample(
   if result.status == Ok || trace.is_empty() {
     return None
   }
+  if result.blocked_endpoint() is Some(d) {
+    let n = d.blocked_actions.length()
+    return Some({
+      kind: "deadlock_guard",
+      summary: "Deadlock at state \{d.step}. All \{n} action instances have a false guard.",
+      root_step: Some(d.step),
+      events: if trace.length() > 1 {
+        [result.event(trace.length() - 1, "Reached deadlock")]
+      } else {
+        []
+      },
+      guard_condition: None,
+      repair: None,
+      raft: None,
+      mutex: None,
+      two_phase: None,
+      starvation: None,
+      deadlock: Some(d),
+    })
+  }
   let diagnosis = match result.status {
     InvariantViolation("MutualExclusion") => diagnose_mutex(result)
     InvariantViolation("ElectionSafety") => diagnose_raft(result)
@@ -447,6 +472,7 @@ pub fn diagnose_counterexample(
     guard_condition: None,
     repair: None,
     raft: None,
+    deadlock: None,
     mutex: None,
     two_phase: None,
     starvation: None,

@@ -59,3 +59,92 @@ test "component fingerprint collisions compare both domain and range" {
     assert_eq(component_fingerprint(value, Some(memo)), fingerprint_val(value))
   }
 }
+
+///|
+test "T16: dynamic witnesses preserve suffix order, empty domains and early exit" {
+  let source =
+    #|---- MODULE Choices ----
+    #|VARIABLES f, out, done
+    #|Next == /\ ~done
+    #|        /\ \E v \in f[0] : out' = [out EXCEPT ![0] = v]
+    #|        /\ done' = TRUE
+    #|        /\ UNCHANGED f
+    #|====
+  let m = parse_module(source)
+  let ctx = build_eval_ctx(m, default_config())
+  let expr = ctx.lookup_op("Next").unwrap().body
+  let plan = prepare_search_actions(ctx, expr, 3, compile_guards=true)
+  assert_true(
+    plan is Some([Direct(_, ops)]) &&
+    ops.any(op => op is ChooseUpdate(_, _, _, _)),
+  )
+  for dom in [TlaVal::Set([]), Set([Int(0L), Int(1L)])] {
+    let curr = [
+      make_func([(Int(0L), dom)]),
+      make_func([(Int(0L), Int(0L))]),
+      Bool(false),
+    ]
+    for limit in [1, 3] {
+      let results = []
+      for choice in [None, plan] {
+        let output = []
+        visit_search_actions(choice, ctx, curr, expr, m.variables, (_, v) => {
+          output.push(v)
+          output.length() < limit
+        })
+        results.push(output)
+      }
+      assert_eq(results[0], results[1])
+    }
+  }
+}
+
+///|
+test "T16: static update hints revalidate keys, preserve sharing and missing-key errors" {
+  let src =
+    #|---- MODULE Update ----
+    #|VARIABLE x
+    #|Remove == [x EXCEPT ![2] = @ \ {1}]
+    #|====
+  let ctx = build_eval_ctx(parse_module(src), default_config())
+  let expr = ctx.lookup_op("Remove").unwrap().body
+  let update = compile_search_value(ctx, expr).unwrap()
+  let unchanged = make_func([(Int(2L), Set([]))])
+  for
+    value in [
+      unchanged,
+      make_func([(Int(0L), Set([])), (Int(2L), Set([Int(1L)]))]),
+      Tuple([Set([]), Set([Int(1L)])]),
+    ] {
+    assert_eq(update([value]), eval_expr({ ..ctx, curr: Some([value]), }, expr))
+  }
+  assert_true(physical_equal(update([unchanged]), unchanged))
+  let missing = Result::Ok(update([make_func([(Int(3L), Set([]))])])) catch {
+    e => Err(e)
+  }
+  assert_true(missing is Err(EvalError(_)))
+}
+
+///|
+test "T16: implication preserves duplicate witnesses only in action context" {
+  let source =
+    #|---- MODULE Witness ----
+    #|VARIABLE x
+    #|S == {1,2}
+    #|Init == x = 0
+    #|Next == /\ (x = 0 => \E i \in S : i > x)
+    #|        /\ x' = 1
+    #|Safety == x = 0 => \E i \in S : i > x
+    #|====
+  for coverage in [true, false] {
+    let r = check_spec_sources(
+      source,
+      "INVARIANT Safety",
+      options=check_options(coverage~),
+    )
+    assert_eq(r.status, Ok)
+    assert_eq(r.distinct_states, 2)
+    assert_eq(r.states_generated, 4)
+    assert_eq(r.graph_edges.length(), 2)
+  }
+}

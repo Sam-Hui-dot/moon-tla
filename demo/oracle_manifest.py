@@ -27,6 +27,11 @@ def case_ids(group, shard=None):
         # Interleave local and upstream models by basename. The full ID
         # breaks ties for examples such as DieHard and TwoPhase.
         ordered.sort(key=lambda name: (name not in graphs, name.removeprefix("upstream/"), name))
+    elif group == "pluscal":
+        # Give the odd final batch to the shard with fewer TLA+ cases.
+        # Keep the other pairs in place (in particular Slush vs SimpleRegular).
+        if total == 2 and len(ordered) % 2 and len(case_ids("tla")) % 2:
+            return set(ordered[:-1][index - 1::total]) | ({ordered[-1]} if index == 2 else set())
     return set(ordered[index - 1::total])
 
 

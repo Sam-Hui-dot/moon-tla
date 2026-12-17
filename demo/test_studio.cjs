@@ -56,7 +56,7 @@ const failures = {
   QueensPluscalCounterexample: "VIOLATION", RaftSplitBrainBuggy: "VIOLATION",
   TwoPhaseBuggy: "VIOLATION", TwoPhaseBuggyLarge: "VIOLATION",
   MutexBuggy: "VIOLATION", SharedGateBuggy: "VIOLATION", BankTransferBuggy: "VIOLATION",
-  DiningPhilosophers: "DEADLOCK", DieHard: "VIOLATION",
+  LockOrderBuggy: "DEADLOCK", DiningPhilosophers: "DEADLOCK", DieHard: "VIOLATION",
   StarvationBuggy: "LIVENESS", ComplexLtlBuggy: "LIVENESS",
 };
 for (const preset of MOON_TLA_SAMPLES) {
@@ -144,6 +144,44 @@ for (const [id, kind, verdict] of [
   assert.equal(element("kpi-verdict").textContent, "PASS");
   assert.doesNotMatch(output.innerHTML, /diagnosis|ROOT CAUSE/);
 }
+choose("LockOrder");
+assert.match(pair.textContent, /^Inject Bug/);
+pair.onclick();
+assert.equal(select.value, "LockOrderBuggy");
+assert.equal(element("kpi-verdict").textContent, "DEADLOCK");
+const locks = MOON_TLA_SAMPLES.find(s => s.id === select.value);
+const dead = MoonTla.checkSpec(locks.tla, locks.cfg, {coverage:true});
+verifyEdges(dead);
+assert.equal(dead.diagnosis.kind, "deadlock_guard");
+assert.equal(dead.diagnosis.root_step, 3);
+const blocked = dead.diagnosis.deadlock.blocked_actions;
+assert.equal(blocked.length, 6);
+assert.deepEqual(blocked.filter(a => a.action === "TakeSecond").map(a =>
+  [a.instance, a.guard_condition, a.observed]), [
+    ["TakeSecond(1)", "owner[2] = 0", "owner[2] = 2"],
+    ["TakeSecond(2)", "owner[1] = 0", "owner[1] = 1"],
+  ]);
+for (const item of blocked) {
+  assert.ok(output.innerHTML.includes(item.instance));
+  assert.ok(dead.trace_svg.includes(item.instance));
+  assert.ok(dead.markdown.includes(item.guard_condition));
+}
+assert.match(output.innerHTML, /owner\[2\] = 2/);
+assert.equal(element("chk-coverage").checked, true);
+coverageTab.click();
+const targetLine = dead.operator_lines.TakeSecond;
+assert.ok(output.innerHTML.includes('data-line="' + targetLine + '">TakeSecond'));
+output.click({target: {closest: () => ({dataset: {line:String(targetLine)}})}});
+assert.equal(element("tla-editor").selection, "TakeSecond(p) ==");
+element("replay-now").click();
+assert.match(element("replay-status").textContent, /PASS . valid trace/);
+const safeLocks = MOON_TLA_SAMPLES.find(s => s.id === "LockOrder");
+assert.equal(MoonTla.replayTrace(safeLocks.tla, safeLocks.cfg, dead.trace_itf).result.valid, false);
+pair.onclick();
+assert.equal(select.value, "LockOrder");
+assert.equal(element("kpi-verdict").textContent, "PASS");
+console.log("STUDIO_DEADLOCK_OK");
+
 const raft = MOON_TLA_SAMPLES.find(s => s.id === "RaftSplitBrainBuggy");
 const renamed = MoonTla.checkSpec(raft.tla, raft.cfg.replace("{n1, n2, n3}", "{alpha, beta, gamma}"));
 verifyEdges(renamed);

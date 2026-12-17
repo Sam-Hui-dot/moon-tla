@@ -1,4 +1,15 @@
 ///|
+fn compare_state_vals(a : Array[TlaVal], b : Array[TlaVal]) -> Int32 {
+  for i, v in a {
+    let c = compare_val(v, b[i])
+    if c != 0 {
+      return c
+    }
+  }
+  0
+}
+
+///|
 // Independently enumerate small reference orbits in tests only. Build each
 // concrete value through the normal constructors, without the bound code.
 fn reference_orbit(groups : Array[Array[String]]) -> Array[Array[TlaVal]] {
@@ -46,7 +57,7 @@ test "T14: compare every relabelling with the exhaustive orbit minimum" {
     assert_eq(states.length(), size)
     states.sort_by(compare_state_vals)
     for vals in states {
-      assert_eq(canonicalize_state({ groups, }, vals), states[0])
+      assert_eq(canonicalize_state(symmetry_spec(groups), vals), states[0])
     }
   }
 }
@@ -54,7 +65,7 @@ test "T14: compare every relabelling with the exhaustive orbit minimum" {
 ///|
 test "T14: a symmetric eight-key domain does not fix the order of its values" {
   let group = ["a", "b", "c", "d", "e", "f", "g", "h"]
-  let sym : SymmetrySpec = { groups: [group], }
+  let sym : SymmetrySpec = symmetry_spec([group])
   let mut expected : Array[TlaVal]? = None
   for selected in group {
     let vals = [
@@ -75,12 +86,10 @@ test "T14: a symmetric eight-key domain does not fix the order of its values" {
 
 ///|
 test "T14: two eight-element groups preserve aliases and fixed atoms" {
-  let sym : SymmetrySpec = {
-    groups: [
-      ["a", "b", "c", "d", "e", "f", "g", "h"],
-      ["i", "j", "k", "l", "m", "n", "o", "p"],
-    ],
-  }
+  let sym = symmetry_spec([
+    ["a", "b", "c", "d", "e", "f", "g", "h"],
+    ["i", "j", "k", "l", "m", "n", "o", "p"],
+  ])
   let state : Array[TlaVal] = [
     Tuple([
       ModelVal("p"),
@@ -203,5 +212,80 @@ test "T14: symbolic UNION membership agrees with finite expansion and RingBuffer
       ("<<1,2>> \\in UNION {Nat, Seq(Nat)}", true),
     ] {
     assert_eq(eval_expr_standalone(parse_expr_str(src)), Bool(expected))
+  }
+}
+
+///|
+test "T16: every row order and resource swap matches the exhaustive minimum" {
+  let names = ["a", "c", "e", "g"]
+  let sym = symmetry_spec([names, ["b", "d"]])
+  let orbit = []
+  let nested = []
+  fn enumerate(prefix : Array[String], free : Array[String]) -> Unit {
+    if !free.is_empty() {
+      for x in free {
+        prefix.push(x)
+        enumerate(prefix, free.filter(y => y != x))
+        ignore(prefix.pop())
+      }
+      return
+    }
+    for (u, v) in [("b", "d"), ("d", "b")] {
+      let a = TlaVal::ModelVal(u)
+      let b = TlaVal::ModelVal(v)
+      let keys = prefix.map(x => TlaVal::ModelVal(x))
+      let first = make_func([
+        (keys[0], a),
+        (keys[1], b),
+        (keys[2], a),
+        (keys[3], b),
+      ])
+      let second = make_func([
+        (keys[0], Bool(true)),
+        (keys[1], Bool(false)),
+        (keys[2], Bool(false)),
+        (keys[3], Bool(true)),
+      ])
+      orbit.push([make_func([(Str("field"), first)]), Tuple([second, a])])
+      // The outer keys also move. Sorting the columns before relabelling
+      // those keys would pick a wrong representative for some inputs.
+      nested.push([
+        make_func([(a, first), (b, second)]),
+        make_set([keys[3], keys[0]]),
+      ])
+    }
+  }
+  enumerate([], names)
+  for cases in [orbit, nested] {
+    assert_eq(cases.length(), 48)
+    cases.sort_by(compare_state_vals)
+    for state in cases {
+      assert_eq(canonicalize_state(sym, state), cases[0])
+    }
+  }
+}
+
+///|
+test "T16: unused atoms, sparse groups and repeated references" {
+  let g = ["a", "b", "c", "d", "e"]
+  let sym = symmetry_spec([g])
+  let fixed = [TlaVal::Str("e"), ModelVal("fixed"), Tuple([])]
+  assert_true(physical_equal(canonicalize_state(sym, fixed), fixed))
+  for x in g {
+    let one = TlaVal::ModelVal(x)
+    assert_eq(canonicalize_state(sym, [Tuple([one, one])]), [
+      Tuple([ModelVal("a"), ModelVal("a")]),
+    ])
+    for y in g {
+      if x != y {
+        let two = TlaVal::ModelVal(y)
+        let state = [make_set([one, two]), make_func([(one, two)]), one]
+        assert_eq(canonicalize_state(sym, state), [
+          make_set([ModelVal("a"), ModelVal("b")]),
+          make_func([(ModelVal("a"), ModelVal("b"))]),
+          ModelVal("a"),
+        ])
+      }
+    }
   }
 }
