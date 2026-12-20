@@ -4,7 +4,7 @@
 
 [仓库脚本](demo/make_demo_gif.py)驱动真实的本地 Studio 构建自动录制，展示 Raft 双重投票、两把锁的死锁守卫、源码跳转和 ITF 回放。
 
-**[12 月验收评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.8.0 published on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.8.0 发版回执](docs/release-verification.json)
+**[12 月验收评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.9.0 release candidate on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.9.0 发版回执（发布后填写）](docs/release-verification.json)
 
 ## 评审 30 秒快速上手
 
@@ -368,11 +368,11 @@ See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic con
 
 ## Library Usage (MoonBit)
 
-Version 0.8.0 is available on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla). The [0.8.0 发版回执](docs/release-verification.json) records the ZIP checksum and test results for all four targets. Run `moon add Sam-Hui-dot/moon-tla@0.8.0` or add the following import to `moon.mod`.
+Version 0.9.0 is prepared for release on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla). The [0.9.0 发版回执（发布后填写）](docs/release-verification.json) will record the ZIP checksum and test results for all four targets. Run `moon add Sam-Hui-dot/moon-tla@0.9.0` or add the following import to `moon.mod`.
 
 ```moonbit
 import {
-  "Sam-Hui-dot/moon-tla@0.8.0",
+  "Sam-Hui-dot/moon-tla@0.9.0",
 }
 ```
 
@@ -428,7 +428,7 @@ if (sample.ok) {
 
 Omit `checkDeadlock` to respect the configuration. The API also accepts `max_depth` and `check_deadlock`. The result includes the verdict, trace and optional coverage. The response carries `diagnosis`, `trace_svg`, `trace_itf` (JSON string), text and Markdown reports. With `pluscal: true` it includes the translated source and maps coverage back to labels. Sampling produces a timeline without constructing a state-space graph.
 
-Version 0.8.0 includes the [T12 higher-order folds and seeded safety simulation](docs/conformance.md#t12) and [T13 CommunityModules extensions and deterministic Studio simulation](docs/conformance.md#t13). From the repository root, build the CLI below or run `moon run --target native cmd/main -- simulate ...`. The Node.js CLI uses `process.getBuiltinModule` (tested on Node 24). Both WebAssembly targets use MoonBit's runner.
+Version 0.9.0 includes the T12–T17 verification work, including the [T17 liveness, fairness and counterexample-loop matrix](docs/conformance.md#t17). From the repository root, build the CLI below or run `moon run --target native cmd/main -- simulate ...`. The Node.js CLI uses `process.getBuiltinModule` (tested on Node 24). Both WebAssembly targets use MoonBit's runner.
 
 ```bash
 moon-tla simulate demo/specs/TwoPhaseBuggy.tla --cfg demo/specs/TwoPhaseBuggyLarge.cfg \

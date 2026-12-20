@@ -1,6 +1,12 @@
 # moon-tla · 12 月验收评审导览
 
-**630/630 = 569 TLA+ + 61 PlusCal**，其中 273 组 TLA+ 完整状态图匹配。0.8.0 已在 Mooncakes 正式发布，包含 [T16 精确对称约简、安全性 BFS 加速与死锁守卫诊断](conformance.md#t16)。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
+**630/630 = 569 TLA+ + 61 PlusCal**，其中 273 组 TLA+ 完整状态图匹配。当前版本为 0.9.0（含 T17），包含 [T16 精确对称约简、安全性 BFS 加速与死锁守卫诊断](conformance.md#t16)。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
+
+## 验证闭环实录：Oracle / 回归实际拦截的代表性缺陷
+
+- **T14（`525f7e2`）上游规约拼写错误。** 630 组对拍中的诊断回放沿用 `demo/verify_diagnostics.py`，在 `cf1s_folklore.ThreeCorrect` 复现上游 `cf1s_folklore` 规约中的 `nSnt1F'` 左值拼写错误和漏写 `UNCHANGED`。脚本只在临时副本改正左值，警告随之消失，仓库原文保持不变。
+- **T15–T17（`c8113f9` / `aed3805` / `dfc8abd`）官方 TLC 严格对拍与回归。** 630/630 组使用官方 Java TLC v1.7.4 对拍，其中 273 组完整状态图逐边比对。`liveness_wbtest.mbt` 与 `demo/verify_tlc.py` 的回归覆盖 `VIEW` 下并行边的序数与公平性、约束剔除边后 `ENABLED` 的存在性语义、对称轨道规范化，以及 PlusCal 原文现场翻译的一致性。
+- **T16/T17 缺陷守卫。** `t16_test.mbt`、`deadlock.mbt`、`liveness_wbtest.mbt` 和 `demo/verify_tlc.py` 对死锁守卫、互斥竞态反例、活性回环和逐边对拍进行逐态确认。
 
 ## 30 秒本地验收
 
@@ -138,4 +144,4 @@ python3 demo/benchmark_liveness.py
 
 **边界**　单线程内存搜索面向有限可枚举模型，采用 64 位整数并假定状态指纹无碰撞。未覆盖时序量化 `\AA`、`\EE`、一般证明检查和官方翻译器全部选项。ITF 回放只验证给定执行的安全语义。详见[支持范围与非目标](conformance.md#2-当前边界)和 [ENABLED 无法判定的情形](conformance.md#enabled-的边界)。
 
-**包与合规**　[Mooncakes 已发布版本](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.8.0 发版回执](release-verification.json) · [0.8.0 模块清单](../moon.mod) · [LICENSE](../LICENSE) · [NOTICE](../NOTICE) · [Studio LICENSE](LICENSE) · [Studio NOTICE](NOTICE) · [第三方声明](../THIRD_PARTY_NOTICES.md) · [示例许可](../demo/specs/LICENSE)
+**包与合规**　[Mooncakes 已发布版本](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.9.0 发版回执（发布后填写）](release-verification.json) · [0.9.0 模块清单](../moon.mod) · [LICENSE](../LICENSE) · [NOTICE](../NOTICE) · [Studio LICENSE](LICENSE) · [Studio NOTICE](NOTICE) · [第三方声明](../THIRD_PARTY_NOTICES.md) · [示例许可](../demo/specs/LICENSE)
