@@ -4,7 +4,7 @@
 
 [仓库脚本](demo/make_demo_gif.py)驱动真实的本地 Studio 构建自动录制，展示 Raft 双重投票、两把锁的死锁守卫、源码跳转和 ITF 回放。
 
-**[12 月验收评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.9.0 release candidate on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.9.0 发版回执（发布后填写）](docs/release-verification.json)
+**[12 月验收评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.9.0 published on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.9.0 发版回执](docs/release-verification.json)
 
 ## 评审 30 秒快速上手
 
@@ -368,7 +368,7 @@ See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic con
 
 ## Library Usage (MoonBit)
 
-Version 0.9.0 is prepared for release on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla). The [0.9.0 发版回执（发布后填写）](docs/release-verification.json) will record the ZIP checksum and test results for all four targets. Run `moon add Sam-Hui-dot/moon-tla@0.9.0` or add the following import to `moon.mod`.
+Version 0.9.0 is available on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla). The [0.9.0 发版回执](docs/release-verification.json) records the ZIP checksum and test results for all four targets. Run `moon add Sam-Hui-dot/moon-tla@0.9.0` or add the following import to `moon.mod`.
 
 ```moonbit
 import {
