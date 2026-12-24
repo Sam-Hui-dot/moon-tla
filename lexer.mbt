@@ -33,6 +33,8 @@ priv enum TokKind {
   Backslash // \
   ForAll // \A
   Exists // \E
+  TemporalForAll // \AA
+  TemporalExists // \EE
   IntDiv // \div
   Concat // \o or \circ
   Cross // \X or \times
@@ -265,10 +267,8 @@ fn lex_tla(src : String) -> Array[Token] raise TlaError {
           "cap" | "intersect" => SetInter
           "A" => ForAll
           "E" => Exists
-          "AA" | "EE" =>
-            raise LexError(
-              "temporal quantifier '\\\{word}' is unsupported at line \{tok_line}:\{tok_col}",
-            )
+          "AA" => TemporalForAll
+          "EE" => TemporalExists
           "lnot" | "neg" => Not
           "land" => And
           "lor" => Or

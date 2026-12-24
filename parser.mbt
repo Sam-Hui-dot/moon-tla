@@ -114,6 +114,11 @@ fn is_reserved_terminator(word : String) -> Bool {
 }
 
 ///|
+fn is_module_header_line(trimmed : StringView) -> Bool {
+  trimmed.has_prefix("----") && trimmed.contains("MODULE")
+}
+
+///|
 /// Strip optional leading prose before `---- MODULE` and trailing prose after `====`
 /// while preserving 1-based line numbers for accurate diagnostics.
 fn slice_module_source(src : String) -> String {
@@ -131,15 +136,20 @@ fn slice_module_source(src : String) -> String {
 
   let mut start_line = -1
   let mut end_line = lines.length()
+  let mut depth = 0
   for idx = 0; idx < lines.length(); idx = idx + 1 {
     let trimmed = lines[idx].trim()
-    if start_line < 0 {
-      if trimmed.contains("----") && trimmed.contains("MODULE") {
+    if is_module_header_line(trimmed) {
+      if start_line < 0 {
         start_line = idx
       }
-    } else if trimmed.has_prefix("====") {
-      end_line = idx + 1
-      break
+      depth += 1
+    } else if depth > 0 && trimmed.has_prefix("====") {
+      depth -= 1
+      if depth == 0 {
+        end_line = idx + 1
+        break
+      }
     }
   }
   if start_line < 0 {
@@ -158,6 +168,86 @@ fn slice_module_source(src : String) -> String {
 }
 
 ///|
+fn rewrite_expr_submodules(expr : Expr, sub_map : Map[String, String]) -> Expr {
+  if sub_map.is_empty() {
+    return expr
+  }
+  fn rw(e : Expr) -> Expr {
+    rewrite_expr_submodules(e, sub_map)
+  }
+  fn rw_inst(inst : InstanceDecl) -> InstanceDecl {
+    let module_name = sub_map.get(inst.module_name).unwrap_or(inst.module_name)
+    {
+      ..inst,
+      module_name,
+      subst: inst.subst.map(pair => (pair.0, rw(pair.1))),
+    }
+  }
+  fn rw_groups(groups : Array[BoundGroup]) -> Array[BoundGroup] {
+    groups.map(g => { ..g, domain: rw(g.domain), })
+  }
+  match expr {
+    BoolLit(_)
+    | IntLit(_)
+    | StrLit(_)
+    | BuiltinSet(_)
+    | Ident(_)
+    | VarSlot(_)
+    | NextVarSlot(_)
+    | At => expr
+    ProfileBranch(id, e) => ProfileBranch(id, rw(e))
+    Call(n, args) => Call(n, args.map(rw))
+    QualifiedCall(segs) =>
+      QualifiedCall(segs.map(seg => (seg.0, seg.1.map(rw))))
+    Lambda(ps, body) => Lambda(ps, rw(body))
+    Unary(op, e) => Unary(op, rw(e))
+    Bin(op, a, b) => Bin(op, rw(a), rw(b))
+    ConjList(xs) => ConjList(xs.map(rw))
+    DisjList(xs) => DisjList(xs.map(rw))
+    IfThenElse(c, t, e) => IfThenElse(rw(c), rw(t), rw(e))
+    CaseExpr(arms, oth) =>
+      CaseExpr(arms.map(p => (rw(p.0), rw(p.1))), oth.map(rw))
+    LetIn(defs, body) =>
+      LetIn(defs.map(d => { ..d, body: rw(d.body), }), rw(body))
+    LetInst(insts, defs, body) =>
+      LetInst(
+        insts.map(rw_inst),
+        defs.map(d => { ..d, body: rw(d.body), }),
+        rw(body),
+      )
+    ForAll(gs, body) => ForAll(rw_groups(gs), rw(body))
+    Exists(gs, body) => Exists(rw_groups(gs), rw(body))
+    TemporalQuant(u, vs, body) => TemporalQuant(u, vs, rw(body))
+    Choose(pat, dom, body) => Choose(pat, rw(dom), rw(body))
+    SetEnum(xs) => SetEnum(xs.map(rw))
+    SetFilter(pat, dom, body) => SetFilter(pat, rw(dom), rw(body))
+    SetMap(body, gs) => SetMap(rw(body), rw_groups(gs))
+    TupleLit(xs) => TupleLit(xs.map(rw))
+    RecordLit(fs) => RecordLit(fs.map(p => (p.0, rw(p.1))))
+    RecordSet(fs) => RecordSet(fs.map(p => (p.0, rw(p.1))))
+    FuncDef(gs, body) => FuncDef(rw_groups(gs), rw(body))
+    FuncSet(d, c) => FuncSet(rw(d), rw(c))
+    FuncApply(f, args) => FuncApply(rw(f), args.map(rw))
+    RecordField(r, fld) => RecordField(rw(r), fld)
+    Except(base, clauses) =>
+      Except(
+        rw(base),
+        clauses.map(cl => {
+          path: cl.path.map(st => {
+            match st {
+              Index(xs) => Index(xs.map(rw))
+              Field(f) => Field(f)
+            }
+          }),
+          value: rw(cl.value),
+        }),
+      )
+    StutterAction(a, v) => StutterAction(rw(a), rw(v))
+    Fairness(k, v, a) => Fairness(k, rw(v), rw(a))
+  }
+}
+
+///|
 /// Parse a TLA+ module source string into a `TlaModule` AST.
 pub fn parse_module(src : String) -> TlaModule raise TlaError {
   parse_located_module(src)
@@ -167,10 +257,25 @@ pub fn parse_module(src : String) -> TlaModule raise TlaError {
 fn parse_located_module(
   src : String,
   declarations? : Array[(String, Token)],
+  submodules_out? : Array[TlaModule],
 ) -> TlaModule raise TlaError {
   let clean = slice_module_source(src)
   let tokens = lex_tla(clean)
   let p : Parser = { tokens, pos: 0, }
+  while p.peek().kind != DashLine && p.peek().kind != Eof {
+    let _ = p.advance()
+  }
+  p.parse_module_unit("", declarations?, submodules_out?)
+}
+
+///|
+fn Parser::parse_module_unit(
+  self : Parser,
+  parent_scope : String,
+  declarations? : Array[(String, Token)],
+  submodules_out? : Array[TlaModule],
+) -> TlaModule raise TlaError {
+  let p = self
   fn record_declaration(name : String, token : Token) -> Unit {
     if declarations is Some(list) {
       list.push((name, token))
@@ -183,13 +288,15 @@ fn parse_located_module(
     name
   }
 
-  while p.peek().kind != DashLine && p.peek().kind != Eof {
-    let _ = p.advance()
-  }
   p.expect_kind(DashLine, "'----'")
   p.expect_kw("MODULE")
   let name = p.expect_ident()
   p.expect_kind(DashLine, "'----'")
+  let scope_prefix = if parent_scope == "" {
+    "$sub$\{name}"
+  } else {
+    "\{parent_scope}$\{name}"
+  }
 
   let extends : Array[String] = []
   let constants : Array[String] = []
@@ -198,9 +305,19 @@ fn parse_located_module(
   let assumes : Array[Expr] = []
   let instances : Array[InstanceDecl] = []
   let defs : Array[OpDef] = []
+  let sub_map : Map[String, String] = Map([])
 
   while p.peek().kind != Eof && p.peek().kind != EqLine {
     if p.peek().kind == DashLine {
+      if p.peek_at(1).kind == Ident("MODULE") {
+        let sub_raw = p.parse_module_unit(scope_prefix, submodules_out?)
+        let scoped_name = "\{scope_prefix}$\{sub_raw.name}"
+        sub_map[sub_raw.name] = scoped_name
+        if submodules_out is Some(out) {
+          out.push({ ..sub_raw, name: scoped_name, })
+        }
+        continue
+      }
       let _ = p.advance()
       continue
     }
@@ -342,29 +459,7 @@ fn parse_located_module(
     }
     if p.is_kw("INSTANCE") {
       let _ = p.advance()
-      let mod_name = p.expect_ident()
-      let subst : Array[(String, Expr)] = []
-      if p.is_kw("WITH") {
-        let _ = p.advance()
-        while true {
-          let lhs = p.expect_ident()
-          p.expect_kind(LArrow, "'<-'")
-          let rhs = p.parse_expr(0)
-          subst.push((lhs, rhs))
-          if p.peek().kind == Comma {
-            let _ = p.advance()
-          } else {
-            break
-          }
-        }
-      }
-      instances.push({
-        alias_name: None,
-        params: [],
-        module_name: mod_name,
-        subst,
-        is_local,
-      })
+      instances.push(p.parse_instance_rhs(None, [], is_local))
       continue
     }
     // Check for named instance `Alias[(params)] == INSTANCE ModName [WITH ...]`
@@ -402,29 +497,9 @@ fn parse_located_module(
     record_declaration(alias_cand, op_token)
     if p.is_kw("INSTANCE") {
       let _ = p.advance()
-      let mod_name = p.expect_ident()
-      let subst : Array[(String, Expr)] = []
-      if p.is_kw("WITH") {
-        let _ = p.advance()
-        while true {
-          let lhs = p.expect_ident()
-          p.expect_kind(LArrow, "'<-'")
-          let rhs = p.parse_expr(0)
-          subst.push((lhs, rhs))
-          if p.peek().kind == Comma {
-            let _ = p.advance()
-          } else {
-            break
-          }
-        }
-      }
-      instances.push({
-        alias_name: Some(alias_cand),
-        params: inst_params,
-        module_name: mod_name,
-        subst,
-        is_local,
-      })
+      instances.push(
+        p.parse_instance_rhs(Some(alias_cand), inst_params, is_local),
+      )
       continue
     }
     p.pos = saved_pos
@@ -433,16 +508,212 @@ fn parse_located_module(
   }
 
   p.expect_kind(EqLine, "module terminator '===='")
+  let final_instances = if sub_map.is_empty() {
+    instances
+  } else {
+    instances.map(inst => {
+      ..inst,
+      module_name: sub_map.get(inst.module_name).unwrap_or(inst.module_name),
+      subst: inst.subst.map(pair => {
+        (pair.0, rewrite_expr_submodules(pair.1, sub_map))
+      }),
+    })
+  }
+  let final_defs = if sub_map.is_empty() {
+    defs
+  } else {
+    defs.map(d => { ..d, body: rewrite_expr_submodules(d.body, sub_map), })
+  }
+  let final_assumes = if sub_map.is_empty() {
+    assumes
+  } else {
+    assumes.map(e => rewrite_expr_submodules(e, sub_map))
+  }
   {
     name,
     extends,
     constants,
     operator_constants,
     variables,
-    assumes,
-    instances,
-    defs,
+    assumes: final_assumes,
+    instances: final_instances,
+    defs: final_defs,
   }
+}
+
+///|
+fn builtin_operator_symbol(kind : TokKind) -> String? {
+  match kind {
+    Plus => Some("$InfixAdd")
+    Minus => Some("$OpSub")
+    Star => Some("$OpMul")
+    IntDiv => Some("$OpIntDiv")
+    Percent => Some("$OpMod")
+    Caret => Some("$OpPow")
+    DotDot => Some("$OpRange")
+    SetUnion => Some("$OpSetUnion")
+    SetInter => Some("$OpSetInter")
+    Backslash => Some("$OpSetDiff")
+    SubsetEq => Some("$OpSubsetEq")
+    ProperSubset => Some("$OpProperSubset")
+    In => Some("$OpIn")
+    NotIn => Some("$OpNotIn")
+    Concat => Some("$OpConcat")
+    Cross => Some("$OpCross")
+    Eq => Some("$OpEq")
+    Neq => Some("$OpNeq")
+    Lt => Some("$OpLt")
+    Le => Some("$OpLe")
+    Gt => Some("$OpGt")
+    Ge => Some("$OpGe")
+    And => Some("$OpAnd")
+    Or => Some("$OpOr")
+    Implies => Some("$OpImplies")
+    Iff => Some("$OpIff")
+    MapTo => Some("$OpMapTo")
+    MergeFunc => Some("$OpMergeFunc")
+    BagAdd => Some("$OpBagAdd")
+    BagSubtract => Some("$OpBagSubtract")
+    BagSubset => Some("$OpBagSubset")
+    Not => Some("$OpNot")
+    Ident("SUBSET") => Some("$OpSubset")
+    Ident("UNION") => Some("$OpUnion")
+    Ident("DOMAIN") => Some("$OpDomain")
+    Infix(name) => Some(name)
+    _ => None
+  }
+}
+
+///|
+fn Parser::parse_arg_expr(self : Parser) -> Expr raise TlaError {
+  if self.peek().kind == Minus &&
+    self.peek_at(1).kind == Dot &&
+    self.peek_at(2).kind is (Comma | RParen) {
+    let _ = self.advance()
+    let _ = self.advance()
+    return Ident("$OpNeg")
+  }
+  if self.peek_at(1).kind is (Comma | RParen) {
+    if builtin_operator_symbol(self.peek().kind) is Some(sym) {
+      let _ = self.advance()
+      return Ident(sym)
+    }
+  }
+  self.parse_expr(0)
+}
+
+///|
+fn Parser::is_with_rhs_boundary(self : Parser, offset : Int32) -> Bool {
+  let saved = self.pos
+  self.pos += offset
+  let boundary = match self.peek().kind {
+    Comma | Eof | EqLine | DashLine => true
+    Ident(w) if is_reserved_terminator(w) => true
+    _ => self.looks_like_op_def()
+  }
+  self.pos = saved
+  boundary
+}
+
+///|
+fn Parser::parse_with_rhs(self : Parser) -> Expr raise TlaError {
+  if self.peek().kind == Minus &&
+    self.peek_at(1).kind == Dot &&
+    self.is_with_rhs_boundary(2) {
+    let _ = self.advance()
+    let _ = self.advance()
+    return Ident("$OpNeg")
+  }
+  if self.is_with_rhs_boundary(1) {
+    if builtin_operator_symbol(self.peek().kind) is Some(sym) {
+      let _ = self.advance()
+      return Ident(sym)
+    }
+  }
+  self.parse_expr(0)
+}
+
+///|
+fn Parser::parse_instance_rhs(
+  self : Parser,
+  alias_name : String?,
+  params : Array[String],
+  is_local : Bool,
+) -> InstanceDecl raise TlaError {
+  let mod_name = self.expect_ident()
+  let subst : Array[(String, Expr)] = []
+  if self.is_kw("WITH") {
+    let _ = self.advance()
+    while true {
+      let lhs = self.expect_ident()
+      self.expect_kind(LArrow, "'<-'")
+      let rhs = self.parse_with_rhs()
+      subst.push((lhs, rhs))
+      if self.peek().kind == Comma {
+        let _ = self.advance()
+      } else {
+        break
+      }
+    }
+  }
+  { alias_name, params, module_name: mod_name, subst, is_local, }
+}
+
+///|
+fn Parser::try_parse_named_instance(
+  self : Parser,
+  is_local : Bool,
+) -> InstanceDecl? raise TlaError {
+  let saved_pos = self.pos
+  guard self.peek().kind is Ident(alias_cand) else { return None }
+  let _ = self.advance()
+  if self.peek().kind is (LBracket | Infix(_)) {
+    self.pos = saved_pos
+    return None
+  }
+  let inst_params : Array[String] = []
+  let mut higher_order = false
+  if self.peek().kind == LParen {
+    let _ = self.advance()
+    if self.peek().kind != RParen {
+      guard self.peek().kind is Ident(first_param) else {
+        self.pos = saved_pos
+        return None
+      }
+      let _ = self.advance()
+      inst_params.push(first_param)
+      higher_order = self.parse_operator_arity() > 0
+      while self.peek().kind == Comma {
+        let _ = self.advance()
+        guard self.peek().kind is Ident(next_param) else {
+          self.pos = saved_pos
+          return None
+        }
+        let _ = self.advance()
+        inst_params.push(next_param)
+        higher_order = self.parse_operator_arity() > 0 || higher_order
+      }
+    }
+    if self.peek().kind != RParen {
+      self.pos = saved_pos
+      return None
+    }
+    let _ = self.advance()
+  }
+  if self.peek().kind != DefEq {
+    self.pos = saved_pos
+    return None
+  }
+  let _ = self.advance()
+  if !self.is_kw("INSTANCE") {
+    self.pos = saved_pos
+    return None
+  }
+  if higher_order {
+    raise ParseError("operator parameters on named instances are unsupported")
+  }
+  let _ = self.advance()
+  Some(self.parse_instance_rhs(Some(alias_cand), inst_params, is_local))
 }
 
 ///|
@@ -740,6 +1011,18 @@ fn Parser::parse_prefix(self : Parser, min_col : Int32) -> Expr raise TlaError {
       let body = self.parse_expr(min_col)
       Exists(groups, body)
     }
+    TemporalForAll | TemporalExists => {
+      let universal = tok.kind == TemporalForAll
+      let _ = self.advance()
+      let vars = [self.expect_ident()]
+      while self.peek().kind == Comma {
+        let _ = self.advance()
+        vars.push(self.expect_ident())
+      }
+      self.expect_kind(Colon, "':'")
+      let body = self.parse_expr(min_col)
+      TemporalQuant(universal, vars, body)
+    }
     Not => {
       let _ = self.advance()
       let inner = self.parse_prec(4, min_col)
@@ -772,9 +1055,16 @@ fn Parser::parse_prefix(self : Parser, min_col : Int32) -> Expr raise TlaError {
     Ident("LET") => {
       let _ = self.advance()
       let local_defs : Array[OpDef] = []
+      let local_insts : Array[InstanceDecl] = []
       while !self.is_kw("IN") && self.peek().kind != Eof {
-        if self.looks_like_op_def() {
-          local_defs.push(self.parse_op_def(true))
+        if self.is_kw("INSTANCE") {
+          let _ = self.advance()
+          local_insts.push(self.parse_instance_rhs(None, [], true))
+        } else if self.looks_like_op_def() {
+          match self.try_parse_named_instance(true) {
+            Some(inst) => local_insts.push(inst)
+            None => local_defs.push(self.parse_op_def(true))
+          }
         } else {
           let bad = self.peek()
           raise ParseError(
@@ -784,7 +1074,11 @@ fn Parser::parse_prefix(self : Parser, min_col : Int32) -> Expr raise TlaError {
       }
       self.expect_kw("IN")
       let body = self.parse_expr(min_col)
-      LetIn(local_defs, body)
+      if local_insts.is_empty() {
+        LetIn(local_defs, body)
+      } else {
+        LetInst(local_insts, local_defs, body)
+      }
     }
     Ident("CASE") => {
       let _ = self.advance()
@@ -989,35 +1283,34 @@ fn Parser::parse_atom(self : Parser) -> Expr raise TlaError {
         has_parens = true
         let _ = self.advance()
         if self.peek().kind != RParen {
-          inst_args.push(self.parse_expr(0))
+          inst_args.push(self.parse_arg_expr())
           while self.peek().kind == Comma {
             let _ = self.advance()
-            inst_args.push(self.parse_expr(0))
+            inst_args.push(self.parse_arg_expr())
           }
         }
         self.expect_kind(RParen, "')'")
       }
       if self.peek().kind == Bang {
-        let _ = self.advance()
-        let op_name = self.expect_ident()
-        let all_args = inst_args.copy()
-        if self.peek().kind == LParen {
+        let segments : Array[(String, Array[Expr])] = [(name, inst_args)]
+        while self.peek().kind == Bang {
           let _ = self.advance()
-          if self.peek().kind != RParen {
-            all_args.push(self.parse_expr(0))
-            while self.peek().kind == Comma {
-              let _ = self.advance()
-              all_args.push(self.parse_expr(0))
+          let seg_name = self.expect_ident()
+          let seg_args : Array[Expr] = []
+          if self.peek().kind == LParen {
+            let _ = self.advance()
+            if self.peek().kind != RParen {
+              seg_args.push(self.parse_arg_expr())
+              while self.peek().kind == Comma {
+                let _ = self.advance()
+                seg_args.push(self.parse_arg_expr())
+              }
             }
+            self.expect_kind(RParen, "')'")
           }
-          self.expect_kind(RParen, "')'")
+          segments.push((seg_name, seg_args))
         }
-        let qname = "\{name}!\{op_name}"
-        if all_args.is_empty() {
-          Ident(qname)
-        } else {
-          Call(qname, all_args)
-        }
+        QualifiedCall(segments)
       } else if has_parens {
         Call(name, inst_args)
       } else {

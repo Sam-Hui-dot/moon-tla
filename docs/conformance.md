@@ -1,15 +1,15 @@
 # `moon-tla` 与官方 Java TLC `v1.7.4` 语义对齐矩阵
 
-本文记录 `moon-tla` 仓库主线当前版本 0.9.0（含 T17）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[12 月评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
+本文记录 `moon-tla` 仓库主线当前版本 0.9.0（main 分支含 T18）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[12 月评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
 
-**630/630 = 569 TLA+ + 61 PlusCal**，其中 273 组 TLA+ 完整状态图匹配。624 组（565 组 TLA+、59 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
+**650/650 = 589 TLA+ + 61 PlusCal**，其中 287 组 TLA+ 完整状态图匹配。644 组（585 组 TLA+、59 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
 
 ## 1. 支持矩阵
 
 | 类别 | 支持特性 | 覆盖与语义 |
 | --- | --- | --- |
-| 模块与作用域 | 同目录或源字符串中的自定义 `EXTENDS`，`LOCAL`，命名和非命名 `INSTANCE ... WITH`，`CONSTANTS`、`VARIABLES`、`ASSUME` | 递归加载扩展模块，合并导出的声明与算子，保留各源模块的私有引用。循环依赖会报出模块链。相间位协议、Lamport 互斥、广义水壶问题和内部存储器均用原文多模块规约参与对拍。 |
-| 算子与函数 | 命名高阶参数 `F(_)`、`F(_, _)`，`LAMBDA` 操作数，`LET`，`RECURSIVE Op(_, _)`，有限函数定义 `F[x \in S] == e` | 可传递命名算子与捕获外层绑定的 `LAMBDA`。有限函数按需计算递归分支，整函数取值时枚举有限域。递归重新访问尚未求值完毕的同一函数键时返回错误。算子常量可通过 `.cfg` 用同元数算子赋值。动作求解保留直接状态变量实参的当前和下一状态引用。 |
+| 模块与作用域 | 同目录或源字符串中的自定义 `EXTENDS`，`LOCAL`，命名、非命名、带参数及嵌套 `INSTANCE ... WITH`，`LET Alias[(params)] == INSTANCE Mod [WITH ...]`，内嵌子模块，`CONSTANTS`、`VARIABLES`、`ASSUME` | 递归加载扩展模块与子模块，合并导出的声明与算子，保留各源模块的私有引用，并逐段校验嵌套带参数实例实参个数。局部 `LET` 实例支持作用域遮蔽、外层形参/局部定义捕获与 `.cfg` 覆盖委托。循环依赖会报出模块链。相间位协议、Lamport 互斥、广义水壶问题、内部存储器、CheckpointCoordination、KVsnap 和 DiskSynod 均用原文多模块规约参与对拍。 |
+| 算子与函数 | 命名高阶参数 `F(_)`、`F(_, _)`，`LAMBDA` 操作数，内置一元/二元运算符作为高阶算子实参（含 `\intersect`、`\union`、`+`、`*`、`\subseteq`、`<`、`~`、`-.`、`UNION` 等及 `WITH` 替换），`LET`，`RECURSIVE Op(_, _)`，有限函数定义 `F[x \in S] == e` | 可传递命名算子、捕获外层绑定的 `LAMBDA` 以及内置运算符。有限函数按需计算递归分支，整函数取值时枚举有限域。递归重新访问尚未求值完毕的同一函数键时返回错误。算子常量可通过 `.cfg` 用同元数算子赋值。动作求解保留直接状态变量实参的当前和下一状态引用。 |
 | 值与标准模块 | `Naturals`、`Integers`、`Sequences`、`FiniteSets`、`Bags`、`TLC` | 支持集合映射和过滤、序列 `SelectSeq`、`SubSeq` 与 `SortSeq`、`Cardinality` 和部分符号化 `IsFiniteSet`、多重集 `(+)` / `\oplus`、`(-)` / `\ominus`、`\sqsubseteq`、`BagOfAll` 与 `SubBag`。支持在 `.cfg` 中为 `Nat`、`Int`、`Seq` 提供有限替代。 |
 | TLC 配置 | `INIT`、`NEXT`、`SPECIFICATION`、`INVARIANT(S)`、`PROPERTY / PROPERTIES`、`CONSTANT(S)`、`SYMMETRY`、`CHECK_DEADLOCK`，`CONSTRAINT(S)`、`ACTION_CONSTRAINT(S)`、`VIEW`、`ALIAS`、`POSTCONDITION` | 状态约束检查初始和后继状态，动作约束检查当前与后继状态。排除的候选仍计入 generated states，并参与不变量检查。死锁按原始 `Next` 的后继判定。`VIEW` 对去重指纹投影，搜索保留完整值。ALIAS 在输出时投影反例和单步调试视图。POSTCONDITION 在成功完成模型检验后求值一次，可读最终搜索统计。 |
 | 对称性 | `SYMMETRY` 与 `Permutations(S)`，支持多个对称集合 | 对互不相交的置换集合求字典序最小轨道代表。最多 16 个参与置换的模型值，每个状态最多搜索 200,000 个节点。配置含 `PROPERTY` 时保留具体图。[T14 实测与边界](#t14) |
@@ -18,11 +18,11 @@
 
 ## 2. 当前边界
 
-1. **模块与证明**。原版 Bakery、Voting 等文件的普通定理和证明步骤可随源码加载，模型检验执行规约中的可执行谓词。证明检查、一般 `ASSUME/PROVE` 语法、内嵌模块和依赖 Java 覆盖的社区算子仍有限制。自定义模块需要随输入提供。
-2. **算子与值**。仅支持有限可枚举的状态。实际求值时遇到未覆盖的无界 `CHOOSE` 会报错，需要在 `.cfg` 赋模型值。函数整体取值要求有限域，递归深度和有限集合枚举有上限。任意高阶参数转传、模块限定 `.cfg` 覆盖和无限集运算仍有限制。数值采用 64 位整数。
-3. **时序与配置**。时序量化 `\AA` 和 `\EE` 仍未覆盖。动作时序与公平性见第 11 节。`VIEW` 需要保留被检查性质关心的状态和可达行为。丢失这些信息的投影不能用于推断原状态空间中的性质。
+1. **模块与证明**。原版 Bakery、Voting、Synod 等文件的普通定理、证明步骤与内嵌子模块可随源码加载，模型检验执行规约中的可执行谓词。证明检查、一般 `ASSUME/PROVE` 语法和依赖 Java 覆盖的社区算子仍有限制。自定义模块需要随输入提供。
+2. **算子与值**。仅支持有限可枚举的状态。实际求值时遇到未覆盖的无界 `CHOOSE` 会报错，需要在 `.cfg` 赋模型值。函数整体取值要求有限域，递归深度和有限集合枚举有上限。任意高阶参数转传、模块限定 `.cfg` 覆盖和无限集运算（除符号化 `\in` 与 `\subseteq` 场景外）仍有限制。数值采用 64 位整数。
+3. **时序与配置**。时序量化 `\AA` 和 `\EE` 支持语法解析（便于加载包含精化定理的模块），但在求值与模型检验时明确拒止。动作时序与公平性见第 11 节。`VIEW` 需要保留被检查性质关心的状态和可达行为。丢失这些信息的投影不能用于推断原状态空间中的性质。
 4. **搜索资源**。引擎采用单线程、内存状态图。在 Init 枚举原始候选和 BFS 存入新状态时实行资源上限。表达式中仍可能物化有限集合，并受到相关枚举上限约束。
-5. **跨实现检查**。569 组 TLA+ 配置匹配判定、搜索计数和深度，其中 538 组来自 105 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。273 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组，T12 有 16 组，T13 有 20 组，T14 有 32 组，T15 有 22 组，T16 有 35 组，T17 有 40 组。11 份 PlusCal 算法有 61 组现场翻译对拍，合计 630/630 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
+5. **跨实现检查**。589 组 TLA+ 配置匹配判定、搜索计数和深度，其中 558 组来自 108 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。287 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组，T12 有 16 组，T13 有 20 组，T14 有 32 组，T15 有 22 组，T16 有 35 组，T17 有 40 组，T18 有 14 组。11 份 PlusCal 算法有 61 组现场翻译对拍，合计 650/650 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
 6. **PlusCal**。每次翻译接受一个算法注释块。标号写法遵守 PlusCal 的语句边界规则，同一进程或过程内重复的标号、未定义的跳转和调用会报出原始行列。无标号单进程可自动补标号。官方翻译器的 `-label`、`-spec`、校验和与 Toolbox 元数据未复刻。省略变量初值时，在 `.cfg` 中为生成的 `defaultInitValue` 指定模型值。过程调用和打印分别需要源模块引入 `Sequences` 和 `TLC`。本机及浏览器检验器会求值 `print` 的表达式，打印输出由 Java TLC 实现。生成代码使用的 TLA+ 表达式仍受本节所列模型检验边界约束。 [PlusCal C-syntax 用户手册](https://lamport.azurewebsites.net/tla/c-manual.pdf) · [P-syntax 用户手册](https://lamport.azurewebsites.net/tla/p-manual.pdf)
 
 ## 3. PlusCal 端到端对拍
@@ -444,7 +444,7 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 
 [新增 26 组](../demo/specs/upstream/README.md#t15-additions)全部比较状态赋值、初态与有向边。新增 22 组 TLA+ 包括 14 组凭证生命周期、签发、转移、兑付、注销，以及各 4 组 FIFO、顺序存储器。仅签发协议额外检查对生命周期的精化。另有 4 组双 RM 的 2PCwithBTM 现场翻译。禁止主 TM 故障时，备用 TM 持续等待 hidden，这两组只检查类型与一致性，关闭死锁检查。原三 RM 和新增四组均核对三个 Java 图与 MoonBit 图，加上 Chang–Roberts 共 6 组 PlusCal 完整图，独立于 273 组 TLA+ 完整图。
 
-筛选时还遇到未支持的 `LET CC == INSTANCE ...`（MCCheckpointCoordination）、直接把 `\intersect` 作为算子实参（MCKVsnap 的 Util）和带参数的模块实例（DiskSynod 依赖的 Synod）。bcastByz 的证明含无界全称量化。MCReplicatedLog 的动作组合依赖新版 TLC，未引入替代关系。这些候选均未计入通过集。
+筛选时曾遇到的三项语言缺口（`LET CC == INSTANCE ...`、内置运算符作为高阶实参及带参数的模块实例）已在 [T18](#t18) 解决并纳入对拍。bcastByz 的证明含无界全称量化；MCReplicatedLog 的动作组合依赖新版 TLC，未引入替代关系；这两项仍未计入通过集。
 
 <a id="t16"></a>
 ## T16 死锁守卫、对称约简与安全 BFS
@@ -499,6 +499,16 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 
 图存储使用按源点连续的偏移、目标和标签数组。公平性按每条具体边记录位图，动作启用仍保留独立求值。GBA 使用稠密索引缓存状态匹配，Tarjan 弹出分量后立即检查并复用缓冲。大乘积图仍受内存限制。SimpleAllocator 与 GermanData 的端到端耗时小幅回退，说明通用结构优化会受模型分支和系统调度影响。
 
+<a id="t18"></a>
+## T18 局部/带参模块实例、内嵌子模块与内置运算符实参
+
+本阶段（`main` 分支，版本保持 `0.9.0`）补齐了 T15 筛选时记录的三项通用 TLA+ 语言语义缺口，打通 `MCCheckpointCoordination`、`MCKVsnap` 与 `MC_HDiskSynod` 三组工业分布式协议原文，对拍矩阵从 630/630 扩展到 **650/650**（589 TLA+ + 61 PlusCal，含 **287** 组 TLA+ 完整状态图）：
+
+- **局部模块实例 `LET Alias[(params)] == INSTANCE Mod [WITH ...]`**（[parser.mbt](../parser.mbt)、[instance.mbt](../instance.mbt)、[eval.mbt](../eval.mbt)）：在 `LET` 作用域内展开局部命名/匿名/带参数模块实例，保留外层 `LET` 绑定与算子形参捕获，按调用点做可达性裁剪并降级为词法 `LetIn`。支持局部别名遮蔽顶层同名实例、`.cfg` 覆盖委托原模块算子且不产生递归；拒绝循环引用、缺失模块与同块重复别名。同时修复了 `local_ops` 遮蔽顶层 `consts` 缓存时的词法优先级，并扩展 `TlaModule::referenced_modules()` 使 CLI 自动发现 `LET ... == INSTANCE` 依赖模块。
+- **内置二元/一元运算符作为高阶算子实参**（[parser.mbt](../parser.mbt)、[eval.mbt](../eval.mbt)）：在实参位置与 `INSTANCE ... WITH` 替换右侧，将 `\intersect`/`\cap`、`\union`/`\cup`、`\`、`+`、`-`、`*`、`\div`、`%`、`^`、`..`、`\subseteq`、`\subset`、`\in`、`\notin`、`\o`、`\X`、`=`、`#`/`/=`、`<`、`<=`、`>`、`>=`、`/\`、`\/`、`=>`、`<=>`、`:>`、`@@`、`(+)`/`\oplus`、`(-)`/`\ominus`、`\sqsubseteq` 及一元 `~`、`-.`、`UNION`、`SUBSET`、`DOMAIN` 解析为对应高阶算子符号，在 `operator_arg` 与 `eval_builtin_call` 中按真实元数绑定与求值，拒绝错误元数和非法中缀序列。
+- **带参数嵌套模块实例链、内嵌子模块与符号化 `\subseteq`**（[parser.mbt](../parser.mbt)、[instance.mbt](../instance.mbt)、[eval.mbt](../eval.mbt)）：保留 `QualifiedCall` 分段结构并在展开阶段逐段校验每一级实例形参个数（支持 `A(x)!B(y)!Op(z)` 及捕获避免）；支持模块内嵌套 `---- MODULE Inner ---- ... ====` 子模块（按父模块前缀隔离防同名冲突）；将 `\AA`/`\EE` 改为语法解析但求值/模型检验拒止，使 `Synod.tla` 等包含精化定理的模块可随依赖加载；为 `\subseteq` 补充符号化成员归约（覆盖 `SetFilter`、`FuncSet`、`RecordSet`、`Seq(S)` 等），避免 `DiskSynod.tla` 的 `ASSUME Ballot(p) \subseteq {n \in Nat : n > 0}` 触发无限集枚举错误。
+- **独立回归与上游对拍**：新增 [t18_wbtest.mbt](../t18_wbtest.mbt) 与 [t18_test.mbt](../t18_test.mbt) 覆盖上述边界与错误路径；[20 组 T18 上游配置](../demo/specs/upstream/README.md#t18-additions)（含 14 组完整图、5 组对称约简、1 组 `SafetyInvariant` 反例）全部与官方 Java TLC v1.7.4 逐项一致。原上游超预算 `.cfg` 已按规范保留于各目录 `original/` 下。
+
 ### CI 分片
 
-省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 630 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单。TLA+ 先排完整图组，再排其余组，各组内忽略 `upstream/` 前缀按名称排序，同名按完整 ID 排序，连续轮询分配。PlusCal 按 ID 排序轮询，两个套件数量均为奇数时，将最后一组 PlusCal 分给 TLA+ 较少的一片。第一片 285 组 TLA+（137 组完整图，新增 20 组）与 30 组 PlusCal，第二片 284 组 TLA+（136 组完整图，新增 20 组）与 31 组 PlusCal，每片合计 315 组。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。
+省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 650 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单。TLA+ 先排完整图组，再排其余组，各组内忽略 `upstream/` 前缀按名称排序，同名按完整 ID 排序，连续轮询分配。PlusCal 按 ID 排序轮询，两个套件数量均为奇数时，将最后一组 PlusCal 分给 TLA+ 较少的一片。第一片 295 组 TLA+（144 组完整图，含 T18 10 组 / 7 图）与 30 组 PlusCal，第二片 294 组 TLA+（143 组完整图，含 T18 10 组 / 7 图）与 31 组 PlusCal，每片合计 325 组。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。

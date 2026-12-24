@@ -28,15 +28,21 @@ class OracleCoverageTest(unittest.TestCase):
         self.assertEqual(full, inventory((1, 1)))
         left, right = [inventory(verify_tlc.parse_shard(part)) for part in ("1/2", "2/2")]
         self.assertEqual({group: len(ids) for group, ids in full.items()},
-                         {"tla": 569, "graphs": 273, "pluscal": 61})
+                         {"tla": 589, "graphs": 287, "pluscal": 61})
         self.assertEqual([len(part["tla"]) + len(part["pluscal"]) for part in (left, right)],
-                         [315, 315])
-        self.assertEqual(len(set(verify_tlc.UPSTREAM_MODELS)), 105)
+                         [325, 325])
+        self.assertEqual(len(set(verify_tlc.UPSTREAM_MODELS)), 108)
         self.assertEqual(len(verify_tlc.T16_GRAPH_CASES), 35)
         self.assertTrue(verify_tlc.T16_GRAPH_CASES <= set(full["graphs"]))
         self.assertEqual(len(verify_tlc.T17_GRAPH_CASES), 40)
         self.assertTrue(verify_tlc.T17_GRAPH_CASES <= set(full["graphs"]))
+        self.assertEqual(len(verify_tlc.T18_GRAPH_CASES), 14)
+        self.assertTrue(verify_tlc.T18_GRAPH_CASES <= set(full["graphs"]))
         for part in (left, right):
+            t18 = {name for name in part["tla"]
+                   if name.removeprefix("upstream/").split(".")[0] in verify_tlc.T18_MODELS}
+            self.assertEqual(len(t18), 10)
+            self.assertEqual(len(set(part["graphs"]) & verify_tlc.T18_GRAPH_CASES), 7)
             self.assertEqual(len(set(part["graphs"]) & verify_tlc.T17_GRAPH_CASES), 20)
             self.assertIn(len(set(part["graphs"]) & verify_tlc.T16_GRAPH_CASES), (17, 18))
             t15 = {name for name in part["tla"]

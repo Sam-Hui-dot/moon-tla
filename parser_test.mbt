@@ -161,11 +161,11 @@ test "malformed operator parameters and standalone proof tokens have diagnostics
 
 ///|
 test "temporal quantifier tokens are not interpreted as bounded quantifiers" {
-  let expr =
-    #|\EE x : TRUE
-  let outcome = Ok(@moon-tla.parse_expr_str(expr)) catch { e => Err(e) }
-  guard outcome is Err(@moon-tla.LexError(message)) else {
-    fail("expected a lexical diagnostic")
+  let expr = @moon-tla.parse_expr_str("\\EE x : TRUE")
+  assert_true(expr is TemporalQuant(false, ["x"], BoolLit(true)))
+  let outcome = Ok(@moon-tla.eval_expr_standalone(expr)) catch { e => Err(e) }
+  guard outcome is Err(@moon-tla.EvalError(message)) else {
+    fail("expected a temporal quantifier evaluation diagnostic")
   }
   assert_true(message.contains("temporal quantifier"))
 }

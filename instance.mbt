@@ -21,38 +21,300 @@ pub fn parse_modules(src : String) -> Array[TlaModule] raise TlaError {
   lines.push(cur.to_string())
 
   let slices : Array[String] = []
-  let mut in_mod = false
+  let mut depth = 0
   let buf = StringBuilder()
   for line in lines {
     let trimmed = line.trim()
-    if !in_mod {
-      if trimmed.contains("----") && trimmed.contains("MODULE") {
-        in_mod = true
+    if is_module_header_line(trimmed) {
+      if depth == 0 {
         buf.reset()
-        buf.write_string(line)
-        buf.write_char('\n')
       }
-    } else {
+      depth += 1
+      buf.write_string(line)
+      buf.write_char('\n')
+    } else if depth > 0 {
       buf.write_string(line)
       buf.write_char('\n')
       if trimmed.has_prefix("====") {
-        slices.push(buf.to_string())
-        buf.reset()
-        in_mod = false
+        depth -= 1
+        if depth == 0 {
+          slices.push(buf.to_string())
+          buf.reset()
+        }
       }
     }
   }
-  if in_mod {
+  if depth > 0 {
     slices.push(buf.to_string())
   }
   if slices.is_empty() {
-    return [parse_module(src)]
+    let subs : Array[TlaModule] = []
+    let m = parse_located_module(src, submodules_out=subs)
+    let out : Array[TlaModule] = [m]
+    for s in subs {
+      out.push(s)
+    }
+    return out
   }
   let mods : Array[TlaModule] = []
   for s in slices {
-    mods.push(parse_module(s))
+    let subs : Array[TlaModule] = []
+    mods.push(parse_located_module(s, submodules_out=subs))
+    for sub in subs {
+      mods.push(sub)
+    }
   }
   mods
+}
+
+///|
+fn flatten_qualified_call(segments : Array[(String, Array[Expr])]) -> Expr {
+  let name_buf = StringBuilder()
+  let all_args : Array[Expr] = []
+  for i, seg in segments {
+    if i > 0 {
+      name_buf.write_char('!')
+    }
+    name_buf.write_string(seg.0)
+    for a in seg.1 {
+      all_args.push(a)
+    }
+  }
+  let qname = name_buf.to_string()
+  if all_args.is_empty() {
+    Ident(qname)
+  } else {
+    Call(qname, all_args)
+  }
+}
+
+///|
+fn collect_expr_module_refs(expr : Expr, out : Array[String]) -> Unit {
+  fn visit(e : Expr) -> Unit {
+    match e {
+      BoolLit(_)
+      | IntLit(_)
+      | StrLit(_)
+      | BuiltinSet(_)
+      | Ident(_)
+      | VarSlot(_)
+      | NextVarSlot(_)
+      | At => ()
+      ProfileBranch(_, inner)
+      | Lambda(_, inner)
+      | Unary(_, inner)
+      | RecordField(inner, _)
+      | TemporalQuant(_, _, inner) => visit(inner)
+      Call(_, args) => args.each(visit)
+      QualifiedCall(segs) =>
+        for seg in segs {
+          seg.1.each(visit)
+        }
+      Bin(_, a, b) | FuncSet(a, b) | StutterAction(a, b) | Fairness(_, a, b) => {
+        visit(a)
+        visit(b)
+      }
+      ConjList(xs) | DisjList(xs) | SetEnum(xs) | TupleLit(xs) => xs.each(visit)
+      IfThenElse(c, t, f) => {
+        visit(c)
+        visit(t)
+        visit(f)
+      }
+      CaseExpr(arms, oth) => {
+        for arm in arms {
+          visit(arm.0)
+          visit(arm.1)
+        }
+        if oth is Some(o) {
+          visit(o)
+        }
+      }
+      LetIn(defs, body) => {
+        for d in defs {
+          visit(d.body)
+        }
+        visit(body)
+      }
+      LetInst(insts, defs, body) => {
+        for inst in insts {
+          if !out.contains(inst.module_name) {
+            out.push(inst.module_name)
+          }
+          for pair in inst.subst {
+            visit(pair.1)
+          }
+        }
+        for d in defs {
+          visit(d.body)
+        }
+        visit(body)
+      }
+      ForAll(gs, body)
+      | Exists(gs, body)
+      | SetMap(body, gs)
+      | FuncDef(gs, body) => {
+        for g in gs {
+          visit(g.domain)
+        }
+        visit(body)
+      }
+      Choose(_, dom, body) | SetFilter(_, dom, body) => {
+        visit(dom)
+        visit(body)
+      }
+      RecordLit(fs) | RecordSet(fs) =>
+        for f in fs {
+          visit(f.1)
+        }
+      FuncApply(f, args) => {
+        visit(f)
+        args.each(visit)
+      }
+      Except(base, clauses) => {
+        visit(base)
+        for cl in clauses {
+          for st in cl.path {
+            if st is Index(xs) {
+              xs.each(visit)
+            }
+          }
+          visit(cl.value)
+        }
+      }
+    }
+  }
+  visit(expr)
+}
+
+///|
+/// Return all module names referenced by `EXTENDS`, top-level `INSTANCE`, and `LET ... == INSTANCE`.
+pub fn TlaModule::referenced_modules(self : TlaModule) -> Array[String] {
+  let out : Array[String] = []
+  for name in self.extends {
+    if !out.contains(name) {
+      out.push(name)
+    }
+  }
+  for inst in self.instances {
+    if !out.contains(inst.module_name) {
+      out.push(inst.module_name)
+    }
+    for pair in inst.subst {
+      collect_expr_module_refs(pair.1, out)
+    }
+  }
+  for d in self.defs {
+    collect_expr_module_refs(d.body, out)
+  }
+  for e in self.assumes {
+    collect_expr_module_refs(e, out)
+  }
+  out
+}
+
+///|
+fn collect_expr_ident_names(expr : Expr, out : Set[String]) -> Unit {
+  fn visit(e : Expr) -> Unit {
+    match e {
+      BoolLit(_)
+      | IntLit(_)
+      | StrLit(_)
+      | BuiltinSet(_)
+      | VarSlot(_)
+      | NextVarSlot(_)
+      | At => ()
+      Ident(n) => out.insert(n)
+      Call(n, args) => {
+        out.insert(n)
+        args.each(visit)
+      }
+      QualifiedCall(segs) => {
+        let flat = flatten_qualified_call(segs)
+        match flat {
+          Ident(n) => out.insert(n)
+          Call(n, _) => out.insert(n)
+          _ => ()
+        }
+        for seg in segs {
+          seg.1.each(visit)
+        }
+      }
+      ProfileBranch(_, inner)
+      | Lambda(_, inner)
+      | Unary(_, inner)
+      | RecordField(inner, _)
+      | TemporalQuant(_, _, inner) => visit(inner)
+      Bin(_, a, b) | FuncSet(a, b) | StutterAction(a, b) | Fairness(_, a, b) => {
+        visit(a)
+        visit(b)
+      }
+      ConjList(xs) | DisjList(xs) | SetEnum(xs) | TupleLit(xs) => xs.each(visit)
+      IfThenElse(c, t, f) => {
+        visit(c)
+        visit(t)
+        visit(f)
+      }
+      CaseExpr(arms, oth) => {
+        for arm in arms {
+          visit(arm.0)
+          visit(arm.1)
+        }
+        if oth is Some(o) {
+          visit(o)
+        }
+      }
+      LetIn(defs, body) => {
+        for d in defs {
+          visit(d.body)
+        }
+        visit(body)
+      }
+      LetInst(insts, defs, body) => {
+        for inst in insts {
+          for pair in inst.subst {
+            visit(pair.1)
+          }
+        }
+        for d in defs {
+          visit(d.body)
+        }
+        visit(body)
+      }
+      ForAll(gs, body)
+      | Exists(gs, body)
+      | SetMap(body, gs)
+      | FuncDef(gs, body) => {
+        for g in gs {
+          visit(g.domain)
+        }
+        visit(body)
+      }
+      Choose(_, dom, body) | SetFilter(_, dom, body) => {
+        visit(dom)
+        visit(body)
+      }
+      RecordLit(fs) | RecordSet(fs) =>
+        for f in fs {
+          visit(f.1)
+        }
+      FuncApply(f, args) => {
+        visit(f)
+        args.each(visit)
+      }
+      Except(base, clauses) => {
+        visit(base)
+        for cl in clauses {
+          for st in cl.path {
+            if st is Index(xs) {
+              xs.each(visit)
+            }
+          }
+          visit(cl.value)
+        }
+      }
+    }
+  }
+  visit(expr)
 }
 
 ///|
@@ -206,6 +468,42 @@ fn subst_instance_expr(
         None => Call(name, nargs)
       }
     }
+    QualifiedCall(segments) => {
+      let nsegs = segments.map(seg => {
+        (
+          seg.0,
+          seg.1.map(a => {
+            subst_instance_expr(
+              a, subst_map, op_rename, inst_param_exprs, bound, fresh,
+            )
+          }),
+        )
+      })
+      let flat = flatten_qualified_call(nsegs)
+      match flat {
+        Ident(name) =>
+          if op_rename.get(name) is Some(qname) {
+            if inst_param_exprs.is_empty() {
+              Ident(qname)
+            } else {
+              Call(qname, inst_param_exprs.copy())
+            }
+          } else {
+            QualifiedCall(nsegs)
+          }
+        Call(name, nargs) =>
+          if op_rename.get(name) is Some(qname) {
+            let combined = inst_param_exprs.copy()
+            for a in nargs {
+              combined.push(a)
+            }
+            Call(qname, combined)
+          } else {
+            QualifiedCall(nsegs)
+          }
+        _ => QualifiedCall(nsegs)
+      }
+    }
     // Keep prime outside the substituted expression. A call may read state
     // in its body even when every argument is constant. UNCHANGED likewise
     // compares whole expressions; only the solver decomposes assignments.
@@ -313,6 +611,52 @@ fn subst_instance_expr(
         ),
       )
     }
+    LetInst(insts, defs, body) => {
+      let nested = bound.copy()
+      let names = defs.map(d => fresh.bind(nested, d.name))
+      let rewritten_insts = insts.map(inst => {
+        let scope = nested.copy()
+        let params = inst.params.map(name => fresh.bind(scope, name))
+        let subst = inst.subst.map(pair => {
+          (
+            pair.0,
+            subst_instance_expr(
+              pair.1,
+              subst_map,
+              op_rename,
+              inst_param_exprs,
+              scope,
+              fresh,
+            ),
+          )
+        })
+        { ..inst, params, subst, }
+      })
+      let rewritten : Array[OpDef] = []
+      for i, d in defs {
+        let scope = nested.copy()
+        let params = d.params.map(name => fresh.bind(scope, name))
+        let body = subst_instance_expr(
+          d.body,
+          subst_map,
+          op_rename,
+          inst_param_exprs,
+          scope,
+          fresh,
+        )
+        let operator_params = d.operator_params.map(pair => {
+          (scope[pair.0], pair.1)
+        })
+        rewritten.push({ ..d, name: names[i], params, operator_params, body, })
+      }
+      LetInst(
+        rewritten_insts,
+        rewritten,
+        subst_instance_expr(
+          body, subst_map, op_rename, inst_param_exprs, nested, fresh,
+        ),
+      )
+    }
     ForAll(gs, body) => {
       let (groups, scope) = rename_groups(gs)
       ForAll(
@@ -326,6 +670,17 @@ fn subst_instance_expr(
       let (groups, scope) = rename_groups(gs)
       Exists(
         groups,
+        subst_instance_expr(
+          body, subst_map, op_rename, inst_param_exprs, scope, fresh,
+        ),
+      )
+    }
+    TemporalQuant(universal, vars, body) => {
+      let scope = bound.copy()
+      let renamed_vars = vars.map(v => fresh.bind(scope, v))
+      TemporalQuant(
+        universal,
+        renamed_vars,
         subst_instance_expr(
           body, subst_map, op_rename, inst_param_exprs, scope, fresh,
         ),
@@ -524,7 +879,341 @@ pub fn expand_instances(
   main_mod : TlaModule,
   library_mods : Map[String, TlaModule],
 ) -> TlaModule raise TlaError {
-  expand_instances_path(main_mod, library_mods, [], { next: 0, }, Map([]))
+  expand_instances_path(main_mod, library_mods, [], { next: 0, }, Map([])).0
+}
+
+///|
+fn remove_alias_arities(
+  arities : Map[String, Int32],
+  alias_name : String,
+) -> Unit {
+  let prefix = "\{alias_name}!"
+  let to_remove : Array[String] = []
+  for k, _ in arities {
+    if k == alias_name || k.has_prefix(prefix) {
+      to_remove.push(k)
+    }
+  }
+  for k in to_remove {
+    arities.remove(k)
+  }
+}
+
+///|
+fn expand_single_instance(
+  inst : InstanceDecl,
+  library_mods : Map[String, TlaModule],
+  path : Array[String],
+  fresh : InstanceNames,
+  extended : Map[String, (TlaModule, Map[String, Int32])],
+  inst_arities : Map[String, Int32],
+) -> (Array[OpDef], Map[String, Int32]) raise TlaError {
+  if is_standard_module(inst.module_name) &&
+    (
+      !is_extension_module(inst.module_name) ||
+      !library_mods.contains(inst.module_name)
+    ) &&
+    inst.alias_name is None &&
+    inst.subst.is_empty() {
+    return ([], Map([]))
+  }
+  if path.contains(inst.module_name) {
+    let cycle = path.copy()
+    cycle.push(inst.module_name)
+    let chain = cycle.join(" -> ")
+    raise CheckError("cyclic INSTANCE: \{chain}")
+  }
+  let target_raw = match library_mods.get(inst.module_name) {
+    Some(m) => m
+    None =>
+      raise CheckError(
+        "INSTANCE module '\{inst.module_name}' not found (provide it in the same file or alongside the main .tla file)",
+      )
+  }
+  let (target, target_arities) = expand_instances_path(
+    target_raw, library_mods, path, fresh, extended,
+  )
+
+  fresh.next += 1
+  let inst_id = fresh.next
+
+  let subst_map : Map[String, Expr] = Map([])
+  for pair in inst.subst {
+    let rhs = expand_expr_instances(
+      pair.1,
+      library_mods,
+      path,
+      fresh,
+      extended,
+      inst_arities,
+    )
+    subst_map[pair.0] = rhs
+  }
+
+  let op_rename : Map[String, String] = Map([])
+  let exported_arities : Map[String, Int32] = Map([])
+  match inst.alias_name {
+    Some(al) => {
+      exported_arities[al] = inst.params.length()
+      for k, v in target_arities {
+        exported_arities["\{al}!\{k}"] = v
+      }
+      for d in target.defs {
+        op_rename[d.name] = if d.is_local {
+          "$instance$\{inst_id}$\{d.name}"
+        } else {
+          "\{al}!\{d.name}"
+        }
+      }
+    }
+    None => {
+      for k, v in target_arities {
+        exported_arities[k] = v
+      }
+      for d in target.defs {
+        if d.is_local {
+          op_rename[d.name] = "$instance$\{inst_id}$\{d.name}"
+        }
+      }
+    }
+  }
+
+  let inst_param_exprs : Array[Expr] = inst.params.map(p => Ident(p))
+  let out : Array[OpDef] = []
+  for d in target.defs {
+    let exported_name = match op_rename.get(d.name) {
+      Some(qn) => qn
+      None => d.name
+    }
+    let combined_params = inst.params.copy()
+    let bound : Map[String, String] = Map([])
+    for p in d.params {
+      combined_params.push(fresh.bind(bound, p))
+    }
+    let new_body = subst_instance_expr(
+      d.body,
+      subst_map,
+      op_rename,
+      inst_param_exprs,
+      bound,
+      fresh,
+    )
+    out.push({
+      name: exported_name,
+      params: combined_params,
+      operator_params: d.operator_params.map(pair => (bound[pair.0], pair.1)),
+      body: new_body,
+      is_local: inst.is_local || d.is_local,
+    })
+  }
+  (out, exported_arities)
+}
+
+///|
+fn expand_expr_instances(
+  expr : Expr,
+  library_mods : Map[String, TlaModule],
+  path : Array[String],
+  fresh : InstanceNames,
+  extended : Map[String, (TlaModule, Map[String, Int32])],
+  inst_arities : Map[String, Int32],
+) -> Expr raise TlaError {
+  fn ex(e : Expr) -> Expr raise TlaError {
+    expand_expr_instances(e, library_mods, path, fresh, extended, inst_arities)
+  }
+  fn ex_groups(groups : Array[BoundGroup]) -> Array[BoundGroup] raise TlaError {
+    let out : Array[BoundGroup] = []
+    for g in groups {
+      out.push({ ..g, domain: ex(g.domain), })
+    }
+    out
+  }
+  match expr {
+    BoolLit(_)
+    | IntLit(_)
+    | StrLit(_)
+    | BuiltinSet(_)
+    | Ident(_)
+    | VarSlot(_)
+    | NextVarSlot(_)
+    | At => expr
+    ProfileBranch(id, e) => ProfileBranch(id, ex(e))
+    Call(name, args) => Call(name, args.map(ex))
+    QualifiedCall(segments) => {
+      let expanded_segs : Array[(String, Array[Expr])] = []
+      for seg in segments {
+        expanded_segs.push((seg.0, seg.1.map(ex)))
+      }
+      let prefix_buf = StringBuilder()
+      for i = 0; i < expanded_segs.length() - 1; i = i + 1 {
+        if i > 0 {
+          prefix_buf.write_char('!')
+        }
+        prefix_buf.write_string(expanded_segs[i].0)
+        let prefix = prefix_buf.to_string()
+        if inst_arities.get(prefix) is Some(expected) {
+          let got = expanded_segs[i].1.length()
+          if got != expected {
+            raise CheckError(
+              "instance '\{prefix}' expects \{expected} args, got \{got}",
+            )
+          }
+        }
+      }
+      flatten_qualified_call(expanded_segs)
+    }
+    Lambda(params, body) => Lambda(params, ex(body))
+    Unary(op, e) => Unary(op, ex(e))
+    Bin(op, a, b) => Bin(op, ex(a), ex(b))
+    ConjList(xs) => ConjList(xs.map(ex))
+    DisjList(xs) => DisjList(xs.map(ex))
+    IfThenElse(c, t, e) => IfThenElse(ex(c), ex(t), ex(e))
+    CaseExpr(arms, oth) => {
+      let narms : Array[(Expr, Expr)] = []
+      for arm in arms {
+        narms.push((ex(arm.0), ex(arm.1)))
+      }
+      let noth = match oth {
+        Some(o) => Some(ex(o))
+        None => None
+      }
+      CaseExpr(narms, noth)
+    }
+    LetIn(defs, body) => {
+      let ndefs : Array[OpDef] = []
+      for d in defs {
+        ndefs.push({ ..d, body: ex(d.body), })
+      }
+      LetIn(ndefs, ex(body))
+    }
+    LetInst(local_insts, local_defs, body) => {
+      let scoped_arities = inst_arities.copy()
+      let seen_aliases : Set[String] = Set([])
+      let raw_inst_defs : Array[OpDef] = []
+      for inst in local_insts {
+        if inst.alias_name is Some(al) {
+          if seen_aliases.contains(al) {
+            raise CheckError("duplicate local INSTANCE alias '\{al}' in LET")
+          }
+          seen_aliases.insert(al)
+        }
+        let (inst_defs, new_arities) = expand_single_instance(
+          inst, library_mods, path, fresh, extended, scoped_arities,
+        )
+        if inst.alias_name is Some(al) {
+          remove_alias_arities(scoped_arities, al)
+        }
+        for k, v in new_arities {
+          scoped_arities[k] = v
+        }
+        for d in inst_defs {
+          raw_inst_defs.push(d)
+        }
+      }
+      let expanded_local_defs : Array[OpDef] = []
+      for d in local_defs {
+        expanded_local_defs.push({
+          ..d,
+          body: expand_expr_instances(
+            d.body,
+            library_mods,
+            path,
+            fresh,
+            extended,
+            scoped_arities,
+          ),
+        })
+      }
+      let expanded_body = expand_expr_instances(
+        body, library_mods, path, fresh, extended, scoped_arities,
+      )
+      // Retain only the local instance definitions reachable from the LET block.
+      let inst_def_map : Map[String, OpDef] = Map([])
+      for d in raw_inst_defs {
+        inst_def_map[d.name] = d
+      }
+      let seeds : Set[String] = Set([])
+      collect_expr_ident_names(expanded_body, seeds)
+      for d in expanded_local_defs {
+        collect_expr_ident_names(d.body, seeds)
+      }
+      let reachable : Set[String] = Set([])
+      let queue : Array[String] = []
+      for s in seeds {
+        queue.push(s)
+      }
+      let mut qidx = 0
+      while qidx < queue.length() {
+        let cur = queue[qidx]
+        qidx += 1
+        if reachable.contains(cur) {
+          continue
+        }
+        if inst_def_map.get(cur) is Some(d) {
+          reachable.insert(cur)
+          let refs : Set[String] = Set([])
+          collect_expr_ident_names(d.body, refs)
+          for r in refs {
+            if !reachable.contains(r) {
+              queue.push(r)
+            }
+          }
+        }
+      }
+      let final_defs : Array[OpDef] = []
+      for d in raw_inst_defs {
+        if reachable.contains(d.name) {
+          final_defs.push(d)
+        }
+      }
+      for d in expanded_local_defs {
+        final_defs.push(d)
+      }
+      LetIn(final_defs, expanded_body)
+    }
+    ForAll(gs, body) => ForAll(ex_groups(gs), ex(body))
+    Exists(gs, body) => Exists(ex_groups(gs), ex(body))
+    TemporalQuant(u, vs, body) => TemporalQuant(u, vs, ex(body))
+    Choose(pat, dom, body) => Choose(pat, ex(dom), ex(body))
+    SetEnum(xs) => SetEnum(xs.map(ex))
+    SetFilter(pat, dom, body) => SetFilter(pat, ex(dom), ex(body))
+    SetMap(body, gs) => SetMap(ex(body), ex_groups(gs))
+    TupleLit(xs) => TupleLit(xs.map(ex))
+    RecordLit(fs) => {
+      let out : Array[(String, Expr)] = []
+      for f in fs {
+        out.push((f.0, ex(f.1)))
+      }
+      RecordLit(out)
+    }
+    RecordSet(fs) => {
+      let out : Array[(String, Expr)] = []
+      for f in fs {
+        out.push((f.0, ex(f.1)))
+      }
+      RecordSet(out)
+    }
+    FuncDef(gs, body) => FuncDef(ex_groups(gs), ex(body))
+    FuncSet(d, c) => FuncSet(ex(d), ex(c))
+    FuncApply(f, args) => FuncApply(ex(f), args.map(ex))
+    RecordField(r, fld) => RecordField(ex(r), fld)
+    Except(base, clauses) => {
+      let nclauses : Array[ExceptClause] = []
+      for cl in clauses {
+        let npath : Array[ExceptStep] = []
+        for st in cl.path {
+          match st {
+            Index(xs) => npath.push(Index(xs.map(ex)))
+            Field(f) => npath.push(Field(f))
+          }
+        }
+        nclauses.push({ path: npath, value: ex(cl.value), })
+      }
+      Except(ex(base), nclauses)
+    }
+    StutterAction(a, v) => StutterAction(ex(a), ex(v))
+    Fairness(k, v, a) => Fairness(k, ex(v), ex(a))
+  }
 }
 
 ///|
@@ -533,8 +1222,8 @@ fn expand_instances_path(
   library_mods : Map[String, TlaModule],
   path : Array[String],
   fresh : InstanceNames,
-  extended : Map[String, TlaModule],
-) -> TlaModule raise TlaError {
+  extended : Map[String, (TlaModule, Map[String, Int32])],
+) -> (TlaModule, Map[String, Int32]) raise TlaError {
   path.push(main_mod.name)
   let extends : Array[String] = []
   let constants = main_mod.constants.copy()
@@ -543,6 +1232,8 @@ fn expand_instances_path(
   let assumes : Array[Expr] = []
   let expanded_defs : Array[OpDef] = []
   let inherited_defs : Map[String, OpDef] = Map([])
+  let inst_arities : Map[String, Int32] = Map([])
+  let exported_arities : Map[String, Int32] = Map([])
   for name in main_mod.extends {
     if is_standard_module(name) &&
       (!is_extension_module(name) || !library_mods.contains(name)) {
@@ -556,15 +1247,15 @@ fn expand_instances_path(
       cycle.push(name)
       raise CheckError("cyclic EXTENDS: \{cycle.join(" -> ")}")
     }
-    let target = match extended.get(name) {
-      Some(m) => m
+    let (target, target_arities) = match extended.get(name) {
+      Some(pair) => pair
       None => {
         guard library_mods.get(name) is Some(raw) else {
           raise CheckError(
             "unsupported EXTENDS module '\{name}' in '\{main_mod.name}' (provide it in the same file or alongside the main .tla file)",
           )
         }
-        let expanded = expand_instances_path(
+        let (expanded, exp_arities) = expand_instances_path(
           raw, library_mods, path, fresh, extended,
         )
         let rename : Map[String, String] = Map([])
@@ -597,9 +1288,14 @@ fn expand_instances_path(
             assumes: expanded.assumes.map(e => rewrite(e, Map([]))),
           }
         }
-        extended[name] = exported
-        exported
+        let entry = (exported, exp_arities)
+        extended[name] = entry
+        entry
       }
+    }
+    for k, v in target_arities {
+      inst_arities[k] = v
+      exported_arities[k] = v
     }
     for std in target.extends {
       if !extends.contains(std) {
@@ -641,121 +1337,80 @@ fn expand_instances_path(
     }
   }
 
-  let mut inst_counter = 0
-
+  let pending_inst_defs : Array[(InstanceDecl, Array[OpDef])] = []
   for inst in main_mod.instances {
-    if is_standard_module(inst.module_name) &&
-      (
-        !is_extension_module(inst.module_name) ||
-        !library_mods.contains(inst.module_name)
-      ) &&
-      inst.alias_name is None &&
-      inst.subst.is_empty() {
-      continue
-    }
-    inst_counter += 1
-    if path.contains(inst.module_name) {
-      let cycle = path.copy()
-      cycle.push(inst.module_name)
-      let chain = cycle.join(" -> ")
-      raise CheckError("cyclic INSTANCE: \{chain}")
-    }
-    let target_raw = match library_mods.get(inst.module_name) {
-      Some(m) => m
-      None =>
-        raise CheckError(
-          "INSTANCE module '\{inst.module_name}' not found (provide it in the same file or alongside the main .tla file)",
-        )
-    }
-    let target = expand_instances_path(
-      target_raw, library_mods, path, fresh, extended,
+    let (inst_defs, new_arities) = expand_single_instance(
+      inst, library_mods, path, fresh, extended, inst_arities,
     )
-
-    let subst_map : Map[String, Expr] = Map([])
-    for pair in inst.subst {
-      subst_map[pair.0] = pair.1
-    }
-
-    let op_rename : Map[String, String] = Map([])
-    match inst.alias_name {
-      Some(al) =>
-        for d in target.defs {
-          op_rename[d.name] = if d.is_local {
-            "$instance$\{inst_counter}$\{d.name}"
-          } else {
-            "\{al}!\{d.name}"
-          }
-        }
-      None =>
-        for d in target.defs {
-          if d.is_local {
-            op_rename[d.name] = "$instance$\{inst_counter}$\{d.name}"
-          }
-        }
-    }
-
-    let inst_param_exprs : Array[Expr] = inst.params.map(p => Ident(p))
-    for d in target.defs {
-      let exported_name = match op_rename.get(d.name) {
-        Some(qn) => qn
-        None => d.name
+    for k, v in new_arities {
+      inst_arities[k] = v
+      if !inst.is_local {
+        exported_arities[k] = v
       }
-      let combined_params = inst.params.copy()
-      let bound : Map[String, String] = Map([])
-      for p in d.params {
-        combined_params.push(fresh.bind(bound, p))
-      }
-      let new_body = subst_instance_expr(
-        d.body,
-        subst_map,
-        op_rename,
-        inst_param_exprs,
-        bound,
-        fresh,
-      )
-      // An unnamed instance can expose the same nullary definition already
-      // declared in the caller, as in the annotated EWD426 model.
-      if inst.alias_name is None &&
-        combined_params.is_empty() &&
-        main_mod.defs
-        .iter()
-        .any(own => {
-          own.name == exported_name &&
-          own.params.is_empty() &&
-          own.body == new_body
-        }) {
-        continue
-      }
-      expanded_defs.push({
-        name: exported_name,
-        params: combined_params,
-        operator_params: d.operator_params.map(pair => (bound[pair.0], pair.1)),
-        body: new_body,
-        is_local: inst.is_local || d.is_local,
-      })
     }
+    pending_inst_defs.push((inst, inst_defs))
   }
 
+  let own_defs : Array[OpDef] = []
   for d in main_mod.defs {
     if inherited_defs.contains(d.name) {
       raise CheckError(
         "operator '\{d.name}' already inherited in '\{main_mod.name}'",
       )
     }
+    own_defs.push({
+      ..d,
+      body: expand_expr_instances(
+        d.body,
+        library_mods,
+        path,
+        fresh,
+        extended,
+        inst_arities,
+      ),
+    })
+  }
+
+  for pair in pending_inst_defs {
+    let (inst, inst_defs) = pair
+    for d in inst_defs {
+      // An unnamed instance can expose the same nullary definition already
+      // declared in the caller, as in the annotated EWD426 model.
+      if inst.alias_name is None &&
+        d.params.is_empty() &&
+        own_defs
+        .iter()
+        .any(own => {
+          own.name == d.name && own.params.is_empty() && own.body == d.body
+        }) {
+        continue
+      }
+      expanded_defs.push(d)
+    }
+  }
+
+  for d in own_defs {
     expanded_defs.push(d)
   }
   for e in main_mod.assumes {
-    assumes.push(e)
+    assumes.push(
+      expand_expr_instances(
+        e, library_mods, path, fresh, extended, inst_arities,
+      ),
+    )
   }
   ignore(path.pop())
-  {
-    ..main_mod,
-    extends,
-    constants,
-    operator_constants,
-    variables,
-    assumes,
-    instances: [],
-    defs: expanded_defs,
-  }
+  (
+    {
+      ..main_mod,
+      extends,
+      constants,
+      operator_constants,
+      variables,
+      assumes,
+      instances: [],
+      defs: expanded_defs,
+    },
+    exported_arities,
+  )
 }

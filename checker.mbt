@@ -493,6 +493,16 @@ fn StateSolver::solve(
       visit(0, ps)
     }
     LetIn(defs, body) => self.solve(ctx.with_local_ops(defs), body, ps, emit)
+    LetInst(_, _, _) =>
+      raise EvalError(
+        "local INSTANCE requires module expansion via expand_instances",
+      )
+    TemporalQuant(universal, _, _) => {
+      let sym = if universal { "\\AA" } else { "\\EE" }
+      raise EvalError("temporal quantifier '\{sym}' is unsupported")
+    }
+    QualifiedCall(segments) =>
+      self.solve(ctx, flatten_qualified_call(segments), ps, emit)
     IfThenElse(cond, then_e, else_e) => {
       let selected = Some(
         expect_bool(eval_expr(ctx, cond), "action IF condition"),
@@ -530,21 +540,27 @@ fn StateSolver::solve(
       !ps.keep_unchanged(ctx, curr, target) || emit(ps)
     }
     Ident(name) =>
-      match ctx.lookup_op(name) {
-        Some(op) if op.params.is_empty() &&
-          !ctx.locals.contains(name) &&
-          !ctx.consts.contains(name) &&
-          !ctx.var_index.contains(name) => {
-          let labeled = if !self.is_init &&
-            ps.action is Unnamed &&
-            name != self.top_next_name {
-            { ..ps, action: Named(name), }
-          } else {
-            ps
+      if !ctx.locals.contains(name) &&
+        ctx.local_ops.get(name) is Some(op) &&
+        op.params.is_empty() {
+        self.solve({ ..ctx, depth: ctx.depth + 1, }, op.body, ps, emit)
+      } else {
+        match ctx.lookup_op(name) {
+          Some(op) if op.params.is_empty() &&
+            !ctx.locals.contains(name) &&
+            !ctx.consts.contains(name) &&
+            !ctx.var_index.contains(name) => {
+            let labeled = if !self.is_init &&
+              ps.action is Unnamed &&
+              name != self.top_next_name {
+              { ..ps, action: Named(name), }
+            } else {
+              ps
+            }
+            self.solve({ ..ctx, depth: ctx.depth + 1, }, op.body, labeled, emit)
           }
-          self.solve({ ..ctx, depth: ctx.depth + 1, }, op.body, labeled, emit)
+          _ => self.solve_atomic(ctx, expr, ps, emit)
         }
-        _ => self.solve_atomic(ctx, expr, ps, emit)
       }
     Call(name, arg_exprs) => {
       if ctx.local_ops.get_arg(name) is Some(arg) && arg.definition is Some(op) {
@@ -1190,6 +1206,12 @@ fn resolve_expr_slots(
       }
     Call(name, args) =>
       Call(name, args.map(a => resolve_expr_slots(a, var_index, bound)))
+    QualifiedCall(segments) =>
+      QualifiedCall(
+        segments.map(seg => {
+          (seg.0, seg.1.map(a => resolve_expr_slots(a, var_index, bound)))
+        }),
+      )
     Lambda(params, body) =>
       Lambda(
         params,
@@ -1236,6 +1258,32 @@ fn resolve_expr_slots(
         resolve_expr_slots(body, var_index, nb),
       )
     }
+    LetInst(insts, defs, body) => {
+      let names : Array[String] = defs.map(d => d.name)
+      let nb = extend_bound(bound, names)
+      LetInst(
+        insts.map(inst => {
+          let ib = extend_bound(nb, inst.params)
+          {
+            ..inst,
+            subst: inst.subst.map(pair => {
+              (pair.0, resolve_expr_slots(pair.1, var_index, ib))
+            }),
+          }
+        }),
+        defs.map(d => {
+          let db = extend_bound(nb, d.params)
+          { ..d, body: resolve_expr_slots(d.body, var_index, db), }
+        }),
+        resolve_expr_slots(body, var_index, nb),
+      )
+    }
+    TemporalQuant(universal, vars, body) =>
+      TemporalQuant(
+        universal,
+        vars,
+        resolve_expr_slots(body, var_index, extend_bound(bound, vars)),
+      )
     ForAll(gs, body) => {
       let nb : Set[String] = Set([])
       for k in bound {

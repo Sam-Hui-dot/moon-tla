@@ -1,11 +1,11 @@
 # moon-tla · 12 月验收评审导览
 
-**630/630 = 569 TLA+ + 61 PlusCal**，其中 273 组 TLA+ 完整状态图匹配。当前版本为 0.9.0（含 T17），包含 [T16 精确对称约简、安全性 BFS 加速与死锁守卫诊断](conformance.md#t16)。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
+**650/650 = 589 TLA+ + 61 PlusCal**，其中 287 组 TLA+ 完整状态图匹配。当前版本为 0.9.0（`main` 分支含 [T18 局部/带参模块实例与内置运算符实参](conformance.md#t18) 及 [T16 精确对称约简、安全性 BFS 加速与死锁守卫诊断](conformance.md#t16)）。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
 
 ## 验证闭环实录：Oracle / 回归实际拦截的代表性缺陷
 
 - **T14（`525f7e2`）上游规约拼写错误。** 630 组对拍中的诊断回放沿用 `demo/verify_diagnostics.py`，在 `cf1s_folklore.ThreeCorrect` 复现上游 `cf1s_folklore` 规约中的 `nSnt1F'` 左值拼写错误和漏写 `UNCHANGED`。脚本只在临时副本改正左值，警告随之消失，仓库原文保持不变。
-- **T15–T17（`c8113f9` / `aed3805` / `dfc8abd`）官方 TLC 严格对拍与回归。** 630/630 组使用官方 Java TLC v1.7.4 对拍，其中 273 组完整状态图逐边比对。`liveness_wbtest.mbt` 与 `demo/verify_tlc.py` 的回归覆盖 `VIEW` 下并行边的序数与公平性、约束剔除边后 `ENABLED` 的存在性语义、对称轨道规范化，以及 PlusCal 原文现场翻译的一致性。
+- **T15–T18 官方 TLC 严格对拍与回归。** 650/650 组使用官方 Java TLC v1.7.4 对拍，其中 287 组完整状态图逐边比对。T18 打通了 `LET Alias == INSTANCE ...`、内置运算符作为高阶实参、嵌套带参数模块实例与内嵌子模块，接入 `MCCheckpointCoordination`、`MCKVsnap` 与 `MC_HDiskSynod` 共 20 组（含 14 组完整状态图与 1 组 13 状态 `SafetyInvariant` 反例），同时在 `t18_test.mbt` / `t18_wbtest.mbt` 固化了词法遮蔽、分段元数校验和循环实例拒绝回归。`liveness_wbtest.mbt` 与 `demo/verify_tlc.py` 的回归覆盖 `VIEW` 下并行边的序数与公平性、约束剔除边后 `ENABLED` 的存在性语义、对称轨道规范化，以及 PlusCal 原文现场翻译的一致性。
 - **T16/T17 缺陷守卫。** `t16_test.mbt`、`deadlock.mbt`、`liveness_wbtest.mbt` 和 `demo/verify_tlc.py` 对死锁守卫、互斥竞态反例、活性回环和逐边对拍进行逐态确认。
 
 ## 30 秒本地验收
@@ -26,13 +26,13 @@
 
 | 核验项 | 可复核结果 |
 | --- | --- |
-| [Java TLC v1.7.4](../demo/verify_tlc.py) 单 worker | 569/569 组判定、唯一态、生成态和深度一致。含 105 个上游入口的 538 组配置，MCCRDT 有 1 组使用有限等价 Java 参考关系。 |
+| [Java TLC v1.7.4](../demo/verify_tlc.py) 单 worker | 589/589 组判定、唯一态、生成态和深度一致。含 108 个上游入口的 558 组配置，MCCRDT 有 1 组使用有限等价 Java 参考关系。 |
 | [官方 `pcal.trans` 现场翻译](conformance.md#3-pluscal-端到端对拍) | 11 个算法，61/61 组四路判定一致。上游预译、官方新译、MoonBit 新译均交给 TLC，MoonBit 新译也交给本机引擎。 |
-| [完整图清单](../demo/oracle_cases.json) | 273/273 组 TLA+ 和另 6 组 PlusCal 逐项比较状态赋值、初态和有向边。含 [T11 的 10 组精化检查](conformance.md#t11-refinement)，其中 EWD840 的 N=4 有 1,566 个状态、1,024 个初态和 9,928 条边。 |
-| [CI 双分片](conformance.md#ci-分片) | 两片各 315 组。第一片 285 组 TLA+、30 组 PlusCal，第二片 284 组 TLA+、31 组 PlusCal。分别含 137、136 组 TLA+ 完整图。 |
+| [完整图清单](../demo/oracle_cases.json) | 287/287 组 TLA+ 和另 6 组 PlusCal 逐项比较状态赋值、初态和有向边。含 [T11 的 10 组精化检查](conformance.md#t11-refinement) 与 [T18 的 14 组工业协议完整图](conformance.md#t18)，其中 EWD840 的 N=4 有 1,566 个状态、1,024 个初态和 9,928 条边。 |
+| [CI 双分片](conformance.md#ci-分片) | 两片各 325 组。第一片 295 组 TLA+、30 组 PlusCal，第二片 294 组 TLA+、31 组 PlusCal。分别含 144、143 组 TLA+ 完整图。 |
 | [Studio 烟测](../demo/build_web.py) | CI 独立构建 JS，在 Node.js 中逐项检查 27 个预设（26 个模型检验、1 个仿真），覆盖 SVG、五类因果诊断、Action Coverage 与 ITF 回放。 |
 
-624 组（565 组 TLA+、59 组 PlusCal）的搜索计数和见证指标完全一致。[其余 6 组](../demo/verify_tlc.py) 判定一致，其中 5 组允许不同的有效回环，N-Queens 的 `NoSolutions` 搜索前缀不同，四路均找到 5 状态最短反例。
+644 组（585 组 TLA+、59 组 PlusCal）的搜索计数和见证指标完全一致。[其余 6 组](../demo/verify_tlc.py) 判定一致，其中 5 组允许不同的有效回环，N-Queens 的 `NoSolutions` 搜索前缀不同，四路均找到 5 状态最短反例。
 
 ### 本机无头 Playwright 验证
 
@@ -72,7 +72,7 @@ moon run --target native cmd/main -- simulate demo/specs/TwoPhaseBuggy.tla \
   --coverage --format json --itf-out bug.itf.json --exit-zero
 ```
 
-[专项回归](../demo/test_t12.py) 用原配置复现末态违例，再保留类型不变量复验整条路径。它还将高阶折叠与固定的 CommunityModules 原文交给 Java TLC 对照。专项测试独立于 630 组对拍。仿真通过只能说明采样范围内未发现错误。
+[专项回归](../demo/test_t12.py) 用原配置复现末态违例，再保留类型不变量复验整条路径。它还将高阶折叠与固定的 CommunityModules 原文交给 Java TLC 对照。专项测试独立于 650 组对拍。仿真通过只能说明采样范围内未发现错误。
 
 ### T16 · 同机基准
 

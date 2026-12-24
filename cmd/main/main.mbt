@@ -88,16 +88,10 @@ async fn load_module_dependencies(
   let pending : Array[String] = []
   fn add_module(m : @moon-tla.TlaModule) -> Unit {
     lib_mods[m.name] = m
-    for name in m.extends {
+    for name in m.referenced_modules() {
       if !@moon-tla.is_standard_module(name) ||
         @moon-tla.is_extension_module(name) {
         pending.push(name)
-      }
-    }
-    for inst in m.instances {
-      if !@moon-tla.is_standard_module(inst.module_name) ||
-        @moon-tla.is_extension_module(inst.module_name) {
-        pending.push(inst.module_name)
       }
     }
   }

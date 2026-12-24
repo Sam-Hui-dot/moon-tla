@@ -22,7 +22,8 @@ fn expr_contains_temporal(ctx : EvalCtx, expr : Expr, depth : Int32) -> Bool {
     Unary(Always, _)
     | Unary(Eventually, _)
     | Bin(LeadsTo, _, _)
-    | Fairness(_, _, _) => true
+    | Fairness(_, _, _)
+    | TemporalQuant(_, _, _) => true
     Unary(_, e) => expr_contains_temporal(ctx, e, depth + 1)
     Bin(_, a, b) =>
       expr_contains_temporal(ctx, a, depth + 1) ||
@@ -127,6 +128,10 @@ fn expr_reads_next(
       })
     LetIn(defs, body) =>
       expr_reads_next(ctx.with_local_ops(defs), body, depth=depth + 1, active?)
+    LetInst(_, defs, body) =>
+      expr_reads_next(ctx.with_local_ops(defs), body, depth=depth + 1, active?)
+    TemporalQuant(_, _, body) => reads(body)
+    QualifiedCall(segments) => reads(flatten_qualified_call(segments))
     Call(name, args) =>
       args.iter().any(reads) ||
       (ctx.lookup_op(name) is Some(d) && reads_body(d))
@@ -259,6 +264,10 @@ fn LtlCompiler::to_nnf(
     }
     LetIn(defs, body) =>
       self.to_nnf(self.new_scope(ctx.with_local_ops(defs)), body, depth + 1)
+    TemporalQuant(universal, _, _) => {
+      let sym = if universal { "\\AA" } else { "\\EE" }
+      raise CheckError("temporal quantifier '\{sym}' is unsupported")
+    }
     ForAll(groups, body) | Exists(groups, body) => {
       let universal = expr is ForAll(_, _)
       let mut formula = if universal { LTrue } else { LFalse }

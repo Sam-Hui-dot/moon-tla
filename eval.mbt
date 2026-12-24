@@ -311,7 +311,12 @@ fn builtin_arity(name : String) -> Int32? {
     | "ToString"
     | "Permutations"
     | "SubBag"
-    | "TLCEval" => Some(1)
+    | "TLCEval"
+    | "$OpNot"
+    | "$OpNeg"
+    | "$OpSubset"
+    | "$OpUnion"
+    | "$OpDomain" => Some(1)
     "Append"
     | "SelectSeq"
     | "BagIn"
@@ -320,7 +325,37 @@ fn builtin_arity(name : String) -> Int32? {
     | "Assert"
     | "BagOfAll"
     | "SortSeq"
-    | "$InfixAdd" => Some(2)
+    | "$InfixAdd"
+    | "$OpSub"
+    | "$OpMul"
+    | "$OpIntDiv"
+    | "$OpMod"
+    | "$OpPow"
+    | "$OpRange"
+    | "$OpSetUnion"
+    | "$OpSetInter"
+    | "$OpSetDiff"
+    | "$OpSubsetEq"
+    | "$OpProperSubset"
+    | "$OpIn"
+    | "$OpNotIn"
+    | "$OpConcat"
+    | "$OpCross"
+    | "$OpEq"
+    | "$OpNeq"
+    | "$OpLt"
+    | "$OpLe"
+    | "$OpGt"
+    | "$OpGe"
+    | "$OpAnd"
+    | "$OpOr"
+    | "$OpImplies"
+    | "$OpIff"
+    | "$OpMapTo"
+    | "$OpMergeFunc"
+    | "$OpBagAdd"
+    | "$OpBagSubtract"
+    | "$OpBagSubset" => Some(2)
     "SubSeq" => Some(3)
     _ => extension_arity(name)
   }
@@ -674,10 +709,19 @@ fn eval_membership(
   }
   match set_expr {
     Ident(name) if !ctx.locals.contains(name) &&
-      !ctx.consts.contains(name) &&
-      !ctx.var_index.contains(name) &&
-      ctx.lookup_op(name) is Some({ params: [], body, .. }) =>
+      (
+        ctx.local_ops.get(name) is Some({ params: [], .. }) ||
+        (
+          !ctx.consts.contains(name) &&
+          !ctx.var_index.contains(name) &&
+          ctx.lookup_op(name) is Some({ params: [], .. })
+        )
+      ) => {
+      guard ctx.lookup_op(name) is Some({ params: [], body, .. }) else {
+        abort("unreachable")
+      }
       eval_membership({ ..ctx, depth: ctx.depth + 1, }, val, body)
+    }
     BuiltinSet(name) if ctx.defs.contains(name) || ctx.consts.contains(name) =>
       set_contains(expect_set(eval_expr(ctx, Ident(name)), name), val)
     BuiltinSet("BOOLEAN") =>
@@ -1178,7 +1222,46 @@ fn eval_builtin_call(
       }
       Some(make_func(out))
     }
+    "$OpNot" if args is [a] => Some(eval_expr(ctx, Unary(Not, a)))
+    "$OpNeg" if args is [a] => Some(eval_expr(ctx, Unary(Neg, a)))
+    "$OpSubset" if args is [a] => Some(eval_expr(ctx, Unary(Subset, a)))
+    "$OpUnion" if args is [a] => Some(eval_expr(ctx, Unary(Union, a)))
+    "$OpDomain" if args is [a] => Some(eval_expr(ctx, Unary(Domain, a)))
     "$InfixAdd" if args is [a, b] => Some(eval_expr(ctx, Bin(Add, a, b)))
+    "$OpSub" if args is [a, b] => Some(eval_expr(ctx, Bin(Sub, a, b)))
+    "$OpMul" if args is [a, b] => Some(eval_expr(ctx, Bin(Mul, a, b)))
+    "$OpIntDiv" if args is [a, b] => Some(eval_expr(ctx, Bin(IntDiv, a, b)))
+    "$OpMod" if args is [a, b] => Some(eval_expr(ctx, Bin(Mod, a, b)))
+    "$OpPow" if args is [a, b] => Some(eval_expr(ctx, Bin(Pow, a, b)))
+    "$OpRange" if args is [a, b] => Some(eval_expr(ctx, Bin(Range, a, b)))
+    "$OpSetUnion" if args is [a, b] => Some(eval_expr(ctx, Bin(SetUnion, a, b)))
+    "$OpSetInter" if args is [a, b] => Some(eval_expr(ctx, Bin(SetInter, a, b)))
+    "$OpSetDiff" if args is [a, b] => Some(eval_expr(ctx, Bin(SetDiff, a, b)))
+    "$OpSubsetEq" if args is [a, b] => Some(eval_expr(ctx, Bin(SubsetEq, a, b)))
+    "$OpProperSubset" if args is [a, b] =>
+      Some(eval_expr(ctx, Bin(ProperSubset, a, b)))
+    "$OpIn" if args is [a, b] => Some(eval_expr(ctx, Bin(In, a, b)))
+    "$OpNotIn" if args is [a, b] => Some(eval_expr(ctx, Bin(NotIn, a, b)))
+    "$OpConcat" if args is [a, b] => Some(eval_expr(ctx, Bin(Concat, a, b)))
+    "$OpCross" if args is [a, b] => Some(eval_expr(ctx, Bin(Cross, a, b)))
+    "$OpEq" if args is [a, b] => Some(eval_expr(ctx, Bin(Eq, a, b)))
+    "$OpNeq" if args is [a, b] => Some(eval_expr(ctx, Bin(Neq, a, b)))
+    "$OpLt" if args is [a, b] => Some(eval_expr(ctx, Bin(Lt, a, b)))
+    "$OpLe" if args is [a, b] => Some(eval_expr(ctx, Bin(Le, a, b)))
+    "$OpGt" if args is [a, b] => Some(eval_expr(ctx, Bin(Gt, a, b)))
+    "$OpGe" if args is [a, b] => Some(eval_expr(ctx, Bin(Ge, a, b)))
+    "$OpAnd" if args is [a, b] => Some(eval_expr(ctx, Bin(And, a, b)))
+    "$OpOr" if args is [a, b] => Some(eval_expr(ctx, Bin(Or, a, b)))
+    "$OpImplies" if args is [a, b] => Some(eval_expr(ctx, Bin(Implies, a, b)))
+    "$OpIff" if args is [a, b] => Some(eval_expr(ctx, Bin(Iff, a, b)))
+    "$OpMapTo" if args is [a, b] => Some(eval_expr(ctx, Bin(MapTo, a, b)))
+    "$OpMergeFunc" if args is [a, b] =>
+      Some(eval_expr(ctx, Bin(MergeFunc, a, b)))
+    "$OpBagAdd" if args is [a, b] => Some(eval_expr(ctx, Bin(BagAdd, a, b)))
+    "$OpBagSubtract" if args is [a, b] =>
+      Some(eval_expr(ctx, Bin(BagSubtract, a, b)))
+    "$OpBagSubset" if args is [a, b] =>
+      Some(eval_expr(ctx, Bin(BagSubset, a, b)))
     "TLCGet" if args.length() == 1 => {
       let argument = eval_expr(ctx, args[0])
       if argument == Str("-Dtlc2.tool.impl.Tool.cdot") {
@@ -1386,6 +1469,16 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         Some(v) => return v
         None => ()
       }
+      if !(ctx.local_ops is EmptyOps) {
+        match ctx.local_ops.get(name) {
+          Some({ params: [], body: FuncDef(_, _) as body, .. }) =>
+            return eval_expr(ctx.function_scope(name), body)
+          Some(op) if op.params.is_empty() =>
+            return eval_expr({ ..ctx, depth: ctx.depth + 1, }, op.body)
+          Some(_) => raise EvalError("operator '\{name}' requires arguments")
+          None => ()
+        }
+      }
       match ctx.consts.get(name) {
         Some(v) => return v
         None => ()
@@ -1440,9 +1533,16 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
           }
       }
     }
+    QualifiedCall(segments) => eval_expr(ctx, flatten_qualified_call(segments))
     Unary(Prime, inner) => {
       guard ctx.next is Some(ns) else {
         raise EvalError("prime operator evaluated outside action")
+      }
+      if inner is VarSlot(idx) {
+        match ns[idx] {
+          Some(v) => return v
+          None => raise EvalError("UNASSIGNED_PRIMED:slot_\{idx}")
+        }
       }
       if inner is Ident(name) &&
         !ctx.locals.contains(name) &&
@@ -1583,9 +1683,18 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     Bin(NotIn, a, b) => Bool(!eval_membership(ctx, eval_expr(ctx, a), b))
     Bin(SubsetEq, a, b) => {
       let sa = expect_set(eval_expr(ctx, a), "\\subseteq")
-      if b is BuiltinSet(name) &&
-        !ctx.defs.contains(name) &&
-        !ctx.consts.contains(name) {
+      let symbolic = match b {
+        BuiltinSet(name) =>
+          !ctx.defs.contains(name) && !ctx.consts.contains(name)
+        SetFilter(_, _, _)
+        | FuncSet(_, _)
+        | RecordSet(_)
+        | Unary(Subset | Union, _)
+        | Bin(Range | SetUnion | SetInter | SetDiff | Cross, _, _) => true
+        Call("Seq", args) => args.length() == 1 && !ctx.defs.contains("Seq")
+        _ => false
+      }
+      if symbolic {
         for x in sa {
           if !eval_membership(ctx, x, b) {
             return Bool(false)
@@ -1762,6 +1871,14 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     // LET definitions are lexical operators. Caching a state value in locals
     // freezes it across prime and across the inner transition of ENABLED.
     LetIn(local_defs, body) => eval_expr(ctx.with_local_ops(local_defs), body)
+    LetInst(_, _, _) =>
+      raise EvalError(
+        "local INSTANCE requires module expansion via expand_instances",
+      )
+    TemporalQuant(universal, _, _) => {
+      let sym = if universal { "\\AA" } else { "\\EE" }
+      raise EvalError("temporal quantifier '\{sym}' is unsupported")
+    }
     ForAll(groups, body) => {
       fn check_all(
         gi : Int32,
@@ -1948,13 +2065,17 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         }
         Tuple(vals)
       }
-      if target is Ident(name) &&
-        !ctx.locals.contains(name) &&
-        !ctx.consts.contains(name) &&
-        !ctx.var_index.contains(name) &&
-        ctx.lookup_op(name)
-        is Some({ params: [], body: FuncDef(groups, body), .. }) {
-        return apply_func_definition(ctx, name, groups, body, key)
+      if target is Ident(name) && !ctx.locals.contains(name) {
+        if ctx.local_ops.get(name)
+          is Some({ params: [], body: FuncDef(groups, body), .. }) {
+          return apply_func_definition(ctx, name, groups, body, key)
+        }
+        if !ctx.consts.contains(name) &&
+          !ctx.var_index.contains(name) &&
+          ctx.lookup_op(name)
+          is Some({ params: [], body: FuncDef(groups, body), .. }) {
+          return apply_func_definition(ctx, name, groups, body, key)
+        }
       }
       let f = eval_expr(ctx, target)
       match func_lookup(f, key) {

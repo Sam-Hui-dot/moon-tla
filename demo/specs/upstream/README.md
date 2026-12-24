@@ -1,6 +1,6 @@
 # Upstream TLA+ Examples
 
-The 191 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+The 201 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files, together with the BSD 2-Clause license in [`MCKVsnap/LICENSE`](MCKVsnap/LICENSE) for `ClientCentric.tla`. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
 
 | Local model | Path under upstream `specifications/` | Configuration |
 | --- | --- | --- |
@@ -72,9 +72,9 @@ The 191 example `.tla` files in this directory are byte-for-byte copies from [tl
 
 T5 adds 12 verbatim TLA+ files and 8 verbatim upstream configurations. The other 25 configurations vary parameters while keeping the original operators under test. Use the two FlashProtocol upstream configurations for the original parameter bounds. The new models are checked against Java TLC v1.7.4 for verdict, distinct states, generated states and depth.
 
-The tree contains 205 TLA+ files. Of these, 191 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 561 configuration files, 63 are byte-for-byte copies from Examples.
+The tree contains 215 TLA+ files. Of these, 201 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 585 configuration files, 67 are byte-for-byte copies from Examples.
 
-The TLA+ oracle covers 538 configurations across 105 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 273 configurations across T4, T7, T8, T11, T12, T13, T14, T15, T16 and T17. Local configurations select and bound operators while preserving the example sources.
+The TLA+ oracle covers 558 configurations across 108 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 287 configurations across T4, T7, T8, T11, T12, T13, T14, T15, T16, T17 and T18. Local configurations select and bound operators while preserving the example sources.
 
 The `_libraries` directory supplies pinned CommunityModules source and the proof library modules used by Java SANY. The runnable EWD998 directories include the relevant CommunityModules source alongside the example modules. [Library origins and licenses](../../../THIRD_PARTY_NOTICES.md#3-conformance-library-sources)
 
@@ -230,6 +230,16 @@ These 40 local configurations use eight unchanged Examples entries. All check te
 | `allocator/SimpleAllocator.tla` | 8 | LiveC1R2, LiveC1R3, LiveC2R1, LiveC2R2, LiveC2R3, LiveC3R1, LiveC4R1 and LiveC4R2. ClientsWillReturn, ClientsWillObtain and InfOftenSatisfied on concrete graphs. |
 | `ewd840/EWD840.tla` | 4 | 1–4 nodes. SpecWFNext with the nested action property AllNodesTerminateIfNoMessages. |
 | `GermanProtocol/GermanData.tla` | 2 | Two nodes with two or three data values. FairSpec, all seven invariants, Refinement and three request progress properties. |
+
+## T18 additions
+
+These 20 local configurations cover three new verbatim upstream protocol entries from `efba04f0a2b0bafea3959d7564c0a3d4019b1cea` (10 `.tla` files; four original upstream `.cfg` files preserved verbatim under `original/`). Fourteen concrete configurations compare the complete state graph (state valuations, initial states and distinct directed edges) against Java TLC v1.7.4; five test symmetry reduction (`SYMMETRY`); one reproduces the upstream `SafetyInvariant` counterexample via `.cfg` operator override delegating through `LET CC == INSTANCE CheckpointCoordination`. The [manifest](../../oracle_cases.json) and `T18_GRAPH_CASES` independently list them (10 runs and 7 full graphs per shard).
+
+| Local model | Path under upstream `specifications/` | Runs | Full graphs | Original `.cfg` (archived in `original/`) | Bounded configurations and checks |
+| --- | --- | ---: | ---: | --- | --- |
+| `MCCheckpointCoordination` | `CheckpointCoordination/{MCCheckpointCoordination,CheckpointCoordination}.tla` | 8 | 4 | `MCCheckpointCoordination.cfg`, `MCCheckpointCoordinationFailure.cfg` | 2 nodes, Majority=2. `N2L1`, `N2L1Override`, `N2L2`, `N2L2Override` concrete safety graphs; `N2L1Sym`, `N2L2Sym`, `N2L2OverrideSym` with `NodeSymmetry`; `N2L3Failure` (MaxLog=3) reproducing the `SafetyInvariant` violation (13-state counterexample). Override configs use `ShouldReplaceLease <- IncorrectlyOptimizedShouldReplaceLease` (exercising `LET CC == INSTANCE CheckpointCoordination`). |
+| `MCKVsnap` | `KeyValueStore/{MCKVsnap,KVsnap,ClientCentric,Util}.tla` + `LICENSE` | 6 | 4 | `MCKVsnap.cfg` | `K1T2`, `K1T3`, `K2T1` and `K2T2` concrete models checking `TypeOK`, `SnapshotIsolation`, `Termination` (and `Serialization` on single-key or single-tx models), exercising `ReduceSet(\intersect, ...)` in `Util.tla` and `INSTANCE ClientCentric`. `K1T3Sym` and `K2T2Sym` check safety under `TxIdSymmetric`. (`ClientCentric.tla` is under BSD 2-Clause, preserved in `MCKVsnap/LICENSE`.) |
+| `MC_HDiskSynod` | `diskpaxos/{MC_HDiskSynod,HDiskSynod,DiskSynod,Synod}.tla` | 6 | 6 | `MC_HDiskSynod.cfg` | `N1D1I1B1`, `N1D1I1B2`, `N1D1I1B3`, `N1D1I2B1`, `N1D1I2B2` and `N2D2I1B1` concrete safety models checking `HInv1..HInv4` and `HInv6`, exercising nested `MODULE Inner`, parameterized `IS(chosen, allInput) == INSTANCE Inner`, and `\EE` parsing in `Synod.tla`. |
 
 ## Fresh PlusCal translations
 

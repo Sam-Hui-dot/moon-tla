@@ -197,6 +197,7 @@ pub(all) enum Expr {
   NextVarSlot(Int32)
   At
   Call(String, Array[Expr])
+  QualifiedCall(Array[(String, Array[Expr])])
   Lambda(Array[String], Expr)
   Unary(UnaryOp, Expr)
   Bin(BinOp, Expr, Expr)
@@ -205,8 +206,10 @@ pub(all) enum Expr {
   IfThenElse(Expr, Expr, Expr)
   CaseExpr(Array[(Expr, Expr)], Expr?)
   LetIn(Array[OpDef], Expr)
+  LetInst(Array[InstanceDecl], Array[OpDef], Expr)
   ForAll(Array[BoundGroup], Expr)
   Exists(Array[BoundGroup], Expr)
+  TemporalQuant(Bool, Array[String], Expr)
   Choose(BoundPat, Expr, Expr)
   SetEnum(Array[Expr])
   SetFilter(BoundPat, Expr, Expr)

@@ -200,9 +200,15 @@ T17_GRAPH_CASES = {
     *(f"upstream/EWD840.{tag}" for tag in ("NoMessagesN1", "NoMessagesN2", "NoMessagesN3", "NoMessagesN4")),
     *(f"upstream/GermanData.{tag}" for tag in ("N2D2", "N2D3")),
 }
+T18_MODELS = ("MCCheckpointCoordination", "MCKVsnap", "MC_HDiskSynod")
+T18_GRAPH_CASES = {
+    *(f"upstream/MCCheckpointCoordination.{tag}" for tag in ("N2L1", "N2L1Override", "N2L2", "N2L2Override")),
+    *(f"upstream/MCKVsnap.{tag}" for tag in ("K1T2", "K1T3", "K2T1", "K2T2")),
+    *(f"upstream/MC_HDiskSynod.{tag}" for tag in ("N1D1I1B1", "N1D1I1B2", "N1D1I1B3", "N1D1I2B1", "N1D1I2B2", "N2D2I1B1")),
+}
 UPSTREAM_MODELS.extend((
     *T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS,
-    *T12_MODELS, *T13_MODELS, *T14_MODELS, *T15_MODELS,
+    *T12_MODELS, *T13_MODELS, *T14_MODELS, *T15_MODELS, *T18_MODELS,
 ))
 
 # These cfgs request symmetry, but every permuted domain is a singleton.
@@ -266,7 +272,8 @@ T11_GRAPH_CASES = {
 def compare_graph(name, tla):
     return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS + T14_MODELS + T15_MODELS)
             or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES
-            | T12_GRAPH_CASES | T13_GRAPH_CASES | T15_GRAPH_CASES | T16_GRAPH_CASES | T17_GRAPH_CASES)
+            | T12_GRAPH_CASES | T13_GRAPH_CASES | T15_GRAPH_CASES | T16_GRAPH_CASES
+            | T17_GRAPH_CASES | T18_GRAPH_CASES)
 
 
 def parse_shard(value):

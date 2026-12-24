@@ -116,10 +116,23 @@ fn lint_refs(
     }
   }
   match expr {
-    Ident(n) => name(n)
+    Ident(n) => if !n.has_prefix("$Op") && n != "$InfixAdd" { name(n) }
     Call(n, args) => {
-      name(n)
+      if !n.has_prefix("$Op") && n != "$InfixAdd" {
+        name(n)
+      }
       args.each(walk)
+    }
+    QualifiedCall(segments) => {
+      let flat = flatten_qualified_call(segments)
+      match flat {
+        Ident(n) => name(n)
+        Call(n, _) => name(n)
+        _ => ()
+      }
+      for seg in segments {
+        seg.1.each(walk)
+      }
     }
     Lambda(params, body) =>
       lint_refs(body, extend_bound(scope, params), visit, primed~)
@@ -153,6 +166,21 @@ fn lint_refs(
       }
       lint_refs(body, locals, visit, primed~)
     }
+    LetInst(insts, defs, body) => {
+      let locals = extend_bound(scope, defs.map(d => d.name))
+      for inst in insts {
+        let iscope = extend_bound(locals, inst.params)
+        for (_, e) in inst.subst {
+          lint_refs(e, iscope, visit, primed~)
+        }
+      }
+      for def in defs {
+        lint_refs(def.body, extend_bound(locals, def.params), visit, primed~)
+      }
+      lint_refs(body, locals, visit, primed~)
+    }
+    TemporalQuant(_, vars, body) =>
+      lint_refs(body, extend_bound(scope, vars), visit, primed~)
     Choose(pat, domain, body) | SetFilter(pat, domain, body) => {
       walk(domain)
       lint_refs(body, lint_pat_scope(scope, pat), visit, primed~)
