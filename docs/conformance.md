@@ -1,6 +1,6 @@
 # `moon-tla` 与官方 Java TLC `v1.7.4` 语义对齐矩阵
 
-本文记录 `moon-tla` 仓库主线当前版本 0.9.0（main 分支含 T18）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[12 月评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
+本文记录 `moon-tla` 当前已发布版本 0.10.0（含 T18）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[12 月评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
 
 **650/650 = 589 TLA+ + 61 PlusCal**，其中 287 组 TLA+ 完整状态图匹配。644 组（585 组 TLA+、59 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
 
@@ -502,7 +502,7 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 <a id="t18"></a>
 ## T18 局部/带参模块实例、内嵌子模块与内置运算符实参
 
-本阶段（`main` 分支，版本保持 `0.9.0`）补齐了 T15 筛选时记录的三项通用 TLA+ 语言语义缺口，打通 `MCCheckpointCoordination`、`MCKVsnap` 与 `MC_HDiskSynod` 三组工业分布式协议原文，对拍矩阵从 630/630 扩展到 **650/650**（589 TLA+ + 61 PlusCal，含 **287** 组 TLA+ 完整状态图）：
+本阶段（纳入 `0.10.0` 发布）补齐了 T15 筛选时记录的三项通用 TLA+ 语言语义缺口，打通 `MCCheckpointCoordination`、`MCKVsnap` 与 `MC_HDiskSynod` 三组工业分布式协议原文，对拍矩阵从 630/630 扩展到 **650/650**（589 TLA+ + 61 PlusCal，含 **287** 组 TLA+ 完整状态图）：
 
 - **局部模块实例 `LET Alias[(params)] == INSTANCE Mod [WITH ...]`**（[parser.mbt](../parser.mbt)、[instance.mbt](../instance.mbt)、[eval.mbt](../eval.mbt)）：在 `LET` 作用域内展开局部命名/匿名/带参数模块实例，保留外层 `LET` 绑定与算子形参捕获，按调用点做可达性裁剪并降级为词法 `LetIn`。支持局部别名遮蔽顶层同名实例、`.cfg` 覆盖委托原模块算子且不产生递归；拒绝循环引用、缺失模块与同块重复别名。同时修复了 `local_ops` 遮蔽顶层 `consts` 缓存时的词法优先级，并扩展 `TlaModule::referenced_modules()` 使 CLI 自动发现 `LET ... == INSTANCE` 依赖模块。
 - **内置二元/一元运算符作为高阶算子实参**（[parser.mbt](../parser.mbt)、[eval.mbt](../eval.mbt)）：在实参位置与 `INSTANCE ... WITH` 替换右侧，将 `\intersect`/`\cap`、`\union`/`\cup`、`\`、`+`、`-`、`*`、`\div`、`%`、`^`、`..`、`\subseteq`、`\subset`、`\in`、`\notin`、`\o`、`\X`、`=`、`#`/`/=`、`<`、`<=`、`>`、`>=`、`/\`、`\/`、`=>`、`<=>`、`:>`、`@@`、`(+)`/`\oplus`、`(-)`/`\ominus`、`\sqsubseteq` 及一元 `~`、`-.`、`UNION`、`SUBSET`、`DOMAIN` 解析为对应高阶算子符号，在 `operator_arg` 与 `eval_builtin_call` 中按真实元数绑定与求值，拒绝错误元数和非法中缀序列。

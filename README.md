@@ -4,7 +4,7 @@
 
 [仓库脚本](demo/make_demo_gif.py)驱动真实的本地 Studio 构建自动录制，展示 Raft 双重投票、两把锁的死锁守卫、源码跳转和 ITF 回放。
 
-**[12 月验收评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.9.0 published on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.9.0 发版回执](docs/release-verification.json)
+**[12 月验收评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.10.0 published on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.10.0 发版回执](docs/release-verification.json)
 
 ## 评审 30 秒快速上手
 
@@ -43,7 +43,7 @@ Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples an
 - **Zero third-party dependencies** in the root library (`Sam-Hui-dot/moon-tla`), verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
 - **Replay production and simulation traces** from ITF JSON against the same TLA+ or PlusCal model used for checking. Export checker counterexamples with typed state values and replay full traces or selected variables.
-- **650/650 configurations passed the Java TLC v1.7.4 oracle** across 589 TLA+ checks (including 287 complete graph matches) and 61 fresh-translation checks against `pcal.trans` across eleven upstream PlusCal algorithms. Of these, 644 match all counters and witness metrics and six are supplemental counterexample checks. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference. (T18 additions on `main` keep package version `0.9.0`.)
+- **650/650 configurations passed the Java TLC v1.7.4 oracle** across 589 TLA+ checks (including 287 complete graph matches) and 61 fresh-translation checks against `pcal.trans` across eleven upstream PlusCal algorithms. Of these, 644 match all counters and witness metrics and six are supplemental counterexample checks. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and switch between safe and faulty models (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso, Two Locks), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 Try **[Simulate] Two-Phase Commit (24 RMs, Early Commit)** in Studio. The preset opens the [seeded simulation](#seeded-safety-simulation) with coverage enabled. The 27 presets comprise 26 checker examples and this simulation.
@@ -371,11 +371,11 @@ See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic con
 
 ## Library Usage (MoonBit)
 
-Version 0.9.0 is available on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla). The [0.9.0 发版回执](docs/release-verification.json) records the ZIP checksum and test results for all four targets. Run `moon add Sam-Hui-dot/moon-tla@0.9.0` or add the following import to `moon.mod`.
+Version 0.10.0 is available on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla). The [0.10.0 发版回执](docs/release-verification.json) records the ZIP checksum and test results for all four targets. Run `moon add Sam-Hui-dot/moon-tla@0.10.0` or add the following import to `moon.mod`.
 
 ```moonbit
 import {
-  "Sam-Hui-dot/moon-tla@0.9.0",
+  "Sam-Hui-dot/moon-tla@0.10.0",
 }
 ```
 
@@ -431,7 +431,7 @@ if (sample.ok) {
 
 Omit `checkDeadlock` to respect the configuration. The API also accepts `max_depth` and `check_deadlock`. The result includes the verdict, trace and optional coverage. The response carries `diagnosis`, `trace_svg`, `trace_itf` (JSON string), text and Markdown reports. With `pluscal: true` it includes the translated source and maps coverage back to labels. Sampling produces a timeline without constructing a state-space graph.
 
-Version 0.9.0 includes the T12–T17 verification work, including the [T17 liveness, fairness and counterexample-loop matrix](docs/conformance.md#t17). From the repository root, build the CLI below or run `moon run --target native cmd/main -- simulate ...`. The Node.js CLI uses `process.getBuiltinModule` (tested on Node 24). Both WebAssembly targets use MoonBit's runner.
+Version 0.10.0 includes the T12–T18 verification work, including the [T17 liveness, fairness and counterexample-loop matrix](docs/conformance.md#t17) and [T18 local/parameterized module instances & built-in operator arguments](docs/conformance.md#t18). From the repository root, build the CLI below or run `moon run --target native cmd/main -- simulate ...`. The Node.js CLI uses `process.getBuiltinModule` (tested on Node 24). Both WebAssembly targets use MoonBit's runner.
 
 ```bash
 moon-tla simulate demo/specs/TwoPhaseBuggy.tla --cfg demo/specs/TwoPhaseBuggyLarge.cfg \
