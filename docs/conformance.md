@@ -429,7 +429,7 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 
 ### 上游拼写缺陷与诊断对照
 
-[`python3 -u demo/verify_diagnostics.py`](../demo/verify_diagnostics.py) 对 630 组配置开关覆盖率回放，判定、搜索统计、图预览和反例均一致。582 组成功的上游检查（含现场翻译）中，只有 `cf1s_folklore.ThreeCorrect` 产生一条 `unassigned-prime` 警告。其余 581 组没有诊断，观察到的误报为 0。
+在历史提交 `e248372` 上，[`python3 -u demo/verify_diagnostics.py`](../demo/verify_diagnostics.py) 对 630 组配置开关覆盖率回放，判定、搜索统计、图预览和反例均一致。582 组成功的上游检查（含现场翻译）中，只有 `cf1s_folklore.ThreeCorrect` 产生一条 `unassigned-prime` 警告。其余 581 组没有诊断，观察到的误报为 0。
 
 [固定原文第 53–55 行](../demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L53-L55)中，`Faulty(i)` 第 53 行已约束 `nSnt0F'`。第 54 行的 `IF pc[i] = "V1" THEN nSnt0F' = nSnt1F + 1` 把左值 `nSnt1F'` 误写成了 `nSnt0F'`。第 55 行的 `UNCHANGED` 也没有包含 `nSnt1F`，因此该分支漏赋 `nSnt1F'`。Linter 在动作入口 [`Next` 第 96 行](../demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L96)报告这条警告。
 
@@ -504,10 +504,10 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 
 本阶段（纳入 `0.10.0` 发布）补齐了 T15 筛选时记录的三项通用 TLA+ 语言语义缺口，打通 `MCCheckpointCoordination`、`MCKVsnap` 与 `MC_HDiskSynod` 三组工业分布式协议原文，对拍矩阵从 630/630 扩展到 **650/650**（589 TLA+ + 61 PlusCal，含 **287** 组 TLA+ 完整状态图）：
 
-- **局部模块实例 `LET Alias[(params)] == INSTANCE Mod [WITH ...]`**（[parser.mbt](../parser.mbt)、[instance.mbt](../instance.mbt)、[eval.mbt](../eval.mbt)）：在 `LET` 作用域内展开局部命名/匿名/带参数模块实例，保留外层 `LET` 绑定与算子形参捕获，按调用点做可达性裁剪并降级为词法 `LetIn`。支持局部别名遮蔽顶层同名实例、`.cfg` 覆盖委托原模块算子且不产生递归；拒绝循环引用、缺失模块与同块重复别名。同时修复了 `local_ops` 遮蔽顶层 `consts` 缓存时的词法优先级，并扩展 `TlaModule::referenced_modules()` 使 CLI 自动发现 `LET ... == INSTANCE` 依赖模块。
-- **内置二元/一元运算符作为高阶算子实参**（[parser.mbt](../parser.mbt)、[eval.mbt](../eval.mbt)）：在实参位置与 `INSTANCE ... WITH` 替换右侧，将 `\intersect`/`\cap`、`\union`/`\cup`、`\`、`+`、`-`、`*`、`\div`、`%`、`^`、`..`、`\subseteq`、`\subset`、`\in`、`\notin`、`\o`、`\X`、`=`、`#`/`/=`、`<`、`<=`、`>`、`>=`、`/\`、`\/`、`=>`、`<=>`、`:>`、`@@`、`(+)`/`\oplus`、`(-)`/`\ominus`、`\sqsubseteq` 及一元 `~`、`-.`、`UNION`、`SUBSET`、`DOMAIN` 解析为对应高阶算子符号，在 `operator_arg` 与 `eval_builtin_call` 中按真实元数绑定与求值，拒绝错误元数和非法中缀序列。
-- **带参数嵌套模块实例链、内嵌子模块与符号化 `\subseteq`**（[parser.mbt](../parser.mbt)、[instance.mbt](../instance.mbt)、[eval.mbt](../eval.mbt)）：保留 `QualifiedCall` 分段结构并在展开阶段逐段校验每一级实例形参个数（支持 `A(x)!B(y)!Op(z)` 及捕获避免）；支持模块内嵌套 `---- MODULE Inner ---- ... ====` 子模块（按父模块前缀隔离防同名冲突）；将 `\AA`/`\EE` 改为语法解析但求值/模型检验拒止，使 `Synod.tla` 等包含精化定理的模块可随依赖加载；为 `\subseteq` 补充符号化成员归约（覆盖 `SetFilter`、`FuncSet`、`RecordSet`、`Seq(S)` 等），避免 `DiskSynod.tla` 的 `ASSUME Ballot(p) \subseteq {n \in Nat : n > 0}` 触发无限集枚举错误。
-- **独立回归与上游对拍**：新增 [t18_wbtest.mbt](../t18_wbtest.mbt) 与 [t18_test.mbt](../t18_test.mbt) 覆盖上述边界与错误路径；[20 组 T18 上游配置](../demo/specs/upstream/README.md#t18-additions)（含 14 组完整图、5 组对称约简、1 组 `SafetyInvariant` 反例）全部与官方 Java TLC v1.7.4 逐项一致。原上游超预算 `.cfg` 已按规范保留于各目录 `original/` 下。
+- **局部模块实例 `LET Alias[(params)] == INSTANCE Mod [WITH ...]`**（[parser.mbt](../parser.mbt)、[instance.mbt](../instance.mbt)、[eval.mbt](../eval.mbt)）：在 `LET` 作用域内展开局部命名/匿名/带参数模块实例，保留外层 `LET` 绑定与算子形参捕获，按调用点做可达性裁剪并降级为词法 `LetIn`。支持局部别名遮蔽顶层同名实例、`.cfg` 覆盖委托原模块算子且不产生递归；拒绝循环引用、缺失模块与同块重复别名。内层同名实例和量词变量不会重绑定外层引用。`WITH` 的左侧必须为目标模块声明的常量或变量，且不得重复。展开时校验算子常量的显式替换元数，支持以 `LAMBDA` 替换。同时修复了 `local_ops` 遮蔽顶层 `consts` 缓存时的词法优先级，并扩展 `TlaModule::referenced_modules()` 使 CLI 自动发现 `LET ... == INSTANCE` 依赖模块。
+- **内置二元/一元运算符作为高阶算子实参**（[parser.mbt](../parser.mbt)、[eval.mbt](../eval.mbt)）：在实参位置与 `INSTANCE ... WITH` 替换右侧，将 `\intersect`/`\cap`、`\union`/`\cup`、`\`、`+`、`-`、`*`、`\div`、`%`、`^`、`..`、`\subseteq`、`\subset`、`\in`、`\notin`、`\o`、`\X`、`=`、`#`/`/=`、`<`、`<=`、`>`、`>=`、`/\`、`\/`、`=>`、`<=>`、`:>`、`@@`、`(+)`/`\oplus`、`(-)`/`\ominus`、`\sqsubseteq` 及一元 `~`、`-.`、`UNION`、`SUBSET`、`DOMAIN` 解析为对应高阶算子符号，在 `operator_arg` 与 `eval_builtin_call` 中按真实元数绑定与求值，拒绝错误元数和非法中缀序列。高阶动作转发普通状态实参时，保留后继态求值所需的表达式。
+- **带参数嵌套模块实例链、内嵌子模块与符号化 `\subseteq`**（[parser.mbt](../parser.mbt)、[instance.mbt](../instance.mbt)、[eval.mbt](../eval.mbt)）：保留 `QualifiedCall` 分段结构并在展开阶段逐段校验每一级实例形参个数（支持 `A(x)!B(y)!Op(z)` 及捕获避免）；支持模块内嵌套 `---- MODULE Inner ---- ... ====` 子模块（同一父模块内的 `INSTANCE` 和 `EXTENDS` 优先解析先声明的兄弟子模块，跨父模块按前缀隔离）；按 `.cfg` 覆盖后的定义选择 `SPECIFICATION` 入口。选中的规约或 `PROPERTY` 引用 `\AA`/`\EE` 时明确拒绝，即使仅在规约合取项中使用且未配置性质也会报错。未引用的精化定义和定理仍可随 `Synod.tla` 等依赖加载；为 `\subseteq` 补充符号化成员归约（覆盖 `SetFilter`、`FuncSet`、`RecordSet`、`Seq(S)` 等），避免 `DiskSynod.tla` 的 `ASSUME Ballot(p) \subseteq {n \in Nat : n > 0}` 触发无限集枚举错误。
+- **独立回归与上游对拍**：[t18_regression_test.mbt](../t18_regression_test.mbt)、[t18_wbtest.mbt](../t18_wbtest.mbt) 与 [t18_test.mbt](../t18_test.mbt) 覆盖上述边界与错误路径；[20 组 T18 上游配置](../demo/specs/upstream/README.md#t18-additions)（含 14 组完整图、5 组对称约简、1 组 `SafetyInvariant` 反例）全部与官方 Java TLC v1.7.4 逐项一致。原上游超预算 `.cfg` 已按规范保留于各目录 `original/` 下。
 
 ### CI 分片
 

@@ -454,6 +454,14 @@ fn subst_instance_expr(
       if subst_map.get(name) is Some(replacement) {
         return match replacement {
           Ident(to) => Call(to, nargs)
+          Lambda(params, body) => {
+            fresh.next += 1
+            let name = "$lambda$\{fresh.next}"
+            LetIn(
+              [{ name, params, body, operator_params: [], is_local: true, }],
+              Call(name, nargs),
+            )
+          }
           _ => FuncApply(replacement, nargs)
         }
       }
@@ -900,6 +908,28 @@ fn remove_alias_arities(
 }
 
 ///|
+fn register_operators(
+  arities : Map[String, Int32],
+  defs : Array[OpDef],
+) -> Unit {
+  for d in defs {
+    arities[d.name] = d.params.length()
+  }
+}
+
+///|
+fn with_formals(arities : Map[String, Int32], d : OpDef) -> Map[String, Int32] {
+  if d.operator_params.is_empty() {
+    return arities
+  }
+  let scope = arities.copy()
+  for (param, arity) in d.operator_params {
+    scope[param] = arity
+  }
+  scope
+}
+
+///|
 fn expand_single_instance(
   inst : InstanceDecl,
   library_mods : Map[String, TlaModule],
@@ -907,6 +937,7 @@ fn expand_single_instance(
   fresh : InstanceNames,
   extended : Map[String, (TlaModule, Map[String, Int32])],
   inst_arities : Map[String, Int32],
+  operators : Map[String, Int32],
 ) -> (Array[OpDef], Map[String, Int32]) raise TlaError {
   if is_standard_module(inst.module_name) &&
     (
@@ -938,16 +969,39 @@ fn expand_single_instance(
   let inst_id = fresh.next
 
   let subst_map : Map[String, Expr] = Map([])
-  for pair in inst.subst {
+  for (name, expr) in inst.subst {
+    if !target.constants.contains(name) && !target.variables.contains(name) {
+      raise CheckError(
+        "unknown WITH target '\{name}' in INSTANCE \{inst.module_name}",
+      )
+    }
+    if subst_map.contains(name) {
+      raise CheckError(
+        "duplicate WITH target '\{name}' in INSTANCE \{inst.module_name}",
+      )
+    }
     let rhs = expand_expr_instances(
-      pair.1,
-      library_mods,
-      path,
-      fresh,
-      extended,
-      inst_arities,
+      expr, library_mods, path, fresh, extended, inst_arities, operators,
     )
-    subst_map[pair.0] = rhs
+    for (param, arity) in target.operator_constants {
+      if param == name {
+        let actual = match rhs {
+          Lambda(params, _) => Some(params.length())
+          Ident(op) =>
+            match operators.get(op) {
+              Some(n) => Some(n)
+              None => builtin_arity(op)
+            }
+          _ => None
+        }
+        if actual != Some(arity) {
+          raise CheckError(
+            "INSTANCE \{inst.module_name} WITH '\{name}' requires an operator of arity \{arity}",
+          )
+        }
+      }
+    }
+    subst_map[name] = rhs
   }
 
   let op_rename : Map[String, String] = Map([])
@@ -1017,9 +1071,12 @@ fn expand_expr_instances(
   fresh : InstanceNames,
   extended : Map[String, (TlaModule, Map[String, Int32])],
   inst_arities : Map[String, Int32],
+  operators : Map[String, Int32],
 ) -> Expr raise TlaError {
   fn ex(e : Expr) -> Expr raise TlaError {
-    expand_expr_instances(e, library_mods, path, fresh, extended, inst_arities)
+    expand_expr_instances(
+      e, library_mods, path, fresh, extended, inst_arities, operators,
+    )
   }
   fn ex_groups(groups : Array[BoundGroup]) -> Array[BoundGroup] raise TlaError {
     let out : Array[BoundGroup] = []
@@ -1080,14 +1137,34 @@ fn expand_expr_instances(
       CaseExpr(narms, noth)
     }
     LetIn(defs, body) => {
+      let scoped_ops = operators.copy()
+      register_operators(scoped_ops, defs)
       let ndefs : Array[OpDef] = []
       for d in defs {
-        ndefs.push({ ..d, body: ex(d.body), })
+        ndefs.push({
+          ..d,
+          body: expand_expr_instances(
+            d.body,
+            library_mods,
+            path,
+            fresh,
+            extended,
+            inst_arities,
+            with_formals(scoped_ops, d),
+          ),
+        })
       }
-      LetIn(ndefs, ex(body))
+      LetIn(
+        ndefs,
+        expand_expr_instances(
+          body, library_mods, path, fresh, extended, inst_arities, scoped_ops,
+        ),
+      )
     }
     LetInst(local_insts, local_defs, body) => {
       let scoped_arities = inst_arities.copy()
+      let scoped_ops = operators.copy()
+      register_operators(scoped_ops, local_defs)
       let seen_aliases : Set[String] = Set([])
       let raw_inst_defs : Array[OpDef] = []
       for inst in local_insts {
@@ -1098,8 +1175,9 @@ fn expand_expr_instances(
           seen_aliases.insert(al)
         }
         let (inst_defs, new_arities) = expand_single_instance(
-          inst, library_mods, path, fresh, extended, scoped_arities,
+          inst, library_mods, path, fresh, extended, scoped_arities, scoped_ops,
         )
+        register_operators(scoped_ops, inst_defs)
         if inst.alias_name is Some(al) {
           remove_alias_arities(scoped_arities, al)
         }
@@ -1121,11 +1199,12 @@ fn expand_expr_instances(
             fresh,
             extended,
             scoped_arities,
+            with_formals(scoped_ops, d),
           ),
         })
       }
       let expanded_body = expand_expr_instances(
-        body, library_mods, path, fresh, extended, scoped_arities,
+        body, library_mods, path, fresh, extended, scoped_arities, scoped_ops,
       )
       // Retain only the local instance definitions reachable from the LET block.
       let inst_def_map : Map[String, OpDef] = Map([])
@@ -1169,7 +1248,17 @@ fn expand_expr_instances(
       for d in expanded_local_defs {
         final_defs.push(d)
       }
-      LetIn(final_defs, expanded_body)
+      // Freshen binders inside the use site so they cannot recapture
+      // free names from a WITH expression or a sibling LET definition.
+      let body = subst_instance_expr(
+        expanded_body,
+        Map([]),
+        Map([]),
+        [],
+        Map([]),
+        fresh,
+      )
+      LetIn(final_defs, body)
     }
     ForAll(gs, body) => ForAll(ex_groups(gs), ex(body))
     Exists(gs, body) => Exists(ex_groups(gs), ex(body))
@@ -1337,11 +1426,18 @@ fn expand_instances_path(
     }
   }
 
+  let operators : Map[String, Int32] = Map([])
+  register_operators(operators, expanded_defs)
+  register_operators(operators, main_mod.defs)
+  for (name, arity) in operator_constants {
+    operators[name] = arity
+  }
   let pending_inst_defs : Array[(InstanceDecl, Array[OpDef])] = []
   for inst in main_mod.instances {
     let (inst_defs, new_arities) = expand_single_instance(
-      inst, library_mods, path, fresh, extended, inst_arities,
+      inst, library_mods, path, fresh, extended, inst_arities, operators,
     )
+    register_operators(operators, inst_defs)
     for k, v in new_arities {
       inst_arities[k] = v
       if !inst.is_local {
@@ -1367,6 +1463,7 @@ fn expand_instances_path(
         fresh,
         extended,
         inst_arities,
+        with_formals(operators, d),
       ),
     })
   }
@@ -1395,7 +1492,7 @@ fn expand_instances_path(
   for e in main_mod.assumes {
     assumes.push(
       expand_expr_instances(
-        e, library_mods, path, fresh, extended, inst_arities,
+        e, library_mods, path, fresh, extended, inst_arities, operators,
       ),
     )
   }

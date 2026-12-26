@@ -14,6 +14,39 @@ priv enum Ltl {
 }
 
 ///|
+// Only follow free references from the configured entry point. Refinement
+// definitions in other parts of a loaded module need not be executable.
+fn reject_temporal_quantifiers(
+  ctx : EvalCtx,
+  entry : OpDef,
+) -> Unit raise TlaError {
+  let pending = [entry]
+  let seen : Set[String] = Set([])
+  while pending.pop() is Some(def) {
+    if seen.contains(def.name) {
+      continue
+    }
+    seen.insert(def.name)
+    let mut symbol = ""
+    lint_refs(
+      def.body,
+      Set(def.params),
+      (name, _) => {
+        if ctx.lookup_op(name) is Some(callee) && !seen.contains(callee.name) {
+          pending.push(callee)
+        }
+      },
+      temporal_quantifier=universal => {
+        symbol = if universal { "\\AA" } else { "\\EE" }
+      },
+    )
+    if symbol != "" {
+      raise CheckError("temporal quantifier '\{symbol}' is unsupported")
+    }
+  }
+}
+
+///|
 fn expr_contains_temporal(ctx : EvalCtx, expr : Expr, depth : Int32) -> Bool {
   if depth > 24 {
     return false

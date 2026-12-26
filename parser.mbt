@@ -272,6 +272,7 @@ fn parse_located_module(
 fn Parser::parse_module_unit(
   self : Parser,
   parent_scope : String,
+  inherited? : Map[String, String],
   declarations? : Array[(String, Token)],
   submodules_out? : Array[TlaModule],
 ) -> TlaModule raise TlaError {
@@ -305,12 +306,19 @@ fn Parser::parse_module_unit(
   let assumes : Array[Expr] = []
   let instances : Array[InstanceDecl] = []
   let defs : Array[OpDef] = []
-  let sub_map : Map[String, String] = Map([])
+  let sub_map = match inherited {
+    Some(names) => names.copy()
+    None => Map([])
+  }
 
   while p.peek().kind != Eof && p.peek().kind != EqLine {
     if p.peek().kind == DashLine {
       if p.peek_at(1).kind == Ident("MODULE") {
-        let sub_raw = p.parse_module_unit(scope_prefix, submodules_out?)
+        let sub_raw = p.parse_module_unit(
+          scope_prefix,
+          inherited=sub_map,
+          submodules_out?,
+        )
         let scoped_name = "\{scope_prefix}$\{sub_raw.name}"
         sub_map[sub_raw.name] = scoped_name
         if submodules_out is Some(out) {
@@ -531,7 +539,7 @@ fn Parser::parse_module_unit(
   }
   {
     name,
-    extends,
+    extends: extends.map(n => sub_map.get(n).unwrap_or(n)),
     constants,
     operator_constants,
     variables,

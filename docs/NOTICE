@@ -11,7 +11,7 @@ This repository and its published browser studio JavaScript bundle (`docs/moon-t
 MoonBit toolchain and link/bundle portions of `moonbitlang/core` (Apache-2.0,
 https://github.com/moonbitlang/core) and its embedded
 third-party components (including Go stdlib BSD-3-Clause, V8 BSD-3-Clause,
-fdlibm, musl/MIT, FreeBSD, and Zlib components). In compliance with Apache-2.0
+FreeBSD BSD-2-Clause, fdlibm and musl/MIT components). In compliance with Apache-2.0
 Section 4(d) and the respective upstream licenses, the verbatim `NOTICE` from
 `moonbitlang/core` is preserved below:
 
@@ -176,20 +176,41 @@ SUCH DAMAGE.
 --- END moonbitlang/core NOTICE ---
 
 ================================================================================
-Upstream License for TLA+ Example Specifications (MIT License)
+Upstream licenses for TLA+ example specifications
 ================================================================================
 
 The adapted TLA+ example specifications and verbatim upstream modules in
-`demo/specs/` are derived from `tlaplus/Examples` and licensed under the MIT
-License. The sources in `demo/specs/upstream/` are pinned to revision
+`demo/specs/` are derived from `tlaplus/Examples` under the MIT License,
+subject to the file-specific terms listed below. The sources in `demo/specs/upstream/` are pinned to revision
 efba04f0a2b0bafea3959d7564c0a3d4019b1cea. This includes the PlusCal source
 modules used by the differential oracle and the QueensPluscal source included
 in `docs/samples.js`, as well as the original Paxos, voting, bakery, termination
 detection and transaction protocols, together with the T5 lock, regular-register,
 cache coherence, two-phase commit and FindHighest modules. T6 adds the
 TCP and finite-monotonic replicated log models, BinarySearch and its model
-wrapper, and Queens. The inventory and configuration provenance are in
-`demo/specs/upstream/README.md`:
+wrapper, and Queens. See demo/specs/upstream/README.md for provenance.
+
+The following nine byihive modules and one original configuration under
+demo/specs/upstream/ are distributed under the Apache License 2.0 (Apache-2.0).
+Copyright (c) 2018, Backyard Innovations Pte. Ltd., Singapore
+See demo/specs/upstream/LICENSE-byihive.
+
+  - VoucherLifeCycle/VoucherLifeCycle.tla
+  - VoucherLifeCycle/VoucherLifeCycle.cfg
+  - VoucherIssue/VoucherIssue.tla
+  - VoucherIssue/VoucherLifeCycle.tla
+  - VoucherTransfer/VoucherTransfer.tla
+  - VoucherTransfer/VoucherLifeCycle.tla
+  - VoucherRedeem/VoucherRedeem.tla
+  - VoucherRedeem/VoucherLifeCycle.tla
+  - VoucherCancel/VoucherCancel.tla
+  - VoucherCancel/VoucherLifeCycle.tla
+
+MCKVsnap/ClientCentric.tla is distributed under BSD-2-Clause.
+Copyright (c) 2020, ING Bank / CWI
+See demo/specs/upstream/MCKVsnap/LICENSE.
+
+tlaplus/Examples MIT License
 
 Copyright (c) 2016: The TLA+ project and other contributors:
 https://github.com/tlaplus/Examples/graphs/contributors

@@ -106,9 +106,10 @@ fn lint_refs(
   scope : Set[String],
   visit : (String, Bool) -> Unit,
   primed~ : Bool = false,
+  temporal_quantifier? : (Bool) -> Unit,
 ) -> Unit {
   fn walk(e : Expr) -> Unit {
-    lint_refs(e, scope, visit, primed~)
+    lint_refs(e, scope, visit, primed~, temporal_quantifier?)
   }
   fn name(n : String) -> Unit {
     if !scope.contains(n) {
@@ -135,8 +136,15 @@ fn lint_refs(
       }
     }
     Lambda(params, body) =>
-      lint_refs(body, extend_bound(scope, params), visit, primed~)
-    Unary(Prime, inner) => lint_refs(inner, scope, visit, primed=true)
+      lint_refs(
+        body,
+        extend_bound(scope, params),
+        visit,
+        primed~,
+        temporal_quantifier?,
+      )
+    Unary(Prime, inner) =>
+      lint_refs(inner, scope, visit, primed=true, temporal_quantifier?)
     Unary(_, inner) | RecordField(inner, _) | ProfileBranch(_, inner) =>
       walk(inner)
     Bin(_, a, b) | FuncSet(a, b) | StutterAction(a, b) | Fairness(_, a, b) => {
@@ -162,28 +170,56 @@ fn lint_refs(
     LetIn(defs, body) => {
       let locals = extend_bound(scope, defs.map(d => d.name))
       for def in defs {
-        lint_refs(def.body, extend_bound(locals, def.params), visit, primed~)
+        lint_refs(
+          def.body,
+          extend_bound(locals, def.params),
+          visit,
+          primed~,
+          temporal_quantifier?,
+        )
       }
-      lint_refs(body, locals, visit, primed~)
+      lint_refs(body, locals, visit, primed~, temporal_quantifier?)
     }
     LetInst(insts, defs, body) => {
       let locals = extend_bound(scope, defs.map(d => d.name))
       for inst in insts {
         let iscope = extend_bound(locals, inst.params)
         for (_, e) in inst.subst {
-          lint_refs(e, iscope, visit, primed~)
+          lint_refs(e, iscope, visit, primed~, temporal_quantifier?)
         }
       }
       for def in defs {
-        lint_refs(def.body, extend_bound(locals, def.params), visit, primed~)
+        lint_refs(
+          def.body,
+          extend_bound(locals, def.params),
+          visit,
+          primed~,
+          temporal_quantifier?,
+        )
       }
-      lint_refs(body, locals, visit, primed~)
+      lint_refs(body, locals, visit, primed~, temporal_quantifier?)
     }
-    TemporalQuant(_, vars, body) =>
-      lint_refs(body, extend_bound(scope, vars), visit, primed~)
+    TemporalQuant(universal, vars, body) => {
+      if temporal_quantifier is Some(report) {
+        report(universal)
+      }
+      lint_refs(
+        body,
+        extend_bound(scope, vars),
+        visit,
+        primed~,
+        temporal_quantifier?,
+      )
+    }
     Choose(pat, domain, body) | SetFilter(pat, domain, body) => {
       walk(domain)
-      lint_refs(body, lint_pat_scope(scope, pat), visit, primed~)
+      lint_refs(
+        body,
+        lint_pat_scope(scope, pat),
+        visit,
+        primed~,
+        temporal_quantifier?,
+      )
     }
     ForAll(groups, body)
     | Exists(groups, body)
@@ -191,12 +227,12 @@ fn lint_refs(
     | FuncDef(groups, body) => {
       let mut nested = scope
       for g in groups {
-        lint_refs(g.domain, nested, visit, primed~)
+        lint_refs(g.domain, nested, visit, primed~, temporal_quantifier?)
         for pat in g.pats {
           nested = lint_pat_scope(nested, pat)
         }
       }
-      lint_refs(body, nested, visit, primed~)
+      lint_refs(body, nested, visit, primed~, temporal_quantifier?)
     }
     RecordLit(fields) | RecordSet(fields) =>
       for (_, value) in fields {

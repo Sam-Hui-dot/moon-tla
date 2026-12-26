@@ -1,6 +1,19 @@
 # Upstream TLA+ Examples
 
-The 201 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) applies to these files, together with the BSD 2-Clause license in [`MCKVsnap/LICENSE`](MCKVsnap/LICENSE) for `ClientCentric.tla`. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+The 201 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) is the default, with the byihive exception below and [BSD-2-Clause](MCKVsnap/LICENSE) for `MCKVsnap/ClientCentric.tla`. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+
+**byihive vouchers** — Copyright (c) 2018, Backyard Innovations Pte. Ltd., Singapore. The following nine modules and one original configuration are covered by the [Apache License 2.0](LICENSE-byihive) (Apache-2.0). The license is stored at `demo/specs/upstream/LICENSE-byihive`.
+
+- `VoucherLifeCycle/VoucherLifeCycle.tla`
+- `VoucherLifeCycle/VoucherLifeCycle.cfg`
+- `VoucherIssue/VoucherIssue.tla`
+- `VoucherIssue/VoucherLifeCycle.tla`
+- `VoucherTransfer/VoucherTransfer.tla`
+- `VoucherTransfer/VoucherLifeCycle.tla`
+- `VoucherRedeem/VoucherRedeem.tla`
+- `VoucherRedeem/VoucherLifeCycle.tla`
+- `VoucherCancel/VoucherCancel.tla`
+- `VoucherCancel/VoucherLifeCycle.tla`
 
 | Local model | Path under upstream `specifications/` | Configuration |
 | --- | --- | --- |
@@ -121,7 +134,7 @@ T7 adds 13 verbatim TLA+ files. The Java TLC v1.7.4 release rejects native actio
 
 All 18 added module copies and eight original configurations retain the upstream bytes. The Raynal and CMP primary configurations run directly. The other six originals are archived under each entry’s `original/` directory, outside the top-level cfg glob. Local configurations bound constants and choose existing properties. The German refinement runs use the full graph on both sides because moon-tla disables symmetry with properties. The Misra models retain the original choice of a successor function with two outgoing neighbours per node. They do not enumerate all graphs. T8 used Termination in the parallel checks. T11 adds separate refinement configurations below.
 
-Run `python demo/audit_upstream.py PATH_TO_ZIP` with the [pinned archive](https://github.com/tlaplus/Examples/archive/efba04f0a2b0bafea3959d7564c0a3d4019b1cea.zip) to check the archive revision, source bytes, library copies and inventory. Counts include repeated source files in independently runnable model directories.
+Run `python demo/audit_upstream.py` to scan file headers and check license files and attribution. The source check uses `demo/.tlc-cache/Examples-<revision>.zip` by default. Alternatively, run `python demo/audit_upstream.py PATH_TO_ZIP` with the [pinned archive](https://github.com/tlaplus/Examples/archive/efba04f0a2b0bafea3959d7564c0a3d4019b1cea.zip) to check the archive revision, source bytes, library copies and inventory. Counts include repeated source files in independently runnable model directories.
 
 ## T11 refinement
 

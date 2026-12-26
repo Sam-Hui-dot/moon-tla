@@ -571,8 +571,8 @@ fn StateSolver::solve(
       match ctx.lookup_op(name) {
         Some(op) => {
           if !op.operator_params.is_empty() {
-            let sub = ctx.bind_call(ctx, op, arg_exprs)
-            return self.solve(sub, op.body, ps, emit)
+            let (sub, body) = ctx.bind_higher_order(op, arg_exprs)
+            return self.solve(sub, body, ps, emit)
           }
           if op.params.length() != arg_exprs.length() {
             raise EvalError(
@@ -1041,10 +1041,11 @@ fn extract_spec(
 ) -> ExtractedSpec raise TlaError {
   match cfg.specification {
     Some(spec_name) => {
-      let def = match tla_mod.find_def(spec_name) {
+      let def = match ctx.lookup_op(spec_name) {
         Some(d) => d
         None => raise CheckError("SPECIFICATION '\{spec_name}' not found")
       }
+      reject_temporal_quantifiers(ctx, def)
       let parts : Array[Expr] = []
       flatten_spec_conj(ctx, def.body, Set([]), parts)
       let init_parts : Array[Expr] = []
@@ -2138,6 +2139,11 @@ pub fn check_module(
   let init_properties : Array[(String, Expr)] = []
   let state_properties : Array[(String, Expr)] = []
   let step_properties : Array[(String, Expr, Expr)] = []
+  for name in cfg.properties {
+    if ctx.lookup_op(name) is Some(def) {
+      reject_temporal_quantifiers(ctx, def)
+    }
+  }
   let graph_properties : Array[String] = []
   if constraints.is_empty() && action_constraints.is_empty() && view is None {
     for name in cfg.properties {

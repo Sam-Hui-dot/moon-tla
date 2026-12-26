@@ -60,6 +60,11 @@ fn LocalOps::get(self : LocalOps, name : String) -> OpDef? {
 }
 
 ///|
+fn LocalOps::contains(self : LocalOps, name : String) -> Bool {
+  self.get(name) is Some(_) || self.get_arg(name) is Some(_)
+}
+
+///|
 fn LocalOps::get_arg(self : LocalOps, name : String) -> OperatorArg? {
   let mut cur = self
   while true {
@@ -434,7 +439,9 @@ fn EvalCtx::operator_arg(
 fn EvalCtx::state_argument(self : EvalCtx, arg : Expr) -> Bool {
   match arg {
     BoolLit(_) | IntLit(_) | StrLit(_) | BuiltinSet(_) => false
-    Ident(name) => !self.locals.contains(name) && !self.consts.contains(name)
+    Ident(name) =>
+      !self.locals.contains(name) &&
+      (self.local_ops.contains(name) || !self.consts.contains(name))
     _ => true
   }
 }
@@ -455,11 +462,31 @@ fn EvalCtx::substitute_args(
 }
 
 ///|
+// Keep ordinary state arguments as expressions when a higher-order
+// action reads the next state. Operator arguments retain their caller scope.
+fn EvalCtx::bind_higher_order(
+  self : EvalCtx,
+  op : OpDef,
+  args : Array[Expr],
+) -> (EvalCtx, Expr) raise TlaError {
+  if !self.substitute_args(op, args) || args.length() != op.params.length() {
+    return (self.bind_call(self, op, args), op.body)
+  }
+  let subst : Map[String, Expr] = Map([])
+  let scope = self.bind_call(self, op, args, subst~)
+  (
+    scope,
+    subst_instance_expr(op.body, subst, Map([]), [], Map([]), { next: 0, }),
+  )
+}
+
+///|
 fn EvalCtx::bind_call(
   self : EvalCtx,
   caller : EvalCtx,
   op : OpDef,
   args : Array[Expr],
+  subst? : Map[String, Expr],
 ) -> EvalCtx raise TlaError {
   if op.params.length() != args.length() {
     raise EvalError(
@@ -477,7 +504,11 @@ fn EvalCtx::bind_call(
       }
     }
     if arity == 0 {
-      locals = Bind(param, eval_expr(caller, args[i]), locals)
+      if subst is Some(bindings) && caller.state_argument(args[i]) {
+        bindings[param] = args[i]
+      } else {
+        locals = Bind(param, eval_expr(caller, args[i]), locals)
+      }
     } else {
       let arg = caller.operator_arg(args[i], arity)
       local_ops = BindOperatorArg(param, arg, local_ops)
@@ -1513,8 +1544,11 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         return ctx.call_arg(arg, args)
       }
       match ctx.lookup_op(name) {
-        Some(op) if op.operator_params.is_empty() &&
-          args.length() == op.params.length() &&
+        Some(op) if !op.operator_params.is_empty() => {
+          let (scope, body) = ctx.bind_higher_order(op, args)
+          eval_expr(scope, body)
+        }
+        Some(op) if args.length() == op.params.length() &&
           ctx.substitute_args(op, args) => {
           let subst = Map([])
           for i, param in op.params {
