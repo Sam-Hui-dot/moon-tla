@@ -1,13 +1,13 @@
 {
   "package": "Sam-Hui-dot/moon-tla",
-  "version": "0.9.0",
-  "published_commit": "ae01593a4909f9a316f07a7df5b27ddc64b3267a",
-  "published_at_utc": "2026-12-20T18:18:00.143678Z",
-  "mooncakes_zip_url": "https://download.mooncakes.io/user/Sam-Hui-dot/moon-tla/0.9.0.zip",
-  "zip_bytes": 312339,
-  "zip_sha256": "3d8ee3ef04882bd46d98958bcce4326f31e31daf8aa76974007b8ec50e80aeee",
-  "zip_file_count": 90,
-  "manifest_url": "https://mooncakes.io/api/v0/manifest/Sam-Hui-dot/moon-tla/0.9.0",
+  "version": "0.10.0",
+  "published_commit": "56126effbac4c8c0baec6b9058258cf3f0975c10",
+  "published_at_utc": "2026-12-26T08:02:43.223605Z",
+  "mooncakes_zip_url": "https://download.mooncakes.io/user/Sam-Hui-dot/moon-tla/0.10.0.zip",
+  "zip_bytes": 325272,
+  "zip_sha256": "6136a600bdb2f5b0118fa19c4ea8e62ade6708854487c030d64d5171907eca3c",
+  "zip_file_count": 92,
+  "manifest_url": "https://mooncakes.io/api/v0/manifest/Sam-Hui-dot/moon-tla/0.10.0",
   "manifest_checksum_matches": true,
   "zip_contents_match_package_list": true,
   "contains_demo": false,
@@ -33,17 +33,17 @@
   ],
   "pre_publish_actions": {
     "ci": {
-      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/50638878956",
+      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/51832715026",
       "status": "completed",
       "conclusion": "success"
     },
     "pages": {
-      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/50638878926",
+      "url": "https://github.com/Sam-Hui-dot/moon-tla/actions/runs/51832715045",
       "status": "completed",
       "conclusion": "success"
     }
   },
   "consumer_command": "moon test --deny-warn --target <target>",
   "consumer_import": "Sam-Hui-dot/moon-tla @lib in import block for \"test\"",
-  "verified_at_utc": "2026-12-20T18:19:45Z"
+  "verified_at_utc": "2026-12-26T08:04:11Z"
 }
