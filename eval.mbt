@@ -1,5 +1,6 @@
 ///|
 /// Zero-copy persistent lexical scope chain for bound variables and operator parameters.
+#derive(Eq)
 priv enum LocalEnv {
   Empty
   Bind(String, TlaVal, LocalEnv)
@@ -1438,6 +1439,12 @@ fn visit_function_product(
 }
 
 ///|
+// This built-in takes precedence over locals during identifier lookup.
+fn is_reserved_value(name : String) -> Bool {
+  name == "EmptyBag"
+}
+
+///|
 fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
   if ctx.depth > 256 {
     raise EvalError("maximum evaluation recursion depth (256) exceeded")
@@ -1493,7 +1500,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
           )
       }
     Ident(name) => {
-      if name == "EmptyBag" {
+      if is_reserved_value(name) {
         return Tuple([])
       }
       match ctx.locals.get(name) {
@@ -2049,6 +2056,34 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       }
       build(0, [])
       normalize_set(out)
+    }
+    // A single binder visits the canonical domain once, in key order.
+    // Projecting a field over the entire domain of a record-valued function
+    // preserves its keys and representation, even under prime or UNCHANGED.
+    FuncDef([{ pats: [Single(name)], domain, }], body) => {
+      let keys = expect_set(eval_expr(ctx, domain), "quantifier domain")
+      if body is RecordField(FuncApply(VarSlot(slot), [Ident(index)]), field) &&
+        index == name &&
+        !is_reserved_value(name) &&
+        ctx.depth < 256 &&
+        ctx.curr is Some(state) &&
+        state[slot] is Func(rows) &&
+        rows.length() == keys.length() {
+        let entries = Array(capacity=keys.length())
+        let key = TlaVal::Str(field)
+        for i, (k, row) in rows {
+          guard k == keys[i] && func_lookup(row, key) is Some(v) else { break }
+          entries.push((k, v))
+        }
+        if entries.length() == keys.length() {
+          return Func(entries)
+        }
+      }
+      let entries = Array(capacity=keys.length())
+      for k in keys {
+        entries.push((k, eval_expr(ctx.with_local(name, k), body)))
+      }
+      make_func(entries)
     }
     FuncDef(groups, body) => {
       let combos = expand_bound_groups(ctx, groups)

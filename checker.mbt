@@ -401,6 +401,27 @@ fn EvalCtx::with_partial(self : EvalCtx, ps : PartialState) -> EvalCtx {
 }
 
 ///|
+fn bind_action_expr(
+  ctx : EvalCtx,
+  op : OpDef,
+  arg_exprs : Array[Expr],
+) -> (EvalCtx, Expr) raise TlaError {
+  let mut scope = { ..ctx, depth: ctx.depth + 1, }
+  let subst : Map[String, Expr] = Map([])
+  for i, e in arg_exprs {
+    if ctx.state_argument(e) {
+      subst[op.params[i]] = e
+    } else {
+      scope = scope.with_local(op.params[i], eval_expr(ctx, e))
+    }
+  }
+  (
+    scope,
+    subst_instance_expr(op.body, subst, Map([]), [], Map([]), { next: 0, }),
+  )
+}
+
+///|
 /// Each call owns its partial state. Only branching paths copy it. A false
 /// continuation result stops enumeration all the way back to the first branch.
 fn StateSolver::solve(
@@ -582,22 +603,7 @@ fn StateSolver::solve(
           let ectx = ctx
           if arg_exprs.any(e => e is VarSlot(_) || e is NextVarSlot(_)) ||
             ctx.substitute_args(op, arg_exprs) {
-            let mut scope = { ..ctx, depth: ctx.depth + 1, }
-            let subst : Map[String, Expr] = Map([])
-            for i, e in arg_exprs {
-              match e {
-                _ if ectx.state_argument(e) => subst[op.params[i]] = e
-                _ => scope = scope.with_local(op.params[i], eval_expr(ectx, e))
-              }
-            }
-            let body = subst_instance_expr(
-              op.body,
-              subst,
-              Map([]),
-              [],
-              Map([]),
-              { next: 0, },
-            )
+            let (scope, body) = bind_action_expr(ctx, op, arg_exprs)
             let labeled = if !self.is_init &&
               ps.action is Unnamed &&
               name != self.top_next_name {
@@ -2222,12 +2228,33 @@ pub fn check_module(
     "Next",
   )
   let profile_cursor = profile.map(p => p.cursor)
+  let tracking : FairBranches? = if !storage.compact &&
+    profile is None &&
+    view is None &&
+    !symmetry_applied &&
+    constraints.is_empty() &&
+    action_constraints.is_empty() &&
+    spec.fairness.any(fc => fc.action_expr != next_expr) {
+    Some({
+      expected: spec.fairness.map(fc => {
+        (fc.action_expr, ctx.with_locals(fc.bindings).locals)
+      }),
+      ranges: Map([]),
+      edges: [],
+      current: 0,
+    })
+  } else {
+    None
+  }
   let plan = prepare_search_actions(
     next_ctx,
     next_expr,
     tla_mod.variables.length(),
     compile_guards=profile is None,
+    branches?=tracking,
   )
+  // Discard any partial matches when planning fell back to the solver.
+  let branches = tracking.filter(b => plan is Some(_) && !b.ranges.is_empty())
   let mut states_generated = 0
   let mut transitions = 0
   let mut max_depth = 0
@@ -2334,6 +2361,9 @@ pub fn check_module(
       act : String,
       next_vals : Array[TlaVal],
     ) -> Bool raise TlaError {
+      if branches is Some(b) {
+        b.edges.push(b.current)
+      }
       has_successor = true
       ordinal += 1
       states_generated += 1
@@ -2428,6 +2458,7 @@ pub fn check_module(
       emit_next,
       action_labels~,
       profile_cursor?,
+      branches?,
     )
     if !has_successor && check_deadlock {
       status = Deadlock
@@ -2487,6 +2518,7 @@ pub fn check_module(
             spec.fairness,
             spec.temporal_assumptions,
             view_targets,
+            branches,
           ) {
           Some((prop_name, ltrace, loop_idx, viol_state)) => {
             if loop_idx is Some(anchor) {

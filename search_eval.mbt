@@ -254,7 +254,7 @@ fn compile_search_predicate(
   }
   budget.val -= 1
   match expr {
-    Ident(name) if name != "EmptyBag" &&
+    Ident(name) if !is_reserved_value(name) &&
       search_constant(ctx, name) is None &&
       ctx.lookup_op(name) is Some({ params: [], body, .. }) &&
       ctx.depth < 64 =>
@@ -436,9 +436,12 @@ fn static_set(ctx : EvalCtx, expr : Expr) -> Array[TlaVal]? {
     }
     Bin(Range, lo, hi) if static_scalar(ctx, lo) is Some(Int(a)) &&
       static_scalar(ctx, hi) is Some(Int(b)) &&
-      b >= a &&
-      b.reinterpret_as_uint64() - a.reinterpret_as_uint64() <= 1024UL =>
-      Some(Array::makei((b - a).to_int() + 1, i => Int(a + i.to_int64())))
+      (b < a || b.reinterpret_as_uint64() - a.reinterpret_as_uint64() <= 1024UL) =>
+      if b < a {
+        Some([])
+      } else {
+        Some(Array::makei((b - a).to_int() + 1, i => Int(a + i.to_int64())))
+      }
     _ => None
   }
 }

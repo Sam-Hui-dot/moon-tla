@@ -190,12 +190,13 @@ fn prepare_fairness(
   action_constraints : Array[Expr],
   next_expr : Expr,
   fairness : Array[FairnessClause],
+  branches : FairBranches?,
 ) -> Array[PreparedFairness] raise TlaError {
   let n = states.length()
   let prepared : Array[PreparedFairness] = []
   let plans = []
   let concrete = view is None && sym_spec.groups.is_empty()
-  for fc in fairness {
+  for fi, fc in fairness {
     let fctx = ctx.with_locals(fc.bindings)
     let slots = []
     let projection = try {
@@ -206,8 +207,37 @@ fn prepare_fairness(
     }
     let obligation = PreparedFairness::new(fc.kind, n, adj.targets.length())
     prepared.push(obligation)
-    // Only the unfiltered concrete Next relation proves both enabledness
-    // and taken edges directly. Subactions can have successors outside Next.
+    // Edges from a complete unfiltered branch prove enabledness. Taking
+    // an action is relational: mark other branches reaching the same state
+    // too, including parallel edges with different labels.
+    if branches is Some(b) &&
+      b.ranges.get(fi) is Some((lo, hi)) &&
+      projection is Some(indices) {
+      let taken = FixedArray::make(n, -1)
+      for u in 0..<n {
+        let start = adj.start(u)
+        let end = adj.start(u + 1)
+        for k in start..<end {
+          let origin = b.edges[k]
+          if origin >= lo && origin < hi {
+            let w = adj.targets[k]
+            if indices.any(slot => states[u].vals[slot] != states[w].vals[slot]) {
+              obligation.enabled[u] = true
+              taken[w] = u
+            }
+          }
+        }
+        if obligation.enabled[u] {
+          for k in start..<end {
+            if taken[adj.targets[k]] == u {
+              obligation.mark(k)
+            }
+          }
+        }
+      }
+      continue
+    }
+    // A subaction without a proven branch can have successors outside Next.
     if concrete &&
       constraints.is_empty() &&
       action_constraints.is_empty() &&
@@ -226,9 +256,24 @@ fn prepare_fairness(
       }
       continue
     }
+    // Specialize a state-parameterized action once per obligation. Keep
+    // flexible arguments as expressions, including under prime. A failed
+    // specialization must still use the original solver and error order.
+    let (scope, action) = if projection is Some(_) &&
+      fc.action_expr is Call(name, args) &&
+      fctx.lookup_op(name) is Some(op) &&
+      op.operator_params.is_empty() &&
+      args.length() == op.params.length() &&
+      fctx.substitute_args(op, args) {
+      bind_action_expr(fctx, op, args) catch {
+        _ => (fctx, fc.action_expr)
+      }
+    } else {
+      (fctx, fc.action_expr)
+    }
     let plan = prepare_search_actions(
-      fctx,
-      fc.action_expr,
+      scope,
+      action,
       var_names.length(),
       compile_guards=true,
     )
@@ -1102,10 +1147,8 @@ fn check_temporal_expr(
           view_targets?,
         )
       }
-      let p_holds : Array[Bool] = Array::make(n, false)
-      for i = 0; i < n; i = i + 1 {
-        p_holds[i] = eval_state_pred_ctx(ctx, states[i].vals, p, prop_name)
-      }
+      let predicate = temporal_predicate(ctx, p, prop_name)
+      let p_holds = states.map(st => predicate(st.vals))
       match
         find_instability_lasso(
           var_names, states, adj, init_ids, p_holds, fairness,
@@ -1130,10 +1173,8 @@ fn check_temporal_expr(
           view_targets?,
         )
       }
-      let q_holds : Array[Bool] = Array::make(n, false)
-      for i = 0; i < n; i = i + 1 {
-        q_holds[i] = eval_state_pred_ctx(ctx, states[i].vals, q, prop_name)
-      }
+      let predicate = temporal_predicate(ctx, q, prop_name)
+      let q_holds = states.map(st => predicate(st.vals))
       match
         find_avoidance_lasso(var_names, states, adj, all_ids, q_holds, fairness) {
         Some((trace, loop_idx, anchor)) =>
@@ -1191,10 +1232,8 @@ fn check_temporal_expr(
           view_targets?,
         )
       }
-      let q_holds : Array[Bool] = Array::make(n, false)
-      for i = 0; i < n; i = i + 1 {
-        q_holds[i] = eval_state_pred_ctx(ctx, states[i].vals, q, prop_name)
-      }
+      let predicate = temporal_predicate(ctx, q, prop_name)
+      let q_holds = states.map(st => predicate(st.vals))
       match
         find_avoidance_lasso(
           var_names, states, adj, init_ids, q_holds, fairness,
@@ -1297,6 +1336,7 @@ fn check_liveness_properties(
   fairness : Array[FairnessClause],
   assumptions : Array[Expr],
   view_targets : Map[(Int32, Int32), Array[TlaVal]]?,
+  branches : FairBranches?,
 ) -> (String, Array[TraceStep], Int32?, Int32)? raise TlaError {
   let n = states.length()
   let init_ids : Array[Int32] = []
@@ -1309,7 +1349,7 @@ fn check_liveness_properties(
   }
   let prepared = prepare_fairness(
     ctx, states, var_names, fp_to_id, sym_spec, view, adj, view_targets, constraints,
-    action_constraints, next_expr, fairness,
+    action_constraints, next_expr, fairness, branches,
   )
 
   for prop_name in properties {

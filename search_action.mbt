@@ -30,6 +30,11 @@ fn search_reads_current(ctx : EvalCtx, expr : Expr) -> Bool {
       search_reads_current(ctx, target) &&
       keys.all(key => search_reads_current(ctx, key))
     RecordField(target, _) => search_reads_current(ctx, target)
+    RecordLit(fields) => fields.all(field => search_reads_current(ctx, field.1))
+    IfThenElse(cond, yes, no) =>
+      search_reads_current(ctx, cond) &&
+      search_reads_current(ctx, yes) &&
+      search_reads_current(ctx, no)
     Except(base, clauses) =>
       search_reads_current(ctx, base) &&
       clauses.all(clause => {
@@ -77,6 +82,9 @@ fn search_reads_current(ctx : EvalCtx, expr : Expr) -> Bool {
 fn search_single_guard(expr : Expr) -> Bool {
   match expr {
     Exists(_, _) | Bin(Or, _, _) | DisjList(_) => false
+    // An IF in action position may enumerate several witnesses.
+    IfThenElse(_, yes, no) =>
+      search_single_guard(yes) && search_single_guard(no)
     ForAll(_, body) | Bin(Implies, _, body) => search_single_guard(body)
     ConjList(items) => items.all(search_single_guard)
     Bin(And, left, right) =>
@@ -190,6 +198,67 @@ fn search_operations(
 }
 
 ///|
+// Quantifiers in separate INSTANCE definitions can have different bound
+// names. For a rigid call, compare argument values and every other binding
+// its body can read, including through helper operators.
+fn same_fair_call(
+  ctx : EvalCtx,
+  expr : Expr,
+  target : Expr,
+  locals : LocalEnv,
+) -> Bool {
+  if expr == target && ctx.locals == locals {
+    return true
+  }
+  guard expr is Call(name, args) &&
+    target is Call(other, params) &&
+    name == other &&
+    args.length() == params.length() else {
+    return false
+  }
+  for i, arg in args {
+    guard arg is Ident(x) &&
+      params[i] is Ident(y) &&
+      !is_reserved_value(x) &&
+      !is_reserved_value(y) &&
+      ctx.locals.get(x) is Some(v) &&
+      locals.get(y) == Some(v) else {
+      return false
+    }
+  }
+  let seen : Set[String] = Set([])
+  let todo = [name]
+  while !todo.is_empty() {
+    let op = todo.unsafe_pop()
+    if seen.contains(op) {
+      continue
+    }
+    seen.insert(op)
+    if ctx.lookup_op(op) is Some(def) {
+      let refs : Set[String] = Set([])
+      collect_expr_ident_names(def.body, refs)
+      for key in refs {
+        if ctx.locals.get(key) != locals.get(key) {
+          return false
+        }
+        todo.push(key)
+      }
+    }
+  }
+  true
+}
+
+///|
+// A named, unguarded subexpression of Next expands to a contiguous
+// interval in the action plan. Track its origin by index, never by label.
+priv struct FairBranches {
+  expected : Array[(Expr, LocalEnv)]
+  ranges : Map[Int32, (Int32, Int32)]
+  edges : Array[Int32]
+  mut current : Int32
+}
+
+///|
 // Use straight-line code only for complete, independent assignments. The
 // general constraint solver handles primes on the RHS and nondeterminism.
 fn prepare_search_actions(
@@ -197,6 +266,7 @@ fn prepare_search_actions(
   expr : Expr,
   slots : Int32,
   compile_guards~ : Bool = false,
+  branches? : FairBranches,
 ) -> Array[SearchAction]? {
   let root = if expr is Ident(name) { name } else { "" }
   let actions = []
@@ -212,7 +282,8 @@ fn prepare_search_actions(
     if level > 32 || actions.length() >= 256 {
       return false
     }
-    match expr {
+    let first = actions.length()
+    let ok = match expr {
       ProfileBranch(id, body) => compile(scope, body, action, level, id, guards)
       Ident(name) if scope.lookup_op(name) is Some(op) &&
         op.params.is_empty() &&
@@ -337,6 +408,19 @@ fn prepare_search_actions(
         true
       }
     }
+    // An enclosing guard would prove only a subset of the action.
+    // Identical binding chains also exclude captures under quantifiers.
+    if ok &&
+      guards.is_empty() &&
+      branches is Some(b) &&
+      (expr is Ident(_) || expr is Call(_, _)) {
+      for i, (target, locals) in b.expected {
+        if same_fair_call(scope, expr, target, locals) {
+          b.ranges[i] = (first, actions.length())
+        }
+      }
+    }
+    ok
   }
   if compile(ctx, expr, Unnamed, 0, -1, []) && optimized {
     Some(actions)
@@ -355,6 +439,7 @@ fn visit_search_actions(
   emit : (String, Array[TlaVal]) -> Bool raise TlaError,
   action_labels? : Map[String, Array[(Array[TlaVal], String)]],
   profile_cursor? : Ref[Int32],
+  branches? : FairBranches,
 ) -> Unit raise TlaError {
   guard plan is Some(actions) else {
     return visit_action_states(
@@ -368,7 +453,10 @@ fn visit_search_actions(
     )
   }
   let scope = { ..ctx, curr: Some(curr), next: None, }
-  for action in actions {
+  for i, action in actions {
+    if branches is Some(b) {
+      b.current = i
+    }
     match action {
       ProfiledDirect(row, label, operations) => {
         if profile_cursor is Some(cursor) {

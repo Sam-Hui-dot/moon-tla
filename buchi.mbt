@@ -734,10 +734,37 @@ fn eval_ltl_atom(
     FairTaken(vars, action) =>
       Bin(And, Unary(Not, Unary(Unchanged, vars)), action)
   }
+  // On a concrete graph the atom depends only on the endpoints. Preserve
+  // every ordinal, but evaluate parallel edges (including stutters) once.
+  // Under VIEW a single target ID can represent different concrete values.
+  let last = FixedArray::make(
+    if view_targets is None {
+      states.length()
+    } else {
+      0
+    },
+    -1,
+  )
   let vals = []
   for s in 0..<states.length() {
     let results = []
+    let start = adj.start(s)
     for edge in 0..<=adj.degree(s) {
+      if view_targets is None {
+        let w = if edge == adj.degree(s) {
+          s
+        } else {
+          adj.targets[start + edge]
+        }
+        if last[w] >= start {
+          results.push(results[last[w] - start])
+          continue
+        }
+        // Synthetic stutters are last and own no slot in adj.
+        if edge < adj.degree(s) {
+          last[w] = start + edge
+        }
+      }
       let target = ltl_edge_target(states, adj, view_targets, s, edge)
       results.push(
         eval_edge_pred_ctx(scope, states[s].vals, target, edge_expr, prop_name),

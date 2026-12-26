@@ -48,6 +48,25 @@ Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples an
 
 Try **[Simulate] Two-Phase Commit (24 RMs, Early Commit)** in Studio. The preset opens the [seeded simulation](#seeded-safety-simulation) with coverage enabled. The 27 presets comprise 26 checker examples and this simulation.
 
+## T19 活性性能实测
+
+T19 分支在 8 项负载上的耗时和峰值工作集均低于 T16 与单 worker Java TLC v1.7.4。GermanData 从 1,325.1 ms 降至 389.2 ms，约合每个唯一态 67.3 µs，相对 T16 和 TLC 分别提速 3.40× 和 8.72×。SimpleAllocator 从 106.0 ms 降至 61.2 ms。发布版本仍为 `0.10.1`。
+
+T16 取 `aed3805`，与 T19 分别构建 native release。同机串行运行 5 轮，每轮轮换三端起始顺序，合计 120 个冷进程。表中分别取含启动时间的墙钟毫秒和 Windows 峰值工作集 MiB 的中位数，末两列按未舍入耗时计算。每次均校验判定、唯一态、生成态、深度和回环。末行的 `6@6` 表示 6 个见证状态，在第 6 个状态停顿。
+
+| 负载 | 判定 | 唯一态 | 生成态 | 深度 | T16 ms / MiB | T19 ms / MiB | TLC 1.7.4 ms / MiB | T16 ÷ T19 | TLC ÷ T19 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| FLASH N2D3 | OK | 22,716 | 91,680 | 21 | 1,026.4 / 42.1 | 773.5 / 33.4 | 25,492.2 / 1,377.0 | 1.33× | 32.96× |
+| FairComponents Terminates | OK | 24,000 | 32,000 | 2 | 68.9 / 19.7 | 40.7 / 14.9 | 1,229.7 / 252.9 | 1.69× | 30.18× |
+| FairComponents Settles | OK | 24,000 | 32,000 | 2 | 138.0 / 44.0 | 58.1 / 20.4 | 1,914.5 / 289.4 | 2.37× | 32.94× |
+| SimpleAllocator LiveC4R2 | OK | 2,304 | 11,457 | 7 | 106.0 / 10.9 | 61.2 / 10.0 | 6,106.4 / 1,378.6 | 1.73× | 99.78× |
+| GermanData N2D3 | OK | 5,787 | 18,633 | 19 | 1,325.1 / 15.6 | 389.2 / 13.6 | 3,395.1 / 694.1 | 3.40× | 8.72× |
+| TokenRing N5M5 | OK | 3,125 | 13,750 | 1 | 52.2 / 11.4 | 29.0 / 10.4 | 1,092.8 / 187.4 | 1.80× | 37.69× |
+| EWD840 NoMessagesN4 | OK | 1,566 | 15,986 | 12 | 167.0 / 14.6 | 91.2 / 10.6 | 1,186.8 / 239.2 | 1.83× | 13.02× |
+| MCChangRoberts Termination5 | Termination 6@6 | 5,455 | 15,113 | 21 | 137.3 / 14.2 | 67.4 / 11.9 | 1,426.6 / 290.6 | 2.04× | 21.16× |
+
+[分阶段剖析、T17 独立复测与复现命令](docs/conformance.md#t19)。官方差分 650/650 通过，其中 644 组计数和见证指标完全一致，6 组按既有反例规则验收。
+
 ## T17 活性与公平性基准
 
 同机串行测量 T16（71ff602）、T17 native release 和 Java TLC v1.7.4 单 worker。每项每端启动 5 个独立进程，每轮轮换起始顺序。耗时含进程启动，墙钟毫秒和峰值工作集 MiB 取中位数。大于 1 表示 T17 更快。
