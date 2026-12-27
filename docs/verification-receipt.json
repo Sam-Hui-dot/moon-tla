@@ -1,20 +1,21 @@
 {
   "schema": 1,
   "environment": {
-    "inputs_sha256": "b550a912a17fe43f54832ccc59bedf96d49c2c0aecb79f43f4d50443588cd814",
-    "binary_sha256": "edf89d483c3eca8b038ca5c401e41bfd2d430370796f7b4e604affce9f9d62bb",
-    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "inputs_sha256": "81748770d9c9c855220caa700941cce2c0cb6c61e2bcfdb1c3d2ba83a4c4956b",
+    "binary_sha256": "795ffe54201684b029396bc4ce1254bb9e9020e9e32be3380ec70733037806e8",
+    "moon": "moon 0.1.20261218 (6ec65ea 2026-12-18)",
+    "moonc": "v1.0.0-rc3+59b6157b9 (2026-12-22)",
     "java": "openjdk version \"17.0.10\" 2024-01-16",
     "tlc": "v1.7.4",
     "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
     "tlc_jar_sha1": "bee4a54f3ee3d4afc347c3240ec2d9e93b075104"
   },
   "artifact_sha256": {
-    "tlc-oracle-results.json": "ffdc15af0861d26d9de62d9445cd99fbc2fba48d39bf763037ee5d1a6da1e432",
+    "tlc-oracle-results.json": "8380fda7dce8488bb5b3ea5e50856c4bb95c05e7b1edfbb3968f51cfbea1b758",
     "pcal-oracle-results.json": "eae6433bad38cf2ed14f25c4f230daa5149c06662160ed523bfc853d599aefa7",
-    "oracle-evidence.json": "134642cf655bb3fb247431233615cbeaaf561152a87efdc2c4a2942e912421ad",
-    "liveness.json": "d15d613ab0ef5f64e37ab687a3cd8795668bd0e8e7e79eca050889745e51d738",
-    "upstream-audit.json": "bac1fec1b5302941bd276708e857de8be15e2e25e764c000c1c7429f973c436f"
+    "oracle-evidence.json": "9d706f21210de1e2911c076d48621bb8738ea922e6a57a73bd2ddf9c3535fe64",
+    "liveness.json": "56450226597921b8e5c14b35f955bec76d304e0aad94f1cf4caf47604364f90c",
+    "upstream-audit.json": "22f9f01c7e346c9f4b8fa707d169120df6cc9b1349f41aae205b75db271aadaa"
   },
   "oracle": {
     "semantic_sha256": "e3e644eac44ed1c110a28ecaa69fd0b2a5613ac0535bdd1be6419ccd7bd90870",
@@ -69,13 +70,10 @@
         },
         "replay_graph": "upstream/APspanning.Isolated",
         "different_steps": [
-          4,
           5,
-          6,
-          7,
           8
         ],
-        "witness_sha256": "c226fa36df42a13b98d5ac294dd04552aba1c16b873ecfd55f5594579d6d9c72"
+        "witness_sha256": "48f4c5e50aefb8daf3433a46927371a2648df5f166003cfd80c68df812e84838"
       },
       "upstream/EnvironmentController": {
         "verdict": "OK",
@@ -130,7 +128,7 @@
         },
         "replay_graph": "upstream/EnvironmentController.NoTick",
         "different_steps": [],
-        "witness_sha256": "5449e1e066b16083f7c5b63fa5e04fbe80823182daf06a5f3b7c16bd212bb817"
+        "witness_sha256": "cc3988fa729dda5a915390d90aaf9b8b67af5e228a12b10a14158952ac9dc7ab"
       },
       "upstream/LockHS": {
         "verdict": "OK",
@@ -168,7 +166,7 @@
         "graph": null,
         "replay_graph": "upstream/TLCSailfish1",
         "different_steps": [],
-        "witness_sha256": "37a4701e201bec190701c6cbbef15bf7a6b5d8283ae200c4286b398b0ac13a17"
+        "witness_sha256": "8d90efe69e12c97bf95dd333bbf248c15ceb8403523e20d6ece71fe50dcf6cae"
       },
       "upstream/kvstore": {
         "verdict": "OK",
@@ -188,7 +186,7 @@
   "liveness": {
     "rounds": 5,
     "processes": 190,
-    "baseline_sha256": "6b9146458d26b1ad5688df96f3430d62cb139906ac971a4e5e9f6c72c7693e3a",
+    "baseline_sha256": "cb6f335a537734eabb737f839f848f4e3e693d2d695cdddfeeafed164d9600e5",
     "platform": "Windows-11-10.0.26200-SP0",
     "processor": "Intel(R) Core(TM) Ultra 9 275HX",
     "logical_cpus": 24,
@@ -206,24 +204,24 @@
         ],
         "medians": {
           "Baseline": {
-            "ms": 1176.442,
-            "peak_mib": 33.328,
-            "time_over_native": 1.1461
+            "ms": 580.036,
+            "peak_mib": 33.359,
+            "time_over_native": 1.0089
           },
           "Native": {
-            "ms": 1026.44,
-            "peak_mib": 33.355,
+            "ms": 574.903,
+            "peak_mib": 33.418,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 34476.706,
-            "peak_mib": 1380.637,
-            "time_over_native": 33.5886
+            "ms": 17233.977,
+            "peak_mib": 1475.871,
+            "time_over_native": 29.9772
           },
           "TLC-4": {
-            "ms": 10663.466,
-            "peak_mib": 1472.035,
-            "time_over_native": 10.3888
+            "ms": 6800.852,
+            "peak_mib": 1466.734,
+            "time_over_native": 11.8296
           }
         }
       },
@@ -240,24 +238,24 @@
         ],
         "medians": {
           "Baseline": {
-            "ms": 57.502,
-            "peak_mib": 14.82,
-            "time_over_native": 0.9942
+            "ms": 31.588,
+            "peak_mib": 14.883,
+            "time_over_native": 0.967
           },
           "Native": {
-            "ms": 57.838,
-            "peak_mib": 14.852,
+            "ms": 32.666,
+            "peak_mib": 14.895,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1390.319,
-            "peak_mib": 257.641,
-            "time_over_native": 24.0382
+            "ms": 970.355,
+            "peak_mib": 270.902,
+            "time_over_native": 29.7051
           },
           "TLC-4": {
-            "ms": 1420.861,
-            "peak_mib": 258.016,
-            "time_over_native": 24.5662
+            "ms": 1191.696,
+            "peak_mib": 292.016,
+            "time_over_native": 36.4809
           }
         }
       },
@@ -274,24 +272,24 @@
         ],
         "medians": {
           "Baseline": {
-            "ms": 97.663,
-            "peak_mib": 20.27,
-            "time_over_native": 1.0416
+            "ms": 52.748,
+            "peak_mib": 20.328,
+            "time_over_native": 1.0244
           },
           "Native": {
-            "ms": 93.767,
-            "peak_mib": 20.289,
+            "ms": 51.49,
+            "peak_mib": 20.348,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 2194.343,
-            "peak_mib": 326.969,
-            "time_over_native": 23.4021
+            "ms": 1551.092,
+            "peak_mib": 312.484,
+            "time_over_native": 30.1238
           },
           "TLC-4": {
-            "ms": 2083.344,
-            "peak_mib": 326.641,
-            "time_over_native": 22.2183
+            "ms": 1516.64,
+            "peak_mib": 334.52,
+            "time_over_native": 29.4548
           }
         }
       },
@@ -308,24 +306,24 @@
         ],
         "medians": {
           "Baseline": {
-            "ms": 63.456,
-            "peak_mib": 10.016,
-            "time_over_native": 0.9223
+            "ms": 49.251,
+            "peak_mib": 10.004,
+            "time_over_native": 1.0209
           },
           "Native": {
-            "ms": 68.8,
-            "peak_mib": 9.973,
+            "ms": 48.244,
+            "peak_mib": 10.023,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 5954.829,
-            "peak_mib": 1398.207,
-            "time_over_native": 86.553
+            "ms": 4068.661,
+            "peak_mib": 1410.949,
+            "time_over_native": 84.3344
           },
           "TLC-4": {
-            "ms": 2754.456,
-            "peak_mib": 1397.105,
-            "time_over_native": 40.0358
+            "ms": 2352.358,
+            "peak_mib": 1381.246,
+            "time_over_native": 48.7592
           }
         }
       },
@@ -342,24 +340,24 @@
         ],
         "medians": {
           "Baseline": {
-            "ms": 301.077,
-            "peak_mib": 13.48,
-            "time_over_native": 1.2047
+            "ms": 293.335,
+            "peak_mib": 13.703,
+            "time_over_native": 1.1952
           },
           "Native": {
-            "ms": 249.916,
-            "peak_mib": 13.539,
+            "ms": 245.42,
+            "peak_mib": 13.566,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 2844.968,
-            "peak_mib": 685.91,
-            "time_over_native": 11.3837
+            "ms": 2766.789,
+            "peak_mib": 677.871,
+            "time_over_native": 11.2737
           },
           "TLC-4": {
-            "ms": 2144.311,
-            "peak_mib": 652.141,
-            "time_over_native": 8.5801
+            "ms": 1944.622,
+            "peak_mib": 657.219,
+            "time_over_native": 7.9236
           }
         }
       },
@@ -376,24 +374,24 @@
         ],
         "medians": {
           "Baseline": {
-            "ms": 25.048,
-            "peak_mib": 10.312,
-            "time_over_native": 1.1181
+            "ms": 24.019,
+            "peak_mib": 10.375,
+            "time_over_native": 1.0226
           },
           "Native": {
-            "ms": 22.402,
-            "peak_mib": 10.344,
+            "ms": 23.488,
+            "peak_mib": 10.398,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 864.968,
-            "peak_mib": 193.535,
-            "time_over_native": 38.6108
+            "ms": 834.262,
+            "peak_mib": 193.953,
+            "time_over_native": 35.5182
           },
           "TLC-4": {
-            "ms": 895.572,
-            "peak_mib": 190.242,
-            "time_over_native": 39.977
+            "ms": 850.216,
+            "peak_mib": 188.566,
+            "time_over_native": 36.1974
           }
         }
       },
@@ -410,24 +408,24 @@
         ],
         "medians": {
           "Baseline": {
-            "ms": 80.956,
-            "peak_mib": 10.992,
-            "time_over_native": 0.9762
+            "ms": 76.263,
+            "peak_mib": 10.742,
+            "time_over_native": 1.0052
           },
           "Native": {
-            "ms": 82.93,
-            "peak_mib": 11.074,
+            "ms": 75.866,
+            "peak_mib": 10.746,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1076.191,
-            "peak_mib": 275.23,
-            "time_over_native": 12.9771
+            "ms": 1000.59,
+            "peak_mib": 266.902,
+            "time_over_native": 13.1889
           },
           "TLC-4": {
-            "ms": 1042.602,
-            "peak_mib": 264.016,
-            "time_over_native": 12.572
+            "ms": 992.02,
+            "peak_mib": 261.418,
+            "time_over_native": 13.076
           }
         }
       },
@@ -444,24 +442,24 @@
         ],
         "medians": {
           "Baseline": {
-            "ms": 65.858,
-            "peak_mib": 11.785,
-            "time_over_native": 1.0112
+            "ms": 62.291,
+            "peak_mib": 11.918,
+            "time_over_native": 1.0273
           },
           "Native": {
-            "ms": 65.128,
-            "peak_mib": 11.816,
+            "ms": 60.637,
+            "peak_mib": 11.93,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1153.441,
-            "peak_mib": 314.211,
-            "time_over_native": 17.7104
+            "ms": 1132.291,
+            "peak_mib": 298.688,
+            "time_over_native": 18.6732
           },
           "TLC-4": {
-            "ms": 1172.586,
-            "peak_mib": 286.625,
-            "time_over_native": 18.0044
+            "ms": 1114.32,
+            "peak_mib": 272.645,
+            "time_over_native": 18.3768
           }
         }
       },
@@ -478,19 +476,19 @@
         ],
         "medians": {
           "Native": {
-            "ms": 18.55,
-            "peak_mib": 9.699,
+            "ms": 16.788,
+            "peak_mib": 9.781,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 723.334,
-            "peak_mib": 120.797,
-            "time_over_native": 38.994
+            "ms": 686.919,
+            "peak_mib": 118.148,
+            "time_over_native": 40.9178
           },
           "TLC-4": {
-            "ms": 712.755,
-            "peak_mib": 127.555,
-            "time_over_native": 38.4237
+            "ms": 700.529,
+            "peak_mib": 125.23,
+            "time_over_native": 41.7284
           }
         }
       },
@@ -507,19 +505,19 @@
         ],
         "medians": {
           "Native": {
-            "ms": 1637.192,
-            "peak_mib": 15.758,
+            "ms": 1425.532,
+            "peak_mib": 15.789,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1428.693,
-            "peak_mib": 366.391,
-            "time_over_native": 0.8726
+            "ms": 1434.225,
+            "peak_mib": 365.953,
+            "time_over_native": 1.0061
           },
           "TLC-4": {
-            "ms": 1237.827,
-            "peak_mib": 328.777,
-            "time_over_native": 0.7561
+            "ms": 1202.23,
+            "peak_mib": 340.254,
+            "time_over_native": 0.8434
           }
         }
       }
@@ -528,7 +526,7 @@
   "upstream": {
     "revision": "efba04f0a2b0bafea3959d7564c0a3d4019b1cea",
     "archive_sha256": "d201a8906da5f5940ecc71e4308073c4537bc221465a1f3cfbf271469896c80d",
-    "inputs_sha256": "b550a912a17fe43f54832ccc59bedf96d49c2c0aecb79f43f4d50443588cd814",
+    "inputs_sha256": "81748770d9c9c855220caa700941cce2c0cb6c61e2bcfdb1c3d2ba83a4c4956b",
     "counts": {
       "total_tla": 230,
       "library_files": 11,
@@ -586,6 +584,6 @@
     }
   },
   "branch": "wave3/t20-real-protocols-and-receipts",
-  "commit": "2984afe99e69d3f2481f1f211c7db35e3aa78f5a",
-  "generated_at": "2026-12-27T13:33:06+00:00"
+  "commit": "7acb0c1ddf1c3d3a6db36f365ee4e9004ff14183",
+  "generated_at": "2026-12-27T19:51:05+00:00"
 }
