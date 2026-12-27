@@ -29,5 +29,6 @@ def version(*args):
 
 def environment(binary, jar):
     return {"inputs_sha256": inputs(), "binary_sha256": digest(binary),
-            "moon": version("moon", "version"), "java": version("java", "-version"),
+            "moon": version("moon", "version"), "moonc": version("moonc", "-v"),
+            "java": version("java", "-version"),
             "tlc": "v1.7.4", "jar_sha256": digest(jar)}

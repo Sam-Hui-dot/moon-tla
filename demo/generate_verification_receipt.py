@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
-import os
 from pathlib import Path
 import re
 from statistics import median
@@ -17,8 +16,8 @@ from oracle_manifest import T20, case_ids
 from verification_evidence import DEMO, ROOT, digest, inputs, version
 from verify_graph import valuation, value_key
 from verify_pcal import EXPECTED_FAILURES, PLUSCAL_MODELS
-from verify_tlc import (CACHE_DIR, OUT_DIR, TLC_SHA1, UPSTREAM_DIR, is_official_jar,
-                        normalize_moon_verdict, run_moon_tla, verify_results)
+from verify_tlc import (CACHE_DIR, OUT_DIR, TLC_SHA1, UPSTREAM_DIR, built_binary, is_official_jar,
+                        normalize_moon_verdict, run_moon_tla, verify_results, witness_filename)
 
 RECEIPT = ROOT / "docs/verification-receipt.json"
 ORACLE_FILES = ("tlc-oracle-results.json", "pcal-oracle-results.json")
@@ -155,7 +154,7 @@ def confirm_witnesses(cases, binary):
         n = row["witness_states"]
         if not n:
             continue
-        file = OUT_DIR / (name.split("/")[1].replace(".", "-") + "-witness.json")
+        file = OUT_DIR / witness_filename(name)
         data = load(file)
         native = data["native"]
         loop = row["loop_start"]
@@ -258,6 +257,7 @@ def assemble(archive):
     require(is_official_jar(jar) and digest(jar) == env["jar_sha256"] and env["tlc"] == "v1.7.4",
             "wrong TLC jar")
     require(env["inputs_sha256"] == inputs() and env["moon"] == version("moon", "version")
+            and env["moonc"] == version("moonc", "-v")
             and env["java"] == version("java", "-version"), "stale oracle environment")
     benchmark = load(OUT_DIR / "liveness.json")
     require(benchmark["environment"] == env, "benchmark and oracle used different builds")
@@ -266,7 +266,7 @@ def assemble(archive):
     audit = load(OUT_DIR / "upstream-audit.json")
     require(audit == audit_upstream.audit(archive), "audit does not match the pinned archive")
     results = summarize_oracle(*(load(OUT_DIR / name) for name in ORACLE_FILES))
-    binary = ROOT / "_build/native/release/build/cmd/main" / ("main.exe" if os.name == "nt" else "main")
+    binary = built_binary(ROOT / "_build/native/release/build/cmd/main")
     require(digest(binary) == env["binary_sha256"], "native executable changed after oracle")
     confirm_witnesses(results["t20"], binary)
     files.update({name: digest(OUT_DIR / name) for name in
@@ -309,7 +309,6 @@ def main():
     mode.add_argument("--check", action="store_true", help="recompute from the same local evidence")
     args = parser.parse_args()
     require(__debug__, "run with Python assertions enabled")
-    branch = version("git", "rev-parse", "--abbrev-ref", "HEAD")
     current = version("git", "rev-parse", "HEAD")
     report = assemble(args.archive)
     verify_recorded_matrix(report["liveness"])
@@ -338,12 +337,15 @@ def main():
     if args.check:
         saved = load(RECEIPT)
         source = saved["commit"]
-        require(re.fullmatch("[0-9a-f]{40}", source) and saved["branch"] == branch,
-                "invalid source revision or branch")
+        # A fast-forward or detached checkout preserves the original provenance.
+        branch = saved["branch"]
+        require(isinstance(branch, str) and branch.strip(), "missing source branch")
+        require(re.fullmatch("[0-9a-f]{40}", source), "invalid source revision")
         subprocess.run(["git", "merge-base", "--is-ancestor", source, current], cwd=ROOT, check=True)
         stamp = saved["generated_at"]
         require(datetime.fromisoformat(stamp).tzinfo == timezone.utc, "expected UTC timestamp")
     else:
+        branch = version("git", "rev-parse", "--abbrev-ref", "HEAD")
         source = current
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     # The checked-in receipt necessarily follows the source commit. Permit

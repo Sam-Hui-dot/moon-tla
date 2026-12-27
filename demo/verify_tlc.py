@@ -352,6 +352,19 @@ def ensure_tlc_jar(custom_path: str | None) -> Path:
             time.sleep(2)
 
 
+def witness_filename(name: str) -> str:
+    module, _, config = name.removeprefix("upstream/").partition(".")
+    return f"{module}-{config or module}-witness.json"
+
+
+def built_binary(build_dir: Path) -> Path:
+    for name in ("main.exe", "main"):
+        candidate = build_dir / name
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(f"moon-tla native binary not found in {build_dir}")
+
+
 def find_moon_tla_bin(*, debug=False) -> Path:
     profile = "debug" if debug else "release"
     build_dir = ROOT / "_build" / "native" / profile / "build" / "cmd" / "main"
@@ -361,10 +374,7 @@ def find_moon_tla_bin(*, debug=False) -> Path:
         cwd=ROOT,
         check=True,
     )
-    for cand in (build_dir / "main.exe", build_dir / "main"):
-        if cand.exists():
-            return cand
-    raise FileNotFoundError(f"moon-tla native binary not found in {build_dir}")
+    return built_binary(build_dir)
 
 
 def run_moon_tla(
@@ -752,7 +762,7 @@ def main() -> None:
                 if trace[m_res["lasso_loop_start"] - 1]["state_id"] != trace[-1]["state_id"]:
                     raise AssertionError(f"{name}: unclosed lasso")
             if m_witness:
-                (out / f"{tla.stem}-{cfg.stem}-witness.json").write_text(json.dumps({
+                (out / witness_filename(name)).write_text(json.dumps({
                     "name": name, "native": m_res["trace"],
                     "tlc": t_res["raw"].split("State 1:", 1)[-1].split("Progress(", 1)[0],
                 }, indent=2), encoding="utf-8")

@@ -2,6 +2,7 @@
 import argparse
 import copy
 import math
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 import benchmark_liveness as bench
 import generate_verification_receipt as receipt
+import verification_evidence
 from oracle_manifest import T20
 
 
@@ -33,6 +35,64 @@ def synthetic_benchmark():
 
 
 class ReceiptTests(unittest.TestCase):
+    def test_existing_binary_candidates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            with self.assertRaises(FileNotFoundError):
+                receipt.built_binary(folder)
+            plain, exe = folder / "main", folder / "main.exe"
+            plain.touch()
+            self.assertEqual(receipt.built_binary(folder), plain)
+            exe.touch()
+            self.assertEqual(receipt.built_binary(folder), exe)
+            plain.unlink()
+            self.assertEqual(receipt.built_binary(folder), exe)
+
+    def test_witness_names(self):
+        self.assertEqual(receipt.witness_filename("upstream/APspanning"),
+                         "APspanning-APspanning-witness.json")
+        self.assertEqual(receipt.witness_filename("upstream/APspanning.Isolated"),
+                         "APspanning-Isolated-witness.json")
+
+    def test_check_keeps_source_branch_across_fast_forward_and_detached_head(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "receipt.json"
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                                "-c", "commit.gpgsign=false", *args], cwd=root, check=True,
+                               capture_output=True)
+
+            git("init", "-b", "integration")
+            git("commit", "--allow-empty", "-m", "base")
+            git("switch", "-c", "feature")
+            source = root / "eval.mbt"
+            source.write_text("original", encoding="utf-8")
+            git("add", "eval.mbt")
+            git("commit", "-m", "source")
+
+            def report(_):
+                return dict(oracle=dict(total=660),
+                            liveness=receipt.summarize_bench(synthetic_benchmark()))
+
+            with patch.object(receipt, "ROOT", root), patch.object(verification_evidence, "ROOT", root), \
+                 patch.object(receipt, "RECEIPT", path), patch.object(receipt, "assemble", report), \
+                 patch("sys.argv", ["receipt"]), patch("builtins.print"):
+                receipt.main()
+                self.assertEqual(receipt.load(path)["branch"], "feature")
+                git("add", "receipt.json")
+                git("commit", "-m", "receipt")
+                git("switch", "integration")
+                git("merge", "--ff-only", "feature")
+                with patch("sys.argv", ["receipt", "--check"]):
+                    receipt.main()
+                    git("switch", "--detach")
+                    receipt.main()
+                    source.write_text("changed", encoding="utf-8")
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        receipt.main()
+
     def test_duplicate_json_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "duplicate"

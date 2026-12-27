@@ -52,8 +52,7 @@ def audit_licenses():
         if not path.is_file():
             continue
         scanned += 1
-        with path.open("rb") as stream:
-            header = stream.read(8192).decode("utf-8-sig", errors="replace")
+        header = path.read_bytes().decode("utf-8-sig", errors="replace")
         if not HEADER.search(header):
             continue
         license_file = path.name.startswith("LICENSE")

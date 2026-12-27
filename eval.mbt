@@ -753,6 +753,52 @@ fn visit_bound_contexts(
 }
 
 ///|
+/// Follow the same value and operator shadowing order as eval_expr.
+fn EvalCtx::named_set_body(self : EvalCtx, name : String) -> Expr? {
+  if self.locals.contains(name) {
+    return None
+  }
+  match self.local_ops.get(name) {
+    Some({ params: [], body, .. }) => Some(body)
+    Some(_) => None
+    None if self.consts.contains(name) || self.var_index.contains(name) => None
+    None =>
+      match self.lookup_op(name) {
+        Some({ params: [], body, .. }) => Some(body)
+        _ => None
+      }
+  }
+}
+
+///|
+/// A name alone does not justify skipping evaluation for an empty LHS.
+/// Leave cycles and excessive depth to the ordinary evaluator's diagnostics.
+fn symbolic_subset_rhs(ctx : EvalCtx, rhs : Expr) -> Bool {
+  let mut expr = rhs
+  if rhs is Ident(_) {
+    let seen : Set[String] = Set([])
+    while expr is Ident(name) {
+      if ctx.depth + seen.length() >= 256 || seen.contains(name) {
+        return false
+      }
+      guard ctx.named_set_body(name) is Some(body) else { return false }
+      seen.insert(name)
+      expr = body
+    }
+  }
+  match expr {
+    BuiltinSet(name) => !ctx.defs.contains(name) && !ctx.consts.contains(name)
+    SetFilter(_, _, _)
+    | FuncSet(_, _)
+    | RecordSet(_)
+    | Unary(Subset | Union, _)
+    | Bin(Range | SetUnion | SetInter | SetDiff | Cross, _, _) => true
+    Call("Seq", args) => args.length() == 1 && !ctx.defs.contains("Seq")
+    _ => false
+  }
+}
+
+///|
 /// Symbolic membership test `val \in set_expr` avoiding materialization of
 /// infinite sets (`Nat`, `Int`, `STRING`, `Seq(S)`) or huge function/record/power sets.
 fn eval_membership(
@@ -763,21 +809,10 @@ fn eval_membership(
   guard ctx.depth <= 256 else {
     raise EvalError("maximum membership recursion depth (256) exceeded")
   }
+  if set_expr is Ident(name) && ctx.named_set_body(name) is Some(body) {
+    return eval_membership({ ..ctx, depth: ctx.depth + 1, }, val, body)
+  }
   match set_expr {
-    Ident(name) if !ctx.locals.contains(name) &&
-      (
-        ctx.local_ops.get(name) is Some({ params: [], .. }) ||
-        (
-          !ctx.consts.contains(name) &&
-          !ctx.var_index.contains(name) &&
-          ctx.lookup_op(name) is Some({ params: [], .. })
-        )
-      ) => {
-      guard ctx.lookup_op(name) is Some({ params: [], body, .. }) else {
-        abort("unreachable")
-      }
-      eval_membership({ ..ctx, depth: ctx.depth + 1, }, val, body)
-    }
     BuiltinSet(name) if ctx.defs.contains(name) || ctx.consts.contains(name) =>
       set_contains(expect_set(eval_expr(ctx, Ident(name)), name), val)
     BuiltinSet("BOOLEAN") =>
@@ -1754,23 +1789,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     Bin(NotIn, a, b) => Bool(!eval_membership(ctx, eval_expr(ctx, a), b))
     Bin(SubsetEq, a, b) => {
       let sa = expect_set(eval_expr(ctx, a), "\\subseteq")
-      let symbolic = match b {
-        // A named set may hide an infinite record or function codomain.
-        Ident(name) if !ctx.locals.contains(name) &&
-          !ctx.consts.contains(name) &&
-          !ctx.var_index.contains(name) &&
-          ctx.lookup_op(name) is Some({ params: [], .. }) => true
-        BuiltinSet(name) =>
-          !ctx.defs.contains(name) && !ctx.consts.contains(name)
-        SetFilter(_, _, _)
-        | FuncSet(_, _)
-        | RecordSet(_)
-        | Unary(Subset | Union, _)
-        | Bin(Range | SetUnion | SetInter | SetDiff | Cross, _, _) => true
-        Call("Seq", args) => args.length() == 1 && !ctx.defs.contains("Seq")
-        _ => false
-      }
-      if symbolic {
+      if symbolic_subset_rhs(ctx, b) {
         for x in sa {
           if !eval_membership(ctx, x, b) {
             return Bool(false)

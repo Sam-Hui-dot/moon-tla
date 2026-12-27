@@ -63,32 +63,32 @@ python demo/benchmark_liveness.py --extended --tlc-workers 1,4 --repeats 5 --sav
 python demo/generate_verification_receipt.py --compare
 ```
 
-`--compare` 读取本机新证据，对照已提交回执的语义和清单，允许硬件、耗时、峰值内存及合法见证顺序不同。生成本机回执时去掉 `--compare`，再用 `python demo/generate_verification_receipt.py --check` 从同一批产物逐字段复核。回执的 `commit` 指生成时的源码 HEAD，记录回执和评审文档的提交在其后。
+`--compare` 读取本机新证据，对照已提交回执的语义和清单，允许硬件、耗时、峰值内存及合法见证顺序不同。生成本机回执时去掉 `--compare`，再用 `python demo/generate_verification_receipt.py --check` 从同一批产物逐字段复核。回执的 `commit` 指生成时的源码 HEAD，`branch` 记录生成时的分支。快进合并或切换到 detached HEAD 后，`--check` 仍会核对源码提交的祖先关系、验证输入与本机证据。
 
 [逐配置计数、反例定位与消融](docs/conformance.md#t20)
 
 ### T20 同机活性基准
 
-Windows 11（26200），Intel Core Ultra 9 275HX，24 个逻辑处理器，Moon 0.1.20261126，OpenJDK 17.0.10，官方 Java TLC v1.7.4。T19 取 `aa221f0`，T20 取 `2984afe`，均为单线程 Native release，关闭图导出。TLC 分别传入 `-workers 1` 和 `-workers 4`，每次核对 TLC 报告的 worker 数。前八项同场比较四端，新增两项只比较 T20 和两种 TLC 设置。
+Windows 11（26200），Intel Core Ultra 9 275HX，24 个逻辑处理器，Moon 0.1.20261218，moonc v1.0.0-rc3+59b6157b9，OpenJDK 17.0.10，官方 Java TLC v1.7.4。T19 取 `aa221f0`，T20 取验真回执中 `commit` 指向的源码，均为单线程 Native release，关闭图导出。TLC 分别传入 `-workers 1` 和 `-workers 4`，每次核对 TLC 报告的 worker 数。前八项同场比较四端，新增两项只比较 T20 和两种 TLC 设置。
 
 每项串行跑 5 轮，逐轮轮换起始引擎，共 190 个冷进程。每格为含启动开销的墙钟毫秒 / Windows 峰值工作集 MiB，各自取中位数。末两列为 TLC 耗时除以 T20 耗时。各次判定、唯一态、生成态、深度和见证指标均通过核对，MCChangRoberts 均报告 `Termination`，长度 6、锚点 6，其余 9 项均通过。
 
 | 负载 | T19 | T20 | TLC 1 | TLC 4 | TLC 1 ÷ T20 | TLC 4 ÷ T20 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FLASH N2D3 | 1,176.4 / 33.3 | 1,026.4 / 33.4 | 34,476.7 / 1,380.6 | 10,663.5 / 1,472.0 | 33.59× | 10.39× |
-| FairComponents Terminates | 57.5 / 14.8 | 57.8 / 14.9 | 1,390.3 / 257.6 | 1,420.9 / 258.0 | 24.04× | 24.57× |
-| FairComponents Settles | 97.7 / 20.3 | 93.8 / 20.3 | 2,194.3 / 327.0 | 2,083.3 / 326.6 | 23.40× | 22.22× |
-| SimpleAllocator LiveC4R2 | 63.5 / 10.0 | 68.8 / 10.0 | 5,954.8 / 1,398.2 | 2,754.5 / 1,397.1 | 86.55× | 40.04× |
-| GermanData N2D3 | 301.1 / 13.5 | 249.9 / 13.5 | 2,845.0 / 685.9 | 2,144.3 / 652.1 | 11.38× | 8.58× |
-| TokenRing N5M5 | 25.0 / 10.3 | 22.4 / 10.3 | 865.0 / 193.5 | 895.6 / 190.2 | 38.61× | 39.98× |
-| EWD840 NoMessagesN4 | 81.0 / 11.0 | 82.9 / 11.1 | 1,076.2 / 275.2 | 1,042.6 / 264.0 | 12.98× | 12.57× |
-| MCChangRoberts Termination5 | 65.9 / 11.8 | 65.1 / 11.8 | 1,153.4 / 314.2 | 1,172.6 / 286.6 | 17.71× | 18.00× |
-| APspanning | — | 18.5 / 9.7 | 723.3 / 120.8 | 712.8 / 127.6 | 38.99× | 38.42× |
-| EnvironmentController.Immediate | — | 1,637.2 / 15.8 | 1,428.7 / 366.4 | 1,237.8 / 328.8 | 0.87× | 0.76× |
+| FLASH N2D3 | 580.0 / 33.4 | 574.9 / 33.4 | 17,234.0 / 1,475.9 | 6,800.9 / 1,466.7 | 29.98× | 11.83× |
+| FairComponents Terminates | 31.6 / 14.9 | 32.7 / 14.9 | 970.4 / 270.9 | 1,191.7 / 292.0 | 29.71× | 36.48× |
+| FairComponents Settles | 52.7 / 20.3 | 51.5 / 20.3 | 1,551.1 / 312.5 | 1,516.6 / 334.5 | 30.12× | 29.45× |
+| SimpleAllocator LiveC4R2 | 49.3 / 10.0 | 48.2 / 10.0 | 4,068.7 / 1,410.9 | 2,352.4 / 1,381.2 | 84.33× | 48.76× |
+| GermanData N2D3 | 293.3 / 13.7 | 245.4 / 13.6 | 2,766.8 / 677.9 | 1,944.6 / 657.2 | 11.27× | 7.92× |
+| TokenRing N5M5 | 24.0 / 10.4 | 23.5 / 10.4 | 834.3 / 194.0 | 850.2 / 188.6 | 35.52× | 36.20× |
+| EWD840 NoMessagesN4 | 76.3 / 10.7 | 75.9 / 10.7 | 1,000.6 / 266.9 | 992.0 / 261.4 | 13.19× | 13.08× |
+| MCChangRoberts Termination5 | 62.3 / 11.9 | 60.6 / 11.9 | 1,132.3 / 298.7 | 1,114.3 / 272.6 | 18.67× | 18.38× |
+| APspanning | — | 16.8 / 9.8 | 686.9 / 118.1 | 700.5 / 125.2 | 40.92× | 41.73× |
+| EnvironmentController.Immediate | — | 1,425.5 / 15.8 | 1,434.2 / 366.0 | 1,202.2 / 340.3 | 1.01× | 0.84× |
 
-GermanData 的同场耗时缩短 17.0%，峰值工作集均为 13.5 MiB。历史 T19 的 389.2 ms 来自另一批测量。T20 在 9 项上快于两种 TLC 设置，故障检测器 Immediate 上则慢于两者。四个 worker 对 FLASH 帮助很大，对部分小模型反而增加耗时。
+同场对比 T19，GermanData 的中位耗时从 293.3 ms 降至 245.4 ms，缩短 16.3%。八项共有负载中，只有 FairComponents Terminates 的中位耗时上升，从 31.6 ms 增至 32.7 ms。短任务计入启动开销，几毫秒的差距容易受系统负载影响。
 
-原八项中，FairComponents Terminates、SimpleAllocator 和 EWD840 的五轮中位数分别多 0.3、5.3 和 1.9 ms。随后用相同二进制单独交替复测两版 Native，各 16 轮。GermanData 从 269.7 降至 230.9 ms，16 轮均更快。SimpleAllocator 从 44.7 升至 45.8 ms（+2.4%），其余六项的中位耗时变化均在 ±1.2% 内。复测独立于上表及回执，保留短任务的波动与小幅回退。结果限于本机和这些有限配置。
+T20 在九项上快于两种 TLC 设置。EnvironmentController.Immediate 上，T20 与单 worker TLC 的中位耗时只差 8.7 ms，四 worker TLC 最快。结果限于本机和这些有限配置。
 
 ## T19 活性性能实测
 

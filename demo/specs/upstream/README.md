@@ -87,7 +87,7 @@ T5 adds 12 verbatim TLA+ files and 8 verbatim upstream configurations. The other
 
 The tree contains 230 TLA+ files. Of these, 216 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 595 configuration files, 69 are byte-for-byte copies from Examples.
 
-The TLA+ oracle covers 558 configurations across 108 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 287 configurations across T4, T7, T8, T11, T12, T13, T14, T15, T16, T17 and T18. Local configurations select and bound operators while preserving the example sources.
+The TLA+ oracle covers 568 configurations across 113 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 296 configurations across T4, T7, T8, T11, T12, T13, T14, T15, T16, T17, T18 and T20. Local configurations select and bound operators while preserving the example sources.
 
 The `_libraries` directory supplies pinned CommunityModules source and the proof library modules used by Java SANY. The runnable EWD998 directories include the relevant CommunityModules source alongside the example modules. [Library origins and licenses](../../../THIRD_PARTY_NOTICES.md#3-conformance-library-sources)
 

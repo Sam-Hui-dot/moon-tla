@@ -171,8 +171,50 @@ jobs:
             tail -n 1 "$RUNNER_TEMP/diagnostics.log" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  cross-os:
+    name: cross-os (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    env:
+      MOON_WORK: 'off'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+      - name: Install MoonBit on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Install MoonBit on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:CI = '1'
+          irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
+          "$env:USERPROFILE\.moon\bin" >> $env:GITHUB_PATH
+      - name: Check all targets and build native CLI
+        shell: bash
+        run: |
+          moon version --all
+          moon update
+          moon fmt --check
+          for target in wasm wasm-gc js native; do
+            moon check --target "$target" --deny-warn
+            moon test --target "$target" --deny-warn
+          done
+          moon build --target native --release --deny-warn cmd/main
+
   verify:
-    needs: check
+    needs: [check, cross-os]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -180,4 +222,5 @@ jobs:
       - name: Require all CI checks to pass
         env:
           CHECK_RESULT: ${{ needs.check.result }}
-        run: test "$CHECK_RESULT" = success
+          CROSS_OS_RESULT: ${{ needs.cross-os.result }}
+        run: test "$CHECK_RESULT" = success && test "$CROSS_OS_RESULT" = success
