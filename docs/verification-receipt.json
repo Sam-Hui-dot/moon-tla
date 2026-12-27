@@ -1,0 +1,591 @@
+{
+  "schema": 1,
+  "environment": {
+    "inputs_sha256": "b550a912a17fe43f54832ccc59bedf96d49c2c0aecb79f43f4d50443588cd814",
+    "binary_sha256": "edf89d483c3eca8b038ca5c401e41bfd2d430370796f7b4e604affce9f9d62bb",
+    "moon": "moon 0.1.20261126 (ccd306a 2026-11-26)",
+    "java": "openjdk version \"17.0.10\" 2024-01-16",
+    "tlc": "v1.7.4",
+    "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "tlc_jar_sha1": "bee4a54f3ee3d4afc347c3240ec2d9e93b075104"
+  },
+  "artifact_sha256": {
+    "tlc-oracle-results.json": "ffdc15af0861d26d9de62d9445cd99fbc2fba48d39bf763037ee5d1a6da1e432",
+    "pcal-oracle-results.json": "eae6433bad38cf2ed14f25c4f230daa5149c06662160ed523bfc853d599aefa7",
+    "oracle-evidence.json": "134642cf655bb3fb247431233615cbeaaf561152a87efdc2c4a2942e912421ad",
+    "liveness.json": "d15d613ab0ef5f64e37ab687a3cd8795668bd0e8e7e79eca050889745e51d738",
+    "upstream-audit.json": "bac1fec1b5302941bd276708e857de8be15e2e25e764c000c1c7429f973c436f"
+  },
+  "oracle": {
+    "semantic_sha256": "e3e644eac44ed1c110a28ecaa69fd0b2a5613ac0535bdd1be6419ccd7bd90870",
+    "total": 660,
+    "tla": 599,
+    "pluscal": 61,
+    "pluscal_algorithms": 11,
+    "upstream_models": 113,
+    "upstream_configs": 568,
+    "exact": 654,
+    "semantic_counterexamples": 6,
+    "semantic_cases": [
+      "ComplexLtlBuggy",
+      "PlusCal/QueensPluscal/NoSolutions",
+      "PlusCal/QueensPluscal/UnfairTermination",
+      "StabilityBuggy",
+      "StarvationBuggy",
+      "upstream/MCDistributedReplicatedLog"
+    ],
+    "complete_graphs": {
+      "tla": 296,
+      "pluscal": 6
+    },
+    "finite_java_reference": [
+      "upstream/MCCRDT.TwoNodes"
+    ],
+    "t20": {
+      "upstream/APspanning": {
+        "verdict": "OK",
+        "distinct": 26,
+        "generated": 370,
+        "depth": 9,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 26,
+          "initial": 1,
+          "edges": 76
+        }
+      },
+      "upstream/APspanning.Isolated": {
+        "verdict": "LIVENESS:Termination",
+        "distinct": 26,
+        "generated": 597,
+        "depth": 9,
+        "witness_states": 9,
+        "loop_start": 9,
+        "graph": {
+          "states": 26,
+          "initial": 1,
+          "edges": 76
+        },
+        "replay_graph": "upstream/APspanning.Isolated",
+        "different_steps": [
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "witness_sha256": "c226fa36df42a13b98d5ac294dd04552aba1c16b873ecfd55f5594579d6d9c72"
+      },
+      "upstream/EnvironmentController": {
+        "verdict": "OK",
+        "distinct": 381,
+        "generated": 807,
+        "depth": 33,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 381,
+          "initial": 1,
+          "edges": 689
+        }
+      },
+      "upstream/EnvironmentController.Crash": {
+        "verdict": "OK",
+        "distinct": 121,
+        "generated": 226,
+        "depth": 31,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 121,
+          "initial": 1,
+          "edges": 225
+        }
+      },
+      "upstream/EnvironmentController.Immediate": {
+        "verdict": "OK",
+        "distinct": 4848,
+        "generated": 8947,
+        "depth": 48,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 4848,
+          "initial": 1,
+          "edges": 7339
+        }
+      },
+      "upstream/EnvironmentController.NoTick": {
+        "verdict": "DEADLOCK",
+        "distinct": 1,
+        "generated": 1,
+        "depth": 1,
+        "witness_states": 1,
+        "loop_start": null,
+        "graph": {
+          "states": 1,
+          "initial": 1,
+          "edges": 0
+        },
+        "replay_graph": "upstream/EnvironmentController.NoTick",
+        "different_steps": [],
+        "witness_sha256": "5449e1e066b16083f7c5b63fa5e04fbe80823182daf06a5f3b7c16bd212bb817"
+      },
+      "upstream/LockHS": {
+        "verdict": "OK",
+        "distinct": 28,
+        "generated": 41,
+        "depth": 10,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 28,
+          "initial": 1,
+          "edges": 40
+        }
+      },
+      "upstream/TLCSailfish1": {
+        "verdict": "OK",
+        "distinct": 904,
+        "generated": 2688,
+        "depth": 10,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 904,
+          "initial": 1,
+          "edges": 2487
+        }
+      },
+      "upstream/TLCSailfish1.ReachDone": {
+        "verdict": "INVARIANT:Falsy1",
+        "distinct": 52,
+        "generated": 90,
+        "depth": 7,
+        "witness_states": 7,
+        "loop_start": null,
+        "graph": null,
+        "replay_graph": "upstream/TLCSailfish1",
+        "different_steps": [],
+        "witness_sha256": "37a4701e201bec190701c6cbbef15bf7a6b5d8283ae200c4286b398b0ac13a17"
+      },
+      "upstream/kvstore": {
+        "verdict": "OK",
+        "distinct": 2641,
+        "generated": 28585,
+        "depth": 9,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 2641,
+          "initial": 1,
+          "edges": 28584
+        }
+      }
+    }
+  },
+  "liveness": {
+    "rounds": 5,
+    "processes": 190,
+    "baseline_sha256": "6b9146458d26b1ad5688df96f3430d62cb139906ac971a4e5e9f6c72c7693e3a",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "processor": "Intel(R) Core(TM) Ultra 9 275HX",
+    "logical_cpus": 24,
+    "workloads": {
+      "FLASH N2D3": {
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "medians": {
+          "Baseline": {
+            "ms": 1176.442,
+            "peak_mib": 33.328,
+            "time_over_native": 1.1461
+          },
+          "Native": {
+            "ms": 1026.44,
+            "peak_mib": 33.355,
+            "time_over_native": 1.0
+          },
+          "TLC-1": {
+            "ms": 34476.706,
+            "peak_mib": 1380.637,
+            "time_over_native": 33.5886
+          },
+          "TLC-4": {
+            "ms": 10663.466,
+            "peak_mib": 1472.035,
+            "time_over_native": 10.3888
+          }
+        }
+      },
+      "FairComponents Terminates": {
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "medians": {
+          "Baseline": {
+            "ms": 57.502,
+            "peak_mib": 14.82,
+            "time_over_native": 0.9942
+          },
+          "Native": {
+            "ms": 57.838,
+            "peak_mib": 14.852,
+            "time_over_native": 1.0
+          },
+          "TLC-1": {
+            "ms": 1390.319,
+            "peak_mib": 257.641,
+            "time_over_native": 24.0382
+          },
+          "TLC-4": {
+            "ms": 1420.861,
+            "peak_mib": 258.016,
+            "time_over_native": 24.5662
+          }
+        }
+      },
+      "FairComponents Settles": {
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "medians": {
+          "Baseline": {
+            "ms": 97.663,
+            "peak_mib": 20.27,
+            "time_over_native": 1.0416
+          },
+          "Native": {
+            "ms": 93.767,
+            "peak_mib": 20.289,
+            "time_over_native": 1.0
+          },
+          "TLC-1": {
+            "ms": 2194.343,
+            "peak_mib": 326.969,
+            "time_over_native": 23.4021
+          },
+          "TLC-4": {
+            "ms": 2083.344,
+            "peak_mib": 326.641,
+            "time_over_native": 22.2183
+          }
+        }
+      },
+      "SimpleAllocator LiveC4R2": {
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "medians": {
+          "Baseline": {
+            "ms": 63.456,
+            "peak_mib": 10.016,
+            "time_over_native": 0.9223
+          },
+          "Native": {
+            "ms": 68.8,
+            "peak_mib": 9.973,
+            "time_over_native": 1.0
+          },
+          "TLC-1": {
+            "ms": 5954.829,
+            "peak_mib": 1398.207,
+            "time_over_native": 86.553
+          },
+          "TLC-4": {
+            "ms": 2754.456,
+            "peak_mib": 1397.105,
+            "time_over_native": 40.0358
+          }
+        }
+      },
+      "GermanData N2D3": {
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "medians": {
+          "Baseline": {
+            "ms": 301.077,
+            "peak_mib": 13.48,
+            "time_over_native": 1.2047
+          },
+          "Native": {
+            "ms": 249.916,
+            "peak_mib": 13.539,
+            "time_over_native": 1.0
+          },
+          "TLC-1": {
+            "ms": 2844.968,
+            "peak_mib": 685.91,
+            "time_over_native": 11.3837
+          },
+          "TLC-4": {
+            "ms": 2144.311,
+            "peak_mib": 652.141,
+            "time_over_native": 8.5801
+          }
+        }
+      },
+      "TokenRing N5M5": {
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "medians": {
+          "Baseline": {
+            "ms": 25.048,
+            "peak_mib": 10.312,
+            "time_over_native": 1.1181
+          },
+          "Native": {
+            "ms": 22.402,
+            "peak_mib": 10.344,
+            "time_over_native": 1.0
+          },
+          "TLC-1": {
+            "ms": 864.968,
+            "peak_mib": 193.535,
+            "time_over_native": 38.6108
+          },
+          "TLC-4": {
+            "ms": 895.572,
+            "peak_mib": 190.242,
+            "time_over_native": 39.977
+          }
+        }
+      },
+      "EWD840 NoMessagesN4": {
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "medians": {
+          "Baseline": {
+            "ms": 80.956,
+            "peak_mib": 10.992,
+            "time_over_native": 0.9762
+          },
+          "Native": {
+            "ms": 82.93,
+            "peak_mib": 11.074,
+            "time_over_native": 1.0
+          },
+          "TLC-1": {
+            "ms": 1076.191,
+            "peak_mib": 275.23,
+            "time_over_native": 12.9771
+          },
+          "TLC-4": {
+            "ms": 1042.602,
+            "peak_mib": 264.016,
+            "time_over_native": 12.572
+          }
+        }
+      },
+      "MCChangRoberts Termination5": {
+        "verdict": "LIVENESS:Termination",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "medians": {
+          "Baseline": {
+            "ms": 65.858,
+            "peak_mib": 11.785,
+            "time_over_native": 1.0112
+          },
+          "Native": {
+            "ms": 65.128,
+            "peak_mib": 11.816,
+            "time_over_native": 1.0
+          },
+          "TLC-1": {
+            "ms": 1153.441,
+            "peak_mib": 314.211,
+            "time_over_native": 17.7104
+          },
+          "TLC-4": {
+            "ms": 1172.586,
+            "peak_mib": 286.625,
+            "time_over_native": 18.0044
+          }
+        }
+      },
+      "upstream/APspanning": {
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "medians": {
+          "Native": {
+            "ms": 18.55,
+            "peak_mib": 9.699,
+            "time_over_native": 1.0
+          },
+          "TLC-1": {
+            "ms": 723.334,
+            "peak_mib": 120.797,
+            "time_over_native": 38.994
+          },
+          "TLC-4": {
+            "ms": 712.755,
+            "peak_mib": 127.555,
+            "time_over_native": 38.4237
+          }
+        }
+      },
+      "upstream/EnvironmentController.Immediate": {
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "medians": {
+          "Native": {
+            "ms": 1637.192,
+            "peak_mib": 15.758,
+            "time_over_native": 1.0
+          },
+          "TLC-1": {
+            "ms": 1428.693,
+            "peak_mib": 366.391,
+            "time_over_native": 0.8726
+          },
+          "TLC-4": {
+            "ms": 1237.827,
+            "peak_mib": 328.777,
+            "time_over_native": 0.7561
+          }
+        }
+      }
+    }
+  },
+  "upstream": {
+    "revision": "efba04f0a2b0bafea3959d7564c0a3d4019b1cea",
+    "archive_sha256": "d201a8906da5f5940ecc71e4308073c4537bc221465a1f3cfbf271469896c80d",
+    "inputs_sha256": "b550a912a17fe43f54832ccc59bedf96d49c2c0aecb79f43f4d50443588cd814",
+    "counts": {
+      "total_tla": 230,
+      "library_files": 11,
+      "library_tla": 9,
+      "adjacent_library_tla": 5,
+      "examples_tla": 216,
+      "total_cfg": 595,
+      "examples_cfg": 69
+    },
+    "licenses": {
+      "scanned": 901,
+      "non_mit_attributions": [
+        "Copyright (c) 2008 INRIA and Microsoft Corporation",
+        "Copyright (c) 2018, Backyard Innovations Pte. Ltd., Singapore",
+        "Copyright (c) 2020, ING Bank / CWI",
+        "Copyright (c) 2023 Linux Foundation"
+      ],
+      "apache_2_0": [
+        "VoucherCancel/VoucherCancel.tla",
+        "VoucherCancel/VoucherLifeCycle.tla",
+        "VoucherIssue/VoucherIssue.tla",
+        "VoucherIssue/VoucherLifeCycle.tla",
+        "VoucherLifeCycle/VoucherLifeCycle.tla",
+        "VoucherRedeem/VoucherLifeCycle.tla",
+        "VoucherRedeem/VoucherRedeem.tla",
+        "VoucherTransfer/VoucherLifeCycle.tla",
+        "VoucherTransfer/VoucherTransfer.tla",
+        "VoucherLifeCycle/VoucherLifeCycle.cfg"
+      ],
+      "bsd_2_clause": [
+        "MCKVsnap/ClientCentric.tla"
+      ],
+      "tlapm_bsd_style": [
+        "_libraries/FiniteSetTheorems.tla",
+        "_libraries/NaturalsInduction.tla",
+        "_libraries/TLAPS.tla",
+        "_libraries/WellFoundedInduction.tla"
+      ],
+      "tlapm_license": "_libraries/LICENSE-tlapm",
+      "bundled_references": [
+        "EnvironmentController/EnvironmentController.tla",
+        "aba_asyn_byz/aba_asyn_byz.tla",
+        "bcastFolklore/bcastFolklore.tla",
+        "bosco/bosco.tla",
+        "c1cs/c1cs.tla",
+        "cf1s_folklore/cf1s_folklore.tla",
+        "nbacc_ray97/nbacc_ray97.tla",
+        "nbacg_guer01/nbacg_guer01.tla"
+      ]
+    },
+    "notices": {
+      "NOTICE": "9042ec78cb95b9d704b7f55239c1d0e39e4472a8ea2d6ac8adb27317f6e132f2",
+      "docs/NOTICE": "9042ec78cb95b9d704b7f55239c1d0e39e4472a8ea2d6ac8adb27317f6e132f2",
+      "THIRD_PARTY_NOTICES.md": "6feacecdbe2fe52071938062535c919496169f55d785ecfe4dfe46b782a0926b"
+    }
+  },
+  "branch": "wave3/t20-real-protocols-and-receipts",
+  "commit": "2984afe99e69d3f2481f1f211c7db35e3aa78f5a",
+  "generated_at": "2026-12-27T13:33:06+00:00"
+}
