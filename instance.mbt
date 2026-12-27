@@ -875,6 +875,7 @@ pub fn is_standard_module(name : String) -> Bool {
     | "FiniteSets"
     | "TLC"
     | "Bags"
+    | "NaturalsInduction"
     | "TLAPS"
     | "FiniteSetTheorems" => true
     _ => is_extension_module(name)

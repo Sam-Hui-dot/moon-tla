@@ -11,7 +11,8 @@ import urllib.request
 from itertools import combinations
 from pathlib import Path
 
-from oracle_manifest import case_ids, require_cases
+from oracle_manifest import T20, case_ids, require_cases
+from verification_evidence import digest, environment
 from verify_graph import value_key, verify_graph
 from verify_pcal import pluscal_report, verify_pluscal
 
@@ -206,7 +207,10 @@ T18_GRAPH_CASES = {
     *(f"upstream/MCKVsnap.{tag}" for tag in ("K1T2", "K1T3", "K2T1", "K2T2")),
     *(f"upstream/MC_HDiskSynod.{tag}" for tag in ("N1D1I1B1", "N1D1I1B2", "N1D1I1B3", "N1D1I2B1", "N1D1I2B2", "N2D2I1B1")),
 }
+T20_MODELS = ("APspanning", "EnvironmentController", "LockHS", "TLCSailfish1", "kvstore")
+T20_GRAPH_CASES = {case for case, row in T20.items() if row[-1] is not None}
 UPSTREAM_MODELS.extend((
+    *T20_MODELS,
     *T4_MODELS, *T5_MODELS, *T6_MODELS, *T7_MODELS, *T8_MODELS,
     *T12_MODELS, *T13_MODELS, *T14_MODELS, *T15_MODELS, *T18_MODELS,
 ))
@@ -273,7 +277,7 @@ def compare_graph(name, tla):
     return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS + T14_MODELS + T15_MODELS)
             or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES
             | T12_GRAPH_CASES | T13_GRAPH_CASES | T15_GRAPH_CASES | T16_GRAPH_CASES
-            | T17_GRAPH_CASES | T18_GRAPH_CASES)
+            | T17_GRAPH_CASES | T18_GRAPH_CASES | T20_GRAPH_CASES)
 
 
 def parse_shard(value):
@@ -425,8 +429,11 @@ def normalize_moon_verdict(res: dict) -> str:
 
 
 def run_java_tlc(
-    jar: Path, tla: Path, cfg: Path, *, runner=subprocess.run, graph_path: Path | None = None
+    jar: Path, tla: Path, cfg: Path, *, runner=subprocess.run, graph_path: Path | None = None,
+    workers: str | int = 1,
 ) -> tuple[dict, float]:
+    if not re.fullmatch(r"auto|[1-9][0-9]*", str(workers)):
+        raise ValueError("workers must be a positive integer or auto")
     with tempfile.TemporaryDirectory(prefix="tlc_meta_") as meta_dir:
         java_tla, java_cfg = tla, cfg
         config = None
@@ -457,7 +464,7 @@ def run_java_tlc(
             str(jar),
             "tlc2.TLC",
             "-workers",
-            "1",
+            str(workers),
             "-cleanup",
             "-nowarning",
             "-metadir",
@@ -606,6 +613,10 @@ def main() -> None:
     bin_path = find_moon_tla_bin()
     out.mkdir(parents=True, exist_ok=True)
 
+    evidence = out / "oracle-evidence.json"
+    if not shard:
+        evidence.unlink(missing_ok=True)
+    start = environment(bin_path, jar)
     pcal_rows = verify_pluscal(
         bin_path, jar, UPSTREAM_DIR, shard=shard,
         run_java=run_java_tlc, run_moon=run_moon_tla, normalize_moon=normalize_moon_verdict,
@@ -731,6 +742,21 @@ def main() -> None:
                 )
             parity_note = f"exact shortest trace={m_trace} states"
 
+        if name in T20:
+            observed = (m_verdict, m_distinct, m_res["states_generated"], m_diam,
+                        m_witness, m_res.get("lasso_loop_start"), graph and graph["edges"])
+            if observed != T20[name]:
+                raise AssertionError(f"{name}: expected {T20[name]}, got {observed}")
+            if m_res.get("lasso_loop_start") is not None:
+                trace = m_res["trace"]
+                if trace[m_res["lasso_loop_start"] - 1]["state_id"] != trace[-1]["state_id"]:
+                    raise AssertionError(f"{name}: unclosed lasso")
+            if m_witness:
+                (out / f"{tla.stem}-{cfg.stem}-witness.json").write_text(json.dumps({
+                    "name": name, "native": m_res["trace"],
+                    "tlc": t_res["raw"].split("State 1:", 1)[-1].split("Progress(", 1)[0],
+                }, indent=2), encoding="utf-8")
+
         total_moon_ms += m_ms
         total_tlc_ms += t_ms
         speedup = t_ms / m_ms if m_ms > 0 else 0.0
@@ -738,6 +764,7 @@ def main() -> None:
             {
                 "name": name,
                 "verdict": m_verdict,
+                "tlc_verdict": t_verdict,
                 "moon_distinct": m_distinct,
                 "tlc_distinct": t_distinct,
                 "moon_generated": m_res["states_generated"],
@@ -819,6 +846,14 @@ def main() -> None:
     (out / "tlc-oracle-results.json").write_text(
         json.dumps(rows, indent=2), encoding="utf-8"
     )
+    if not shard:
+        if environment(bin_path, jar) != start:
+            raise RuntimeError("oracle inputs changed during verification")
+        evidence.write_text(json.dumps({
+            "environment": start,
+            "files": {p.name: digest(p) for p in (out / "tlc-oracle-results.json",
+                      out / "pcal-oracle-results.json")},
+        }, indent=2), encoding="utf-8")
     total = len(rows) + len(pcal_rows)
     print(f"\nALL {total}/{total} CONFIGURATIONS PASSED THE JAVA TLC v1.7.4 ORACLE")
     print(f"Exact counters and witness metrics: {exact}; supplemental witness regressions: {len(supplemental)}")

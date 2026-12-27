@@ -210,6 +210,15 @@ MCKVsnap/ClientCentric.tla is distributed under BSD-2-Clause.
 Copyright (c) 2020, ING Bank / CWI
 See demo/specs/upstream/MCKVsnap/LICENSE.
 
+T20 adds fifteen modules from spanning, detector_chan96, dag-consensus,
+locks_auxiliary_vars and btree. The detector_chan96/EnvironmentController.tla
+header credits Igor Konnov, Thanh Hai Tran and Josef Wider (2018, spelling
+as printed) and refers to a bundled LICENSE. None of these five directories
+has a separate license in the pinned archive. The Examples MIT notice applies.
+The upstream manifests credit Igor Konnov, Josef Widder and Thanh Hai Tran
+(spanning and detector_chan96), Giuliano Losa (dag-consensus), Jarod Differdange
+(locks_auxiliary_vars) and Lorin Hochstein (btree).
+
 tlaplus/Examples MIT License
 
 Copyright (c) 2016: The TLA+ project and other contributors:

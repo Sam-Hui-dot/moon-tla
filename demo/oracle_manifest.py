@@ -6,6 +6,22 @@ from pathlib import Path
 MANIFEST = Path(__file__).with_name("oracle_cases.json")
 
 
+# Verdict, distinct/generated/depth, witness states/one-based anchor,
+# distinct directed edges (None when safety stops before graph completion).
+T20 = {
+    "upstream/APspanning": ("OK", 26, 370, 9, 0, None, 76),
+    "upstream/APspanning.Isolated": ("LIVENESS:Termination", 26, 597, 9, 9, 9, 76),
+    "upstream/EnvironmentController": ("OK", 381, 807, 33, 0, None, 689),
+    "upstream/EnvironmentController.Crash": ("OK", 121, 226, 31, 0, None, 225),
+    "upstream/EnvironmentController.Immediate": ("OK", 4848, 8947, 48, 0, None, 7339),
+    "upstream/EnvironmentController.NoTick": ("DEADLOCK", 1, 1, 1, 1, None, 0),
+    "upstream/LockHS": ("OK", 28, 41, 10, 0, None, 40),
+    "upstream/TLCSailfish1": ("OK", 904, 2688, 10, 0, None, 2487),
+    "upstream/TLCSailfish1.ReachDone": ("INVARIANT:Falsy1", 52, 90, 7, 7, None, None),
+    "upstream/kvstore": ("OK", 2641, 28585, 9, 0, None, 28584),
+}
+
+
 def case_ids(group, shard=None):
     entries = Counter(json.loads(MANIFEST.read_text(encoding="utf-8"))[group])
     repeated = sorted(name for name, count in entries.items() if count > 1)
@@ -26,7 +42,9 @@ def case_ids(group, shard=None):
         graphs = case_ids("graphs")
         # Interleave local and upstream models by basename. The full ID
         # breaks ties for examples such as DieHard and TwoPhase.
-        ordered.sort(key=lambda name: (name not in graphs, name.removeprefix("upstream/"), name))
+        # Append the new block to preserve the balanced T13–T19 partitions.
+        ordered.sort(key=lambda name: (name in T20, name not in graphs,
+                                       name.removeprefix("upstream/"), name))
     elif group == "pluscal":
         # Give the odd final batch to the shard with fewer TLA+ cases.
         # Keep the other pairs in place (in particular Slush vs SimpleRegular).

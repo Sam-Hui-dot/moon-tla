@@ -86,7 +86,26 @@ fn LocalOps::get_arg(self : LocalOps, name : String) -> OperatorArg? {
 
 ///|
 /// Runtime evaluation environment for TLA+ expressions and operators.
+// Only present during evaluation on a completed graph edge. A nested
+// ENABLED or composition can install another successor, so prime must
+// check the identity of the assigned slots before using the target.
+priv struct Projection {
+  rows : Array[(TlaVal, TlaVal)]
+  field : String
+  keys : Array[TlaVal]
+  value : TlaVal
+}
+
+///|
+priv struct EdgeCache {
+  projections : Array[Projection?]
+  slots : Array[TlaVal?]
+  target : Array[TlaVal]
+}
+
+///|
 priv struct EvalCtx {
+  edge_cache : EdgeCache?
   defs : Map[String, OpDef]
   action_params : Set[String]
   consts : Map[String, TlaVal]
@@ -113,6 +132,7 @@ fn EvalCtx::with_local(self : EvalCtx, name : String, val : TlaVal) -> EvalCtx {
     local_ops: self.local_ops,
     at_val: self.at_val,
     final_stats: self.final_stats,
+    edge_cache: self.edge_cache,
     depth: self.depth + 1,
   }
 }
@@ -147,6 +167,7 @@ fn EvalCtx::with_pat(
         local_ops: self.local_ops,
         at_val: self.at_val,
         final_stats: self.final_stats,
+        edge_cache: self.edge_cache,
         depth: self.depth + 1,
       }
     }
@@ -173,6 +194,7 @@ fn EvalCtx::with_locals(
     local_ops: self.local_ops,
     at_val: self.at_val,
     final_stats: self.final_stats,
+    edge_cache: self.edge_cache,
     depth: self.depth + 1,
   }
 }
@@ -194,6 +216,7 @@ fn EvalCtx::with_local_ops(self : EvalCtx, ops : Array[OpDef]) -> EvalCtx {
     local_ops: next_ops,
     at_val: self.at_val,
     final_stats: self.final_stats,
+    edge_cache: self.edge_cache,
     depth: self.depth + 1,
   }
 }
@@ -211,6 +234,7 @@ fn EvalCtx::with_at(self : EvalCtx, val : TlaVal) -> EvalCtx {
     local_ops: self.local_ops,
     at_val: Some(val),
     final_stats: self.final_stats,
+    edge_cache: self.edge_cache,
     depth: self.depth,
   }
 }
@@ -1595,6 +1619,12 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       }
       // Named state expressions, such as BeanCount', read the next state
       // just like compound expressions under prime.
+      if ctx.edge_cache is Some(cache) && physical_equal(cache.slots, ns) {
+        return eval_expr(
+          { ..ctx, curr: Some(cache.target), next: None, depth: ctx.depth + 1, },
+          inner,
+        )
+      }
       let primed = Array(capacity=ns.length())
       for value in ns {
         guard value is Some(v) else {
@@ -1725,6 +1755,11 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     Bin(SubsetEq, a, b) => {
       let sa = expect_set(eval_expr(ctx, a), "\\subseteq")
       let symbolic = match b {
+        // A named set may hide an infinite record or function codomain.
+        Ident(name) if !ctx.locals.contains(name) &&
+          !ctx.consts.contains(name) &&
+          !ctx.var_index.contains(name) &&
+          ctx.lookup_op(name) is Some({ params: [], .. }) => true
         BuiltinSet(name) =>
           !ctx.defs.contains(name) && !ctx.consts.contains(name)
         SetFilter(_, _, _)
@@ -2069,6 +2104,14 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         ctx.curr is Some(state) &&
         state[slot] is Func(rows) &&
         rows.length() == keys.length() {
+        let idx = if ctx.next is None { slot * 2 + 1 } else { slot * 2 }
+        if ctx.edge_cache is Some(cache) &&
+          cache.projections[idx] is Some(hit) &&
+          physical_equal(hit.rows, rows) &&
+          hit.field == field &&
+          physical_equal(hit.keys, keys) {
+          return hit.value
+        }
         let entries = Array(capacity=keys.length())
         let key = TlaVal::Str(field)
         for i, (k, row) in rows {
@@ -2076,7 +2119,11 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
           entries.push((k, v))
         }
         if entries.length() == keys.length() {
-          return Func(entries)
+          let value = TlaVal::Func(entries)
+          if ctx.edge_cache is Some(cache) {
+            cache.projections[idx] = Some({ rows, field, keys, value, })
+          }
+          return value
         }
       }
       let entries = Array(capacity=keys.length())
@@ -2288,6 +2335,7 @@ pub fn eval_expr_standalone(
     local_ops: EmptyOps,
     at_val: None,
     final_stats: None,
+    edge_cache: None,
     depth: 0,
   }
   eval_expr(ctx, expr)

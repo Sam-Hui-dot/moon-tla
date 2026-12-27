@@ -1,8 +1,8 @@
 # `moon-tla` 与官方 Java TLC `v1.7.4` 语义对齐矩阵
 
-本文记录 `moon-tla` 当前已发布版本 0.10.1（含 T18）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[12 月评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
+本文记录 `moon-tla` T20 开发分支（发布基线 0.10.1，含 T18）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[T20 评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
 
-**650/650 = 589 TLA+ + 61 PlusCal**，其中 287 组 TLA+ 完整状态图匹配。644 组（585 组 TLA+、59 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
+**660/660 = 599 TLA+ + 61 PlusCal**，其中 296 组 TLA+ 完整状态图匹配。654 组（595 组 TLA+、59 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
 
 ## 1. 支持矩阵
 
@@ -22,7 +22,7 @@
 2. **算子与值**。仅支持有限可枚举的状态。实际求值时遇到未覆盖的无界 `CHOOSE` 会报错，需要在 `.cfg` 赋模型值。函数整体取值要求有限域，递归深度和有限集合枚举有上限。任意高阶参数转传、模块限定 `.cfg` 覆盖和无限集运算（除符号化 `\in` 与 `\subseteq` 场景外）仍有限制。数值采用 64 位整数。
 3. **时序与配置**。时序量化 `\AA` 和 `\EE` 支持语法解析（便于加载包含精化定理的模块），但在求值与模型检验时明确拒止。动作时序与公平性见第 11 节。`VIEW` 需要保留被检查性质关心的状态和可达行为。丢失这些信息的投影不能用于推断原状态空间中的性质。
 4. **搜索资源**。引擎采用单线程、内存状态图。在 Init 枚举原始候选和 BFS 存入新状态时实行资源上限。表达式中仍可能物化有限集合，并受到相关枚举上限约束。
-5. **跨实现检查**。589 组 TLA+ 配置匹配判定、搜索计数和深度，其中 558 组来自 108 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。287 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组，T12 有 16 组，T13 有 20 组，T14 有 32 组，T15 有 22 组，T16 有 35 组，T17 有 40 组，T18 有 14 组。11 份 PlusCal 算法有 61 组现场翻译对拍，合计 650/650 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
+5. **跨实现检查**。599 组 TLA+ 配置匹配判定、搜索计数和深度，其中 568 组来自 113 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。296 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组，T12 有 16 组，T13 有 20 组，T14 有 32 组，T15 有 22 组，T16 有 35 组，T17 有 40 组，T18 有 14 组，T20 有 9 组。11 份 PlusCal 算法有 61 组现场翻译对拍，合计 660/660 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
 6. **PlusCal**。每次翻译接受一个算法注释块。标号写法遵守 PlusCal 的语句边界规则，同一进程或过程内重复的标号、未定义的跳转和调用会报出原始行列。无标号单进程可自动补标号。官方翻译器的 `-label`、`-spec`、校验和与 Toolbox 元数据未复刻。省略变量初值时，在 `.cfg` 中为生成的 `defaultInitValue` 指定模型值。过程调用和打印分别需要源模块引入 `Sequences` 和 `TLC`。本机及浏览器检验器会求值 `print` 的表达式，打印输出由 Java TLC 实现。生成代码使用的 TLA+ 表达式仍受本节所列模型检验边界约束。 [PlusCal C-syntax 用户手册](https://lamport.azurewebsites.net/tla/c-manual.pdf) · [P-syntax 用户手册](https://lamport.azurewebsites.net/tla/p-manual.pdf)
 
 ## 3. PlusCal 端到端对拍
@@ -511,7 +511,7 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 
 ### CI 分片
 
-省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 650 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单。TLA+ 先排完整图组，再排其余组，各组内忽略 `upstream/` 前缀按名称排序，同名按完整 ID 排序，连续轮询分配。PlusCal 按 ID 排序轮询，两个套件数量均为奇数时，将最后一组 PlusCal 分给 TLA+ 较少的一片。第一片 295 组 TLA+（144 组完整图，含 T18 10 组 / 7 图）与 30 组 PlusCal，第二片 294 组 TLA+（143 组完整图，含 T18 10 组 / 7 图）与 31 组 PlusCal，每片合计 325 组。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。
+省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 660 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单。T20 的 10 组追加在原 589 组之后，两个区段内各自先排完整图组，再排其余组，各组内忽略 `upstream/` 前缀按名称排序，同名按完整 ID 排序，连续轮询分配。PlusCal 按 ID 排序轮询，两个套件数量均为奇数时，将最后一组 PlusCal 分给 TLA+ 较少的一片。第一片 300 组 TLA+（148 组完整图，含 T18 10 组 / 7 图）与 30 组 PlusCal，第二片 299 组 TLA+（148 组完整图，含 T18 10 组 / 7 图）与 31 组 PlusCal，每片合计 330 组。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。
 
 <a id="t19"></a>
 ## T19 活性性能实测
@@ -664,3 +664,66 @@ T19 仅在无约束、无视图的具体图中复用完整且没有外层守卫�
 ```powershell
 python demo/benchmark_liveness.py --baseline-bin $env:T16_BIN --moon-bin _build/native/release/build/cmd/main/main.exe --repeats 5
 ```
+
+<a id="t20"></a>
+## T20 真实协议、反例与机器回执
+
+核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async@0.22.4`。T20 是开发分支，已发布的 0.10.1 和发版回执仍对应 T18。搜索采用单线程内存图和 64 位整数，时序量化 `\AA`、`\EE` 仅能解析。有限配置的通过结论只适用于表中边界。
+
+### 新增对拍
+
+[上游路径和许可](../demo/specs/upstream/README.md#t20-additions)列出 15 份模块、2 份原配置及 8 份本地配置。各行使用同一份规约和配置，Java TLC v1.7.4 使用单 worker。以下三列依次为唯一态、生成态、深度，初态深度为 1。完整图逐项比较状态赋值、初态集合与去重后的有向边。每张新图均只有一个初态。
+
+| 入口或配置 | 两端判定 | 唯一态 | 生成态 | 深度 | 完整图边数 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| APspanning | OK | 26 | 370 | 9 | 76 |
+| APspanning.Isolated | Termination，9@9 | 26 | 597 | 9 | 76 |
+| EnvironmentController | OK | 381 | 807 | 33 | 689 |
+| EnvironmentController.Crash | OK | 121 | 226 | 31 | 225 |
+| EnvironmentController.NoTick | 死锁，1 状态 | 1 | 1 | 1 | 0 |
+| EnvironmentController.Immediate | OK | 4,848 | 8,947 | 48 | 7,339 |
+| TLCSailfish1 | OK | 904 | 2,688 | 10 | 2,487 |
+| TLCSailfish1.ReachDone | Falsy1，7 状态 | 52 | 90 | 7 | 首次违例即停 |
+| LockHS | OK | 28 | 41 | 10 | 40 |
+| kvstore | OK | 2,641 | 28,585 | 9 | 28,584 |
+
+**生成树的连通性。** [Isolated.cfg](../demo/specs/upstream/APspanning/Isolated.cfg) 只往进程集合加入 `p4_OF_PROC`，边仍为 1–2–3。`Send` 无法向第 4 个节点发送，`Update` 缺少父节点消息。第 9 步其父节点仍为空，已无非停顿后继。即使有弱公平性，[Termination](../demo/specs/upstream/APspanning/spanning.tla#L40) 也不能成立。两端都报告 9 个见证状态和锚点 9。本次全量运行中，Native 第 4 步先发 2→1，TLC 先发 2→3。第 4–8 步的赋值不同，第 9 步汇合。独立运行可能选取其他合法顺序。[正常配置](../demo/specs/upstream/APspanning/APspanning.cfg) 将成员恢复为这条路径的三个节点，同时通过 `Termination` 和 `OneParent`。
+
+**故障检测器的时钟约束。** [NoTick.cfg](../demo/specs/upstream/EnvironmentController/NoTick.cfg) 中两进程均处于 INIT，不能执行 ProcTick，T=0 又排除了 Crash。第一次 [EnvTick](../demo/specs/upstream/EnvironmentController/EnvironmentController.tla#L206) 会让暂停计数从 0 变成 1，违反 [PHIConstraint](../demo/specs/upstream/EnvironmentController/EnvironmentController.tla#L271)。仅放宽到 `PHI=1` 的 [Immediate.cfg](../demo/specs/upstream/EnvironmentController/Immediate.cfg) 恢复时钟推进，检查带年龄的消息记录、弱公平性和最终稳定的准确性。两节点检查没有崩溃，允许崩溃的 `Crash.cfg` 只有一个节点，不能由此推出幸存节点对故障同伴的检测能力。
+
+**Sailfish 的完成路径。** [ReachDone.cfg](../demo/specs/upstream/TLCSailfish1/ReachDone.cfg) 额外要求 [Falsy1](../demo/specs/upstream/TLCSailfish1/TLCSailfish1.tla#L57)，即两个正确节点不能同时达到最后一轮。第 7 个状态 `round[n2]=round[n3]=3` 正好推翻这个探针。去掉探针后在同一边界完整检查类型和协议一致性。上游名为 `Liveness` 的检查是状态不变量，在三轮、GST=3 的边界内无法触发 `round[n] >= r+2`。该反例展示完成状态可达，不代表共识违例。
+
+**锁与键值接口。** `LockHS` 用历史变量记住轮次，以停顿步骤对应 Peterson 进入临界区的过程，检查 `Spec` 和 `PSpec` 两个精化性质。`NaturalsInduction` 只参与证明，求值器不验证 TLAPS 证明。`kvstore` 使用三键三值原配置，覆盖 get、insert、update、delete 的请求与应答，未覆盖具体 B 树分裂或并发精化。
+
+对拍输出的 `demo/out/*-witness.json` 保存 Native 绑定和 Java 轨迹。回执脚本以同一二进制重新导出已对拍的小图，逐边验证两个见证的初态、实际转移与终点，检查死锁或停顿条件。`ReachDone` 的前缀在移除探针后的完整图上回放。锚点从 1 开始，Native 末尾重复的闭环状态不计入长度。
+
+### 语义修复与消融
+
+[白盒回归](../t20_wbtest.mbt)覆盖两个故障检测器触发的缺口。命名集合隐藏 `Int` 记录域时，`\subseteq` 可对左侧有限元素逐项判断成员关系。后继已全部赋值时，全称量化约束按布尔值过滤一次，内部多条真分支不会重复计数。两进程默认配置修复前有 1,865 个生成态，修复后与 TLC 的 807 个一致，唯一态和深度始终为 381 和 33。
+
+在 GermanData N2D3 临时配置中保留相同的 `FairSpec` 与七条不变量，逐步恢复性质。下表为 7 轮轮换的冷进程墙钟中位数，单位 ms。它包含进程启动和公平性准备，不能用两列相减代替内部计时。各项均为 5,787 / 18,633 / 19。
+
+| 临时配置 | T19 | T20 语义修复 | 再复用完整后继 | 再缓存字段投影 |
+| --- | ---: | ---: | ---: | ---: |
+| 仅不变量 | 136.6 | 141.8 | 144.1 | 153.1 |
+| 加 Refinement | 355.8 | 353.5 | 345.2 | 304.5 |
+| 再加三条进展性质 | 386.5 | 400.2 | 421.5 | 310.2 |
+
+精化动作在同一条边上反复求值相同记录投影。现在每个变量在当前态和后继态各保留一个投影，记录行、键数组身份与字段名都匹配才复用。复合表达式求后继值时也检查槽位数组身份，嵌套 `ENABLED` 切换后继后回退。缓存随单条边的求值结束而释放。单独复用后继在整组上未显示稳定收益，组合改动主要改善精化。仅不变量的读数反而升高，不能据此声称 BFS 提速。开发期消融与下面的独立矩阵分开计量。
+
+### 复核步骤
+
+[验真回执](verification-receipt.json)记录源码提交、工具版本、上游版本、对拍结果和实测中位数。准备 Python 3.11+、MoonBit、Native 编译器、JDK 17 和[固定 ZIP](../demo/specs/upstream/README.md)。在干净检出目录依次运行，基准期间停止其他验证进程。
+
+```powershell
+python demo/audit_upstream.py demo/.tlc-cache/Examples-efba04f0a2b0bafea3959d7564c0a3d4019b1cea.zip
+python demo/verify_tlc.py
+python demo/benchmark_liveness.py --extended --tlc-workers 1,4 --repeats 5 --save-results
+python demo/generate_verification_receipt.py --compare
+```
+
+`--compare` 读取本机新证据，对照已提交回执的语义和清单，允许硬件、耗时、峰值内存及合法见证顺序不同。生成本机回执时去掉 `--compare`，再用 `python demo/generate_verification_receipt.py --check` 从同一批产物逐字段复核。回执的 `commit` 指生成时的源码 HEAD，记录回执和评审文档的提交在其后。
+
+要加入同机旧版列，在独立目录从 `aa221f0` 构建 `moon build --release --target native cmd/main`，将基准命令加上 `--baseline-bin <旧版可执行文件路径>`。默认不加参数的基准仍运行原有 8 项与单 worker TLC。新矩阵的两项分别检查弱公平下的最终到达与最终稳定。原矩阵的 GermanData、FairComponents 同时覆盖弱、强公平性。
+
+`demo/out/oracle-evidence.json` 绑定完整对拍报告与构建输入，`liveness.json` 保存轮次、引擎、实际 worker 数、判定、计数、见证和测量值。`upstream-audit.json` 记录固定 ZIP、许可和盘点结果。仅分片、缺项、重复 ID、图不完整、基准缺轮或构建摘要不匹配都会阻止生成。`semantic_sha256` 对可比较的语义字段取摘要，排除计时和允许不同的见证指标。哈希用于核对内容，未附数字签名。

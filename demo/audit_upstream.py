@@ -1,15 +1,22 @@
 """Audit specification headers, attributions and bytes against pinned Examples sources."""
 
 import argparse
+import json
 import re
 from pathlib import Path
 from zipfile import ZipFile
+
+from verification_evidence import digest, inputs
 
 REVISION = "efba04f0a2b0bafea3959d7564c0a3d4019b1cea"
 ROOT = Path(__file__).resolve().parents[1]
 SPECS = ROOT / "demo" / "specs"
 UPSTREAM = SPECS / "upstream"
 DEFAULT_ARCHIVE = ROOT / "demo" / ".tlc-cache" / f"Examples-{REVISION}.zip"
+T20_SOURCES = {
+    "APspanning": "spanning", "EnvironmentController": "detector_chan96",
+    "TLCSailfish1": "dag-consensus", "LockHS": "locks_auxiliary_vars", "kvstore": "btree",
+}
 LICENSES = (
     "LICENSE-byihive", "MCKVsnap/LICENSE",
     "_libraries/LICENSE-CommunityModules", "_libraries/LICENSE-tlapm",
@@ -80,22 +87,40 @@ def audit_licenses():
             raise ValueError(f"Missing licensed source: {name}")
         registered(name, UPSTREAM / name)
     registered("BSD-2-Clause", UPSTREAM / "MCKVsnap/LICENSE")
-    if len(vouchers) != 9 or len(bundled) != 7 or len(holders) != 4:
+    if len(vouchers) != 9 or len(bundled) != 8 or len(holders) != 4:
         raise ValueError("Reconcile independent notices with the pinned source inventory")
+    registered("EnvironmentController.tla", UPSTREAM / "EnvironmentController")
     print(f"License audit: {scanned} files, {len(holders)} non-MIT attributions, "
           f"{len(vouchers)} Apache modules, {len(bundled)} bundled LICENSE references")
+    return {
+        "scanned": scanned, "non_mit_attributions": sorted(holders),
+        "apache_2_0": sorted(p.relative_to(UPSTREAM).as_posix() for p in vouchers)
+                       + ["VoucherLifeCycle/VoucherLifeCycle.cfg"],
+        "bsd_2_clause": ["MCKVsnap/ClientCentric.tla"],
+        "tlapm_bsd_style": sorted(p.relative_to(UPSTREAM).as_posix()
+                                  for p in (UPSTREAM / "_libraries").glob("*.tla")
+                                  if p.stem in {"FiniteSetTheorems", "NaturalsInduction",
+                                                "TLAPS", "WellFoundedInduction"}),
+        "tlapm_license": "_libraries/LICENSE-tlapm",
+        "bundled_references": sorted(p.relative_to(UPSTREAM).as_posix() for p in bundled),
+    }
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path, nargs="?", default=DEFAULT_ARCHIVE,
-                        help=f"tlaplus/Examples archive at {REVISION}")
-    args = parser.parse_args()
-    audit_licenses()
-    if not args.archive.is_file():
-        parser.error(f"Supply the pinned Examples ZIP or save it at {DEFAULT_ARCHIVE}")
+def audit(archive_path):
+    licenses = audit_licenses()
     prefix = f"Examples-{REVISION}/specifications/"
-    with ZipFile(args.archive) as archive:
+    with ZipFile(archive_path) as archive:
+        # Check the original directory as well as the global source pool.
+        for model, source in T20_SOURCES.items():
+            base = prefix + source + "/"
+            for member in archive.namelist():
+                if member.startswith(base) and Path(member).name.lower().startswith("license"):
+                    raise ValueError(f"Review new independent notice: {member}")
+            for path in (UPSTREAM / model).iterdir():
+                if path.suffix == ".tla" or path.name in ("kvstore.cfg", "LockHS.cfg"):
+                    if path.read_bytes() != archive.read(base + path.name):
+                        raise ValueError(f"Source path or bytes differ: {path}")
+
         if archive.comment != REVISION.encode():
             raise ValueError(f"Expected git archive of {REVISION}")
         for local, source in (("LICENSE-byihive", "byihive/LICENSE"),
@@ -138,10 +163,28 @@ def main():
     for path in sorted(adjacent):
         print("Library copy", path.relative_to(UPSTREAM).as_posix())
     if counts != {
-        "total_tla": 215, "library_files": 11, "library_tla": 9, "adjacent_library_tla": 5,
-        "examples_tla": 201, "total_cfg": 585, "examples_cfg": 67,
+        "total_tla": 230, "library_files": 11, "library_tla": 9, "adjacent_library_tla": 5,
+        "examples_tla": 216, "total_cfg": 595, "examples_cfg": 69,
     }:
         raise ValueError("Reconcile counts with upstream/README.md and THIRD_PARTY_NOTICES.md")
+
+    return {"revision": REVISION, "archive_sha256": digest(archive_path),
+            "inputs_sha256": inputs(), "counts": counts, "licenses": licenses,
+            "notices": {name: digest(ROOT / name) for name in
+                        ("NOTICE", "docs/NOTICE", "THIRD_PARTY_NOTICES.md")}}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path, nargs="?", default=DEFAULT_ARCHIVE)
+    target = ROOT / "demo/out/upstream-audit.json"
+    args = parser.parse_args()
+    if not args.archive.is_file():
+        parser.error(f"Supply the pinned Examples ZIP or save it at {DEFAULT_ARCHIVE}")
+    target.unlink(missing_ok=True)
+    result = audit(args.archive)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

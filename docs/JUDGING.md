@@ -1,10 +1,10 @@
-# moon-tla · 12 月验收评审导览
+# moon-tla · T20 评审导览
 
-**650/650 = 589 TLA+ + 61 PlusCal**，其中 287 组 TLA+ 完整状态图匹配。当前已发布版本为 0.10.1（含 [T18 局部/带参模块实例与内置运算符实参](conformance.md#t18) 及 [T16 精确对称约简、安全性 BFS 加速与死锁守卫诊断](conformance.md#t16)）。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
+**T20 分支 660/660 = 599 TLA+ + 61 PlusCal**，其中 296 组 TLA+ 完整状态图匹配。当前已发布版本为 0.10.1（含 [T18 局部/带参模块实例与内置运算符实参](conformance.md#t18) 及 [T16 精确对称约简、安全性 BFS 加速与死锁守卫诊断](conformance.md#t16)）。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
 
 ## 验证闭环实录：Oracle / 回归实际拦截的代表性缺陷
 
-- **T14（`525f7e2`）上游规约拼写错误。** 该提交的对拍矩阵为 525 组，当前矩阵为 650 组。诊断脚本 `demo/verify_diagnostics.py` 在 `cf1s_folklore.ThreeCorrect` 复现上游 `cf1s_folklore` 规约中的 `nSnt1F'` 左值拼写错误和漏写 `UNCHANGED`。脚本只在临时副本改正左值，警告随之消失，仓库原文保持不变。
+- **T14（`525f7e2`）上游规约拼写错误。** 该提交的对拍矩阵为 525 组，当前矩阵为 660 组。诊断脚本 `demo/verify_diagnostics.py` 在 `cf1s_folklore.ThreeCorrect` 复现上游 `cf1s_folklore` 规约中的 `nSnt1F'` 左值拼写错误和漏写 `UNCHANGED`。脚本只在临时副本改正左值，警告随之消失，仓库原文保持不变。
 - **T15–T18 官方 TLC 严格对拍与回归。** 650/650 组使用官方 Java TLC v1.7.4 对拍，其中 287 组完整状态图逐边比对。T18 打通了 `LET Alias == INSTANCE ...`、内置运算符作为高阶实参、嵌套带参数模块实例与内嵌子模块，接入 `MCCheckpointCoordination`、`MCKVsnap` 与 `MC_HDiskSynod` 共 20 组（含 14 组完整状态图与 1 组 13 状态 `SafetyInvariant` 反例），同时在 `t18_test.mbt` / `t18_wbtest.mbt` 固化了词法遮蔽、分段元数校验和循环实例拒绝回归。`liveness_wbtest.mbt` 与 `demo/verify_tlc.py` 的回归覆盖 `VIEW` 下并行边的序数与公平性、约束剔除边后 `ENABLED` 的存在性语义、对称轨道规范化，以及 PlusCal 原文现场翻译的一致性。
 - **T16/T17 缺陷守卫。** `t16_test.mbt`、`deadlock.mbt`、`liveness_wbtest.mbt` 和 `demo/verify_tlc.py` 对死锁守卫、互斥竞态反例、活性回环和逐边对拍进行逐态确认。
 
@@ -26,15 +26,15 @@
 
 | 核验项 | 可复核结果 |
 | --- | --- |
-| [Java TLC v1.7.4](../demo/verify_tlc.py) 单 worker | 589/589 组判定、唯一态、生成态和深度一致。含 108 个上游入口的 558 组配置，MCCRDT 有 1 组使用有限等价 Java 参考关系。 |
+| [Java TLC v1.7.4](../demo/verify_tlc.py) 单 worker | 599/599 组判定、唯一态、生成态和深度一致。含 113 个上游入口的 568 组配置，MCCRDT 有 1 组使用有限等价 Java 参考关系。 |
 | [官方 `pcal.trans` 现场翻译](conformance.md#3-pluscal-端到端对拍) | 11 个算法，61/61 组四路判定一致。上游预译、官方新译、MoonBit 新译均交给 TLC，MoonBit 新译也交给本机引擎。 |
-| [完整图清单](../demo/oracle_cases.json) | 287/287 组 TLA+ 和另 6 组 PlusCal 逐项比较状态赋值、初态和有向边。含 [T11 的 10 组精化检查](conformance.md#t11-refinement) 与 [T18 的 14 组工业协议完整图](conformance.md#t18)，其中 EWD840 的 N=4 有 1,566 个状态、1,024 个初态和 9,928 条边。 |
-| [CI 双分片](conformance.md#ci-分片) | 两片各 325 组。第一片 295 组 TLA+、30 组 PlusCal，第二片 294 组 TLA+、31 组 PlusCal。分别含 144、143 组 TLA+ 完整图。 |
+| [完整图清单](../demo/oracle_cases.json) | 296/296 组 TLA+ 和另 6 组 PlusCal 逐项比较状态赋值、初态和有向边。含 [T11 的 10 组精化检查](conformance.md#t11-refinement) 与 [T18 的 14 组工业协议完整图](conformance.md#t18)，其中 EWD840 的 N=4 有 1,566 个状态、1,024 个初态和 9,928 条边。 |
+| [CI 双分片](conformance.md#ci-分片) | 两片各 330 组。第一片 300 组 TLA+、30 组 PlusCal，第二片 299 组 TLA+、31 组 PlusCal。各含 148 组 TLA+ 完整图。 |
 | [Studio 烟测](../demo/build_web.py) | CI 独立构建 JS，在 Node.js 中逐项检查 27 个预设（26 个模型检验、1 个仿真），覆盖 SVG、五类因果诊断、Action Coverage 与 ITF 回放。 |
 
-644 组（585 组 TLA+、59 组 PlusCal）的搜索计数和见证指标完全一致。[其余 6 组](../demo/verify_tlc.py) 判定一致，其中 5 组允许不同的有效回环，N-Queens 的 `NoSolutions` 搜索前缀不同，四路均找到 5 状态最短反例。
+654 组（595 组 TLA+、59 组 PlusCal）的搜索计数和见证指标完全一致。[其余 6 组](../demo/verify_tlc.py) 判定一致，其中 5 组允许不同的有效回环，N-Queens 的 `NoSolutions` 搜索前缀不同，四路均找到 5 状态最短反例。
 
-### 本机无头 Playwright 验证
+### 历史记录 · 本机无头 Playwright 验证
 
 在 `127.0.0.1` 上用 Microsoft Edge 无头模式验证本地 T16 构建产物。实测 `console_errors = 0`、`page_errors = 0`、`request_failed = 0`、`non_200 = 0`。覆盖 Model Checker、Simulate、Interactive Debugger，以及 Raft、24-RM 2PC、T15 互斥冲突、T16 死锁守卫、PlusCal 翻译、Action Coverage 源码跳转、ITF 下载和回放。这组数据来自本地验收，线上 GitHub Pages 是单独的入口。[回归脚本](../demo/studio_browser.js) · [自动生成的演示动图](demo.gif)
 
@@ -72,7 +72,7 @@ moon run --target native cmd/main -- simulate demo/specs/TwoPhaseBuggy.tla \
   --coverage --format json --itf-out bug.itf.json --exit-zero
 ```
 
-[专项回归](../demo/test_t12.py) 用原配置复现末态违例，再保留类型不变量复验整条路径。它还将高阶折叠与固定的 CommunityModules 原文交给 Java TLC 对照。专项测试独立于 650 组对拍。仿真通过只能说明采样范围内未发现错误。
+[专项回归](../demo/test_t12.py) 用原配置复现末态违例，再保留类型不变量复验整条路径。它还将高阶折叠与固定的 CommunityModules 原文交给 Java TLC 对照。专项测试独立于 660 组对拍。仿真通过只能说明采样范围内未发现错误。
 
 ### T16 · 同机基准
 
@@ -97,6 +97,25 @@ moon run --target native cmd/main -- simulate demo/specs/TwoPhaseBuggy.tla \
 | ACP_SB P3 | 开 | 10,100 | 40,208 | 21 | 5.44× | 1,798.3 / 10.2 | 154.5 / 10.3 | 972.6 / 263.6 |
 
 T15 列沿用同机提交 `c8113f9` 的历史中位数，T16 与 Java TLC 为本轮 150 次独立进程的结果。15 行判定、唯一态、生成态与深度均匹配。本轮 native 在 15 行的耗时和峰值工作集都低于 TLC。ACP_SB P3 开启约简后从 485.4 ms 降到 154.5 ms。SimpleRegular P7 与未约简的 SimpleAllocator C6R2 相对 T15 分别提速 7.84 倍和 11.19 倍。
+
+## T20 真实协议与复核
+
+五个新入口共 10 组对拍，9 组还比较完整图。`APspanning` 将孤立节点加入三节点路径后，`Termination` 在第 9 步停顿。恢复连通后通过。`EnvironmentController` 在 `d0=0`、`PHI=0` 时初态死锁，仅将 `PHI` 改为 1 后，4,848 个状态通过。`TLCSailfish1` 在一名拜占庭节点参与的三轮 DAG 中验证一致性，另用 `Falsy1` 找到 7 状态完成路径。`LockHS` 用历史变量和停顿变量精化两种锁，`kvstore` 检查 B 树目录中的抽象键值接口。
+
+核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async@0.22.4`。T20 是开发分支，已发布的 0.10.1 和发版回执仍对应 T18。搜索采用单线程内存图和 64 位整数，时序量化 `\AA`、`\EE` 仅能解析。有限配置的通过结论只适用于表中边界。
+
+[验真回执](verification-receipt.json)记录源码提交、工具版本、上游版本、对拍结果和实测中位数。准备 Python 3.11+、MoonBit、Native 编译器、JDK 17 和[固定 ZIP](../demo/specs/upstream/README.md)。在干净检出目录依次运行，基准期间停止其他验证进程。
+
+```powershell
+python demo/audit_upstream.py demo/.tlc-cache/Examples-efba04f0a2b0bafea3959d7564c0a3d4019b1cea.zip
+python demo/verify_tlc.py
+python demo/benchmark_liveness.py --extended --tlc-workers 1,4 --repeats 5 --save-results
+python demo/generate_verification_receipt.py --compare
+```
+
+`--compare` 读取本机新证据，对照已提交回执的语义和清单，允许硬件、耗时、峰值内存及合法见证顺序不同。生成本机回执时去掉 `--compare`，再用 `python demo/generate_verification_receipt.py --check` 从同一批产物逐字段复核。回执的 `commit` 指生成时的源码 HEAD，记录回执和评审文档的提交在其后。
+
+[逐配置计数、反例定位与消融](conformance.md#t20)
 
 ## T19 活性性能实测
 

@@ -499,6 +499,10 @@ fn StateSolver::solve(
       }
       visit(0, 0, ctx)
     }
+    // Once the successor is complete a universal constraint is one Boolean
+    // test. Multiple true alternatives inside it do not generate more states.
+    ForAll(_, _) if !self.is_init && ps.vals.iter().all(v => v is Some(_)) =>
+      self.solve_atomic(ctx, expr, ps, emit)
     ForAll(groups, body) => {
       // Quantified conjunctions use the domains from the entering partial.
       let combos = expand_bound_groups(ctx, groups)
@@ -1510,6 +1514,7 @@ fn build_eval_ctx(
     local_ops: EmptyOps,
     at_val: None,
     final_stats: None,
+    edge_cache: None,
     depth: 0,
   }
   // Compute once per module, including operators that prime an argument
@@ -1562,6 +1567,7 @@ fn eval_state_pred(
     local_ops: EmptyOps,
     at_val: None,
     final_stats: None,
+    edge_cache: None,
     depth: 0,
   }
   expect_bool(eval_expr(sctx, expr), label)

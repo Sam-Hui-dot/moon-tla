@@ -1,6 +1,6 @@
 # Upstream TLA+ Examples
 
-The 201 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) is the default, with the byihive exception below and [BSD-2-Clause](MCKVsnap/LICENSE) for `MCKVsnap/ClientCentric.tla`. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
+The 216 example `.tla` files in this directory are byte-for-byte copies from [tlaplus/Examples at `efba04f0a2b0bafea3959d7564c0a3d4019b1cea`](https://github.com/tlaplus/Examples/tree/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/specifications). The upstream [LICENSE.md](https://github.com/tlaplus/Examples/blob/efba04f0a2b0bafea3959d7564c0a3d4019b1cea/LICENSE.md) is the default, with the byihive exception below and [BSD-2-Clause](MCKVsnap/LICENSE) for `MCKVsnap/ClientCentric.tla`. The MIT text and copyright notice are reproduced in [../LICENSE](../LICENSE). The source files retain their original authorship comments and headers.
 
 **byihive vouchers** — Copyright (c) 2018, Backyard Innovations Pte. Ltd., Singapore. The following nine modules and one original configuration are covered by the [Apache License 2.0](LICENSE-byihive) (Apache-2.0). The license is stored at `demo/specs/upstream/LICENSE-byihive`.
 
@@ -85,7 +85,7 @@ The 201 example `.tla` files in this directory are byte-for-byte copies from [tl
 
 T5 adds 12 verbatim TLA+ files and 8 verbatim upstream configurations. The other 25 configurations vary parameters while keeping the original operators under test. Use the two FlashProtocol upstream configurations for the original parameter bounds. The new models are checked against Java TLC v1.7.4 for verdict, distinct states, generated states and depth.
 
-The tree contains 215 TLA+ files. Of these, 201 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 585 configuration files, 67 are byte-for-byte copies from Examples.
+The tree contains 230 TLA+ files. Of these, 216 are byte-for-byte Examples sources, nine are in `_libraries`, and five are copies of CommunityModules dependencies next to the EWD998 and EWD998PCal models. The `_libraries` directory contains 11 files including its two license notices. Of the 595 configuration files, 69 are byte-for-byte copies from Examples.
 
 The TLA+ oracle covers 558 configurations across 108 upstream entries, including one MCCRDT case checked with an equivalent finite Java relation. It compares full assignments, initial states, and directed edges in 287 configurations across T4, T7, T8, T11, T12, T13, T14, T15, T16, T17 and T18. Local configurations select and bound operators while preserving the example sources.
 
@@ -253,6 +253,18 @@ These 20 local configurations cover three new verbatim upstream protocol entries
 | `MCCheckpointCoordination` | `CheckpointCoordination/{MCCheckpointCoordination,CheckpointCoordination}.tla` | 8 | 4 | `MCCheckpointCoordination.cfg`, `MCCheckpointCoordinationFailure.cfg` | 2 nodes, Majority=2. `N2L1`, `N2L1Override`, `N2L2`, `N2L2Override` concrete safety graphs; `N2L1Sym`, `N2L2Sym`, `N2L2OverrideSym` with `NodeSymmetry`; `N2L3Failure` (MaxLog=3) reproducing the `SafetyInvariant` violation (13-state counterexample). Override configs use `ShouldReplaceLease <- IncorrectlyOptimizedShouldReplaceLease` (exercising `LET CC == INSTANCE CheckpointCoordination`). |
 | `MCKVsnap` | `KeyValueStore/{MCKVsnap,KVsnap,ClientCentric,Util}.tla` + `LICENSE` | 6 | 4 | `MCKVsnap.cfg` | `K1T2`, `K1T3`, `K2T1` and `K2T2` concrete models checking `TypeOK`, `SnapshotIsolation`, `Termination` (and `Serialization` on single-key or single-tx models), exercising `ReduceSet(\intersect, ...)` in `Util.tla` and `INSTANCE ClientCentric`. `K1T3Sym` and `K2T2Sym` check safety under `TxIdSymmetric`. (`ClientCentric.tla` is under BSD 2-Clause, preserved in `MCKVsnap/LICENSE`.) |
 | `MC_HDiskSynod` | `diskpaxos/{MC_HDiskSynod,HDiskSynod,DiskSynod,Synod}.tla` | 6 | 6 | `MC_HDiskSynod.cfg` | `N1D1I1B1`, `N1D1I1B2`, `N1D1I1B3`, `N1D1I2B1`, `N1D1I2B2` and `N2D2I1B1` concrete safety models checking `HInv1..HInv4` and `HInv6`, exercising nested `MODULE Inner`, parameterized `IS(chosen, allInput) == INSTANCE Inner`, and `\EE` parsing in `Synod.tla`. |
+
+## T20 additions
+
+15 modules and two configurations (LockHS and kvstore) are copied from the exact archive paths below. Eight local configurations leave all module bytes intact. Header audit covers the first 8 KiB of every file. No independent license files occur in these five archive directories. EnvironmentController.tla refers to a bundled LICENSE. See [NOTICE](../../../NOTICE) for credits and the Examples MIT text.
+
+| Entry | Archive directory and modules | Scope |
+| --- | --- | --- |
+| APspanning | spanning/{APspanning,spanning} | Three-node path, then an isolated fourth node. Weak fairness, Termination and OneParent. |
+| EnvironmentController | detector_chan96/{EnvironmentController,Age_Channel,EPFailureDetector} | Two clocks without crashes, one process with a possible crash, and the PHI=0 deadlock control. No claim about two live peers after a crash. |
+| TLCSailfish1 | dag-consensus/{TLCSailfish1,Sailfish,BlockDag,Digraph,Utils} | Three rounds with one Byzantine node, agreement and a separate Falsy1 reachability probe. The bounded Liveness invariant cannot exercise rounds beyond GST+1 here. |
+| LockHS | locks_auxiliary_vars/{LockHS,Lock,Peterson,Stuttering} | Original configuration. Auxiliary history and stuttering variables refine Lock and Peterson. NaturalsInduction is only used in proofs. |
+| kvstore | btree/kvstore | Original three-key abstract request/response model. Does not check the concrete B-tree. |
 
 ## Fresh PlusCal translations
 

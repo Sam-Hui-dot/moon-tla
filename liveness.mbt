@@ -171,6 +171,7 @@ fn eval_vars_val(
     local_ops: ctx.local_ops,
     at_val: None,
     final_stats: None,
+    edge_cache: None,
     depth: 0,
   }
   eval_expr(sctx, vars_expr)
@@ -915,6 +916,7 @@ fn eval_state_pred_ctx(
     local_ops: ctx.local_ops,
     at_val: None,
     final_stats: None,
+    edge_cache: None,
     depth: 0,
   }
   expect_bool(eval_expr(sctx, expr), label)
@@ -928,10 +930,16 @@ fn eval_edge_pred_ctx(
   expr : Expr,
   label : String,
 ) -> Bool raise TlaError {
+  let slots = target.map(v => Some(v))
   let edge = {
     ..ctx,
     curr: Some(source),
-    next: Some(target.map(v => Some(v))),
+    edge_cache: Some({
+      slots,
+      target,
+      projections: Array::make(2 * target.length(), None),
+    }),
+    next: Some(slots),
     depth: 0,
   }
   expect_bool(eval_expr(edge, expr), label)
