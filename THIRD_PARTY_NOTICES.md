@@ -51,8 +51,10 @@ The upstream conformance tree contains 230 TLA+ files, including 216 Examples so
 
 [Industrial models](demo/specs/industrial/README.md) are used only for repository verification.
 The [file inventory](demo/industrial_sources.json) records the SHA-256 of each source,
-configuration and license. It distinguishes the seven local `Bounded*.cfg` files
-from the eight upstream configurations. All TLA+ modules retain their original bytes.
+configuration and license. It distinguishes the nine local `Bounded*.cfg` files
+from the nine upstream configurations. Kafka includes the original
+`cg_issue2_stale_fenced_crash.cfg` and two local one-client variants,
+`BoundedStale.cfg` and `BoundedStaleLive.cfg`. All TLA+ modules retain their original bytes.
 
 | Repository and revision | License and original text | Attribution |
 | --- | --- | --- |

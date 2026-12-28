@@ -10,7 +10,7 @@ from statistics import median
 import tempfile
 
 from verification_evidence import digest, environment
-from oracle_manifest import T20, T21, industrial_cases, state_limit
+from oracle_manifest import T20, INDUSTRIAL, industrial_cases, state_limit
 from benchmark import PeakMemoryRunner
 from benchmark_matrix import COUNTERS
 from verify_tlc import (
@@ -72,7 +72,7 @@ def industrial_workloads():
     selected = {"IndexSmoke", "ResolvedTS", "KafkaPair", "KafkaOffload", "CosmosEventual", "LedgerChaining"}
     for name, tla, cfg, _ in industrial_cases():
         if name.split("/")[1] in selected:
-            yield name, tla, cfg, T21[name][1:4], None
+            yield name, tla, cfg, INDUSTRIAL[name][1:4], None
 
 
 def worker_list(value):
@@ -123,7 +123,7 @@ def measure(engines, jar, repeats, name, tla, cfg, counts, witness, *, workers=N
                                 or trace[anchor - 1]["state_id"] != trace[-1]["state_id"]):
                     raise AssertionError(f"{context}: unclosed lasso")
             stats = tuple(result[key] for key in COUNTERS)
-            parallel = name in T21 and label == "TLC-4" and exe is None and workers and workers[label] == "4"
+            parallel = name in INDUSTRIAL and label == "TLC-4" and exe is None and workers and workers[label] == "4"
             if (verdict != expected or not benchmark_counts_match(stats, counts, parallel_industrial=parallel)
                     or loop != (witness[1:] if witness else (0, None))):
                 raise AssertionError(f"{context}: expected {expected} {counts} {witness}, "
@@ -160,14 +160,14 @@ def main():
                         help="Compare the original three workloads to --baseline-bin without Java")
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--tlc-workers", type=worker_list, default="1", metavar="1,4")
-    parser.add_argument("--industrial", action="store_true", help="run the T21 industrial matrix")
+    parser.add_argument("--industrial", action="store_true", help="run the industrial matrix")
     parser.add_argument("--extended", action="store_true", help="include T20 protocols")
     parser.add_argument("--save-results", dest="json_out", action="store_const",
                         const=OUT_DIR / "liveness.json", help="save demo/out/liveness.json")
     args = parser.parse_args()
     if args.industrial:
-        if args.extended or args.baseline_bin or args.native_only:
-            parser.error("--industrial is a separate Native/TLC matrix")
+        if args.extended or args.native_only:
+            parser.error("--industrial is incompatible with --extended or --native-only")
         if args.json_out:
             args.json_out = OUT_DIR / "industrial-bench.json"
     if args.native_only and (args.extended or args.json_out or args.tlc_workers != ["1"]):
@@ -202,10 +202,8 @@ def main():
                   workloads(Path(tmp), legacy=args.native_only, extended=args.extended))
         for case in matrix:
             name, _, _, counts, witness = case
-            # Baselines may predate the evaluator support needed by the new models.
-            active = [(k, v) for k, v in engines if k != "Baseline" or name not in T20]
             records[name] = []
-            times = measure(active, jar, args.repeats, *case, workers=workers, log=records[name])
+            times = measure(engines, jar, args.repeats, *case, workers=workers, log=records[name])
             verdict = f"{witness[0]} {witness[1]}@{witness[2]}" if witness else "OK"
             cells = [name, verdict, *(f"{n:,}" for n in counts)]
             cells += [f"{times[k][0]:,.1f} / {times[k][1]:,.1f}" if k in times else "—"

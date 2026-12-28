@@ -24,7 +24,7 @@ T20 = {
 
 # Verdict, distinct/generated/depth, witness length, anchor and complete
 # directed edges. A safety prefix is checked separately from the full graph.
-T21 = {
+INDUSTRIAL = {
     "industrial/MergeHistory": ("DEADLOCK", 18, 18, 2, 2, None, 9),
     "industrial/MergeLegacy": ("INVARIANT:SkippedHistoryRetired", 10, 10, 2, 2, None, 9),
     "industrial/Rollback": ("DEADLOCK", 77, 117, 15, 14, None, 108),
@@ -41,8 +41,16 @@ T21 = {
     "industrial/CosmosSession": ("OK", 26, 26, 26, 0, None, 25),
 }
 
+T22 = {
+    "industrial/KafkaStale": ("INVARIANT:NoIllegalState", 136, 396, 7, 7, None, 749),
+    "industrial/KafkaStaleLive": ("LIVENESS:GroupStabilizes", 355, 1232, 17, 8, 8, 749),
+}
+INDUSTRIAL.update(T22)
+
 # Exhaustive search without first-error stopping: distinct/generated/depth.
-T21_COMPLETIONS = {
+COMPLETIONS = {
+    "industrial/KafkaStale": (355, 1232, 17),
+    "industrial/KafkaStaleLive": (355, 1232, 17),
     "industrial/MergeHistory": (18, 18, 2),
     "industrial/MergeLegacy": (18, 18, 2),
     "industrial/Rollback": (79, 119, 16),
@@ -70,7 +78,7 @@ def industrial_cases():
     yield "industrial/LedgerChaining", tla, tla.with_suffix(".cfg"), True
     for prefix, path, configs in (
         ("Kafka", "kafka/groupprotocol/consumergroup/consumer_group_protocol.tla",
-         ("Live", "Pair", "Offload")),
+         ("Live", "Pair", "Offload", "Stale", "StaleLive")),
         ("Cosmos", "cosmos/scenario1/swscop.tla", ("Eventual", "Strong", "Session")),
     ):
         tla = INDUSTRIAL_DIR / path
@@ -81,8 +89,8 @@ def industrial_cases():
 def state_limit(name):
     if name == "upstream/SimpleRegular":
         return 400_000
-    if name in T21 and T21[name][1] > 200_000:
-        return T21[name][1] + 1
+    if name in INDUSTRIAL and INDUSTRIAL[name][1] > 200_000:
+        return INDUSTRIAL[name][1] + 1
     return None
 
 
@@ -107,7 +115,7 @@ def case_ids(group, shard=None):
         # Interleave local and upstream models by basename. The full ID
         # breaks ties for examples such as DieHard and TwoPhase.
         # Append the new block to preserve the balanced T13–T19 partitions.
-        ordered.sort(key=lambda name: (name in T21, name in T20, name not in graphs,
+        ordered.sort(key=lambda name: (name in T22, name in INDUSTRIAL, name in T20, name not in graphs,
                                        name.removeprefix("upstream/"), name))
     elif group == "pluscal":
         # Give the odd final batch to the shard with fewer TLA+ cases.

@@ -1,4 +1,4 @@
-"""Create a T21 receipt from a completed full oracle, raw benchmark and ZIP audit."""
+"""Create a T22 receipt from a completed full oracle, raw benchmark and ZIP audit."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -12,7 +12,7 @@ import tempfile
 
 import audit_upstream
 from benchmark_liveness import benchmark_counts_match, industrial_workloads, workloads
-from oracle_manifest import T20, T21, T21_COMPLETIONS, case_ids, industrial_cases
+from oracle_manifest import T20, INDUSTRIAL, COMPLETIONS, case_ids, industrial_cases
 from verification_evidence import DEMO, ROOT, digest, inputs, version
 from verify_graph import valuation, value_key
 from verify_pcal import EXPECTED_FAILURES, PLUSCAL_MODELS
@@ -77,18 +77,18 @@ def check_tla(row):
     require(type(row["trace_len"]) is int and row["trace_len"] == length + int(loop is not None),
             f"{name}: inconsistent closing state")
     graph = row["graph"]
-    if name in T21_COMPLETIONS:
-        expected = list(T21_COMPLETIONS[name])
+    if name in COMPLETIONS:
+        expected = list(COMPLETIONS[name])
         counters(row["completion"], name)
         require(row["completion"] == expected and re.fullmatch("[0-9a-f]{64}", row["itf_sha256"]),
                 f"{name}: wrong exhaustive counts or ITF hash")
         graph_check(graph, expected, name)
     else:
         graph_check(graph, stats, name)
-    if name in T21:
-        require((verdict, *stats, length, loop, graph and graph["edges"]) == T21[name]
+    if name in INDUSTRIAL:
+        require((verdict, *stats, length, loop, graph and graph["edges"]) == INDUSTRIAL[name]
                 and (length, loop) == (row["tlc_trace_len"], row["tlc_loop_start"]),
-                f"{name}: T21 reference mismatch")
+                f"{name}: industrial reference mismatch")
         if graph:
             require(graph["initial"] == (9 if name in ("industrial/MergeHistory", "industrial/MergeLegacy")
                                          else 1), f"{name}: industrial initial states")
@@ -143,15 +143,15 @@ def summarize_oracle(rows, pcal):
             stable[name].pop("witnesses")
             if row["expected"].startswith("INVARIANT:"):
                 stable[name].pop("stats")
-    legacy = {name: item for name, item in stable.items() if name not in T21}
+    legacy = {name: item for name, item in stable.items() if name not in INDUSTRIAL}
     baseline = hashlib.sha256(json.dumps(legacy, sort_keys=True).encode()).hexdigest()
     require(len(legacy) == 660 and baseline ==
             "e3e644eac44ed1c110a28ecaa69fd0b2a5613ac0535bdd1be6419ccd7bd90870",
             "frozen T20 semantic digest differs")
     return {
         "legacy_660_sha256": baseline,
-        "industrial": {name: cases[name] for name in T21},
-        "exhaustive_counts": {r["name"]: r["completion"] for r in rows if r["name"] in T21_COMPLETIONS},
+        "industrial": {name: cases[name] for name in INDUSTRIAL},
+        "exhaustive_counts": {r["name"]: r["completion"] for r in rows if r["name"] in COMPLETIONS},
         "semantic_sha256": hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest(),
         "total": len(rows) + len(pcal), "tla": len(rows), "pluscal": len(pcal),
         "pluscal_algorithms": len({r["name"].split("/")[0] for r in pcal}),
@@ -230,13 +230,11 @@ def summarize_bench(data, *, industrial=False):
                 and baseline != data["environment"]["binary_sha256"], "invalid baseline")
     with tempfile.TemporaryDirectory() as tmp:
         matrix = list(industrial_workloads() if industrial else workloads(Path(tmp), extended=True))
-    if industrial:
-        require(baseline is None, "unexpected industrial baseline")
     require(set(samples) == {case[0] for case in matrix}, "incomplete liveness matrix")
     summary = {}
     for name, _, _, stats, failure in matrix:
         engines = ["Native", "TLC-1", "TLC-4"]
-        if baseline and name not in T20:
+        if baseline:
             engines.insert(0, "Baseline")
         order = engines
         groups = {label: [] for label in engines}
@@ -279,17 +277,17 @@ def summarize_bench(data, *, industrial=False):
 def verify_industrial_scan(scan, env):
     require(scan["binary_sha256"] == env["binary_sha256"], "stale industrial scan")
     cases = scan["cases"]
-    require(len(cases) == len(T21) and {r["name"] for r in cases} == T21.keys(),
+    require(len(cases) == len(INDUSTRIAL) and {r["name"] for r in cases} == INDUSTRIAL.keys(),
             "industrial lint inventory differs")
-    require(all(r["verdict"] == T21[r["name"]][0] and r["diagnostics"] == [] for r in cases)
+    require(all(r["verdict"] == INDUSTRIAL[r["name"]][0] and r["diagnostics"] == [] for r in cases)
             and scan["archived"] == [] and scan["library"] == [], "industrial diagnostics changed")
 
 
 def industrial_evidence(rows, binary, env):
-    by_name = {r["name"]: r for r in rows if r["name"] in T21}
+    by_name = {r["name"]: r for r in rows if r["name"] in INDUSTRIAL}
     hashes = {}
     for name, tla, cfg, _ in industrial_cases():
-        if name in T21_COMPLETIONS:
+        if name in COMPLETIONS:
             itf = OUT_DIR / itf_filename(name)
             hashes[name] = digest(itf)
             require(hashes[name] == by_name[name]["itf_sha256"], f"{name}: ITF changed")
@@ -310,17 +308,73 @@ def verify_industrial_record(recorded, env):
     verify_industrial_scan(recorded["lint"], env)
     summary = recorded["benchmark"]
     verify_recorded_matrix(summary)
-    raw = {**summary, "repeats": summary["rounds"], "samples": recorded["samples"]}
+    raw = {**summary, "environment": env, "repeats": summary["rounds"], "samples": recorded["samples"]}
     require(summarize_bench(raw, industrial=True) == summary, "industrial benchmark medians differ")
     hashes = recorded["itf_sha256"]
-    require(hashes.keys() == T21_COMPLETIONS.keys()
+    require(hashes.keys() == COMPLETIONS.keys()
             and all(re.fullmatch("[0-9a-f]{64}", h) for h in hashes.values()),
             "industrial witness inventory differs")
     times = recorded["oracle_java_ms"]
-    require(times.keys() == T21.keys()
+    require(times.keys() == INDUSTRIAL.keys()
             and all(type(v) in (float, int) and math.isfinite(v) and v > 0 for v in times.values())
             and round(sum(times.values()), 3) == recorded["total_java_ms"],
             "industrial oracle timing differs")
+
+
+BASE_REVISION = "827014da2b8e0a6ae189f108b0d0f99a6cf912f0"
+ABLATION = DEMO / "t22_ablation.json"
+
+
+def summarize_ablation(data):
+    """Recompute the historical controlled experiment from the checked-in samples."""
+    labels = ["T21", "A", "B", "C"]
+    hashes = data["binaries"]
+    require(data["stages"].keys() == set(labels[1:])
+            and all(isinstance(v, str) and v.strip() for v in data["stages"].values()),
+            "missing ablation stages")
+    profile = data["profile"]
+    require(profile.keys() == {"KafkaOffload", "LedgerChaining"}, "missing profile")
+    for row in profile.values():
+        require(type(row["samples"]) is int and row["samples"] > 0 and
+                row["frames"].keys() == {"eval", "locals", "membership", "call", "except", "lookup",
+                                         "normalize", "fingerprint", "index", "invariants", "atomic",
+                                         "compiled", "allocation"} and
+                all(type(n) is int and 0 <= n <= row["samples"] for n in row["frames"].values()),
+                "invalid profile samples")
+    require(data["baseline_commit"] == BASE_REVISION and hashes.keys() == set(labels)
+            and len(set(hashes.values())) == len(labels)
+            and all(re.fullmatch("[0-9a-f]{64}", h) for h in hashes.values()),
+            "wrong ablation binaries")
+    with tempfile.TemporaryDirectory() as tmp:
+        matrix = {name: list(stats) for name, _, _, stats, _ in
+                  [*industrial_workloads(), *workloads(Path(tmp))]
+                  if name in {"industrial/KafkaOffload", "industrial/LedgerChaining",
+                              "FLASH N2D3", "GermanData N2D3"}}
+    require(matrix.keys() == data["samples"].keys(), "incomplete ablation")
+    medians = {}
+    for name, stats in matrix.items():
+        runs = data["samples"][name]
+        require(len(runs) == 3 * len(labels), f"{name}: missing ablation run")
+        groups = {key: [] for key in labels}
+        for i, row in enumerate(runs):
+            r, offset = divmod(i, len(labels))
+            label = labels[(offset + r) % len(labels)]
+            counters(row["counts"], name)
+            require(row["engine"] == label and type(row["round"]) is int and row["round"] == r + 1
+                    and row["counts"] == stats and row["verdict"] == "OK" and row["witness"] == [0, None]
+                    and type(row["workers"]) is int and row["workers"] == 1
+                    and all(type(row[k]) in (float, int) and math.isfinite(row[k]) and row[k] > 0
+                            for k in ("ms", "peak_mib")), f"{name}: invalid ablation run")
+            groups[label].append(row["ms"])
+        medians[name] = {k: round(median(v), 3) for k, v in groups.items()}
+    return dict(baseline_commit=BASE_REVISION, binaries=hashes, rounds=3, medians_ms=medians,
+                stages=data["stages"], profile=profile)
+
+
+def verify_pair(live, industrial):
+    require(live["baseline_sha256"] is not None, "both matrices require a Native baseline")
+    for field in ("platform", "processor", "logical_cpus", "baseline_sha256"):
+        require(live[field] == industrial[field], f"matrix {field} differs")
 
 
 def assemble(archive):
@@ -349,8 +403,12 @@ def assemble(archive):
     files.update({name: digest(OUT_DIR / name) for name in
                   ("oracle-evidence.json", "liveness.json", "upstream-audit.json",
                    "industrial-bench.json", "industrial-lint.json")})
-    return {"schema": 2, "industrial": industrial, "environment": {**env, "tlc_jar_sha1": TLC_SHA1},
-            "artifact_sha256": files, "oracle": results, "liveness": summarize_bench(benchmark),
+    live = summarize_bench(benchmark)
+    verify_pair(live, industrial["benchmark"])
+    files[ABLATION.name] = digest(ABLATION)
+    return {"schema": 3, "industrial": industrial, "environment": {**env, "tlc_jar_sha1": TLC_SHA1},
+            "artifact_sha256": files, "oracle": results, "liveness": live,
+            "liveness_samples": benchmark["samples"], "ablation": summarize_ablation(load(ABLATION)),
             "upstream": audit}
 
 
@@ -363,7 +421,7 @@ def verify_recorded_matrix(saved):
     for name, row in saved["workloads"].items():
         medians = row["medians"]
         expected = {"Native", "TLC-1", "TLC-4"}
-        if saved["baseline_sha256"] and name not in T20:
+        if saved["baseline_sha256"]:
             expected.add("Baseline")
         require(expected == medians.keys(), f"{name}: missing engine")
         processes += len(expected) * saved["rounds"]
@@ -395,6 +453,13 @@ def main():
     if args.compare:
         saved = load(RECEIPT)
         verify_recorded_matrix(saved["liveness"])
+        verify_pair(saved["liveness"], saved["industrial"]["benchmark"])
+        raw = {**saved["liveness"], "environment": saved["environment"],
+               "repeats": saved["liveness"]["rounds"], "samples": saved["liveness_samples"]}
+        require(summarize_bench(raw) == saved["liveness"], "liveness benchmark medians differ")
+        # Local --check binds raw file bytes. Independent checkouts can
+        # normalize line endings, so compare the recomputed summary here.
+        require(saved["ablation"] == report["ablation"], "ablation evidence differs")
         for data in (report, saved):
             for row in data["oracle"]["t20"].values():
                 row.pop("witness_sha256", None)

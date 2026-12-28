@@ -1,0 +1,878 @@
+{
+  "binaries": {
+    "T21": "867accbc12b2bde099c9eedc1c11aebb091be8d248765e16616d434931cf7cda",
+    "A": "6ea2b1c65efce59479f24bcf2cfc4fcd0e2925a72003b01dad1ab912eb2791a1",
+    "B": "2e604bad45963f7977b1b47ab7e9342a51b88d2d11f3b142e24e5ab08d3db4a9",
+    "C": "376219142a1b0aabc3477eb2698031cc6b57569c75f17f5f90e33b315b68613d"
+  },
+  "samples": {
+    "industrial/LedgerChaining": [
+      {
+        "engine": "T21",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 12987.158699994325,
+        "peak_mib": 53.83984375
+      },
+      {
+        "engine": "A",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 13204.358899994986,
+        "peak_mib": 53.9375
+      },
+      {
+        "engine": "B",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 12166.955000007874,
+        "peak_mib": 54.66015625
+      },
+      {
+        "engine": "C",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 12233.857100000023,
+        "peak_mib": 54.70703125
+      },
+      {
+        "engine": "A",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 13561.73729999864,
+        "peak_mib": 53.890625
+      },
+      {
+        "engine": "B",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 12228.736799996113,
+        "peak_mib": 53.85546875
+      },
+      {
+        "engine": "C",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 12169.00270000042,
+        "peak_mib": 53.91015625
+      },
+      {
+        "engine": "T21",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 13468.610299998545,
+        "peak_mib": 53.84375
+      },
+      {
+        "engine": "B",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 12211.870400002226,
+        "peak_mib": 53.875
+      },
+      {
+        "engine": "C",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 12654.374200006714,
+        "peak_mib": 53.859375
+      },
+      {
+        "engine": "T21",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 15307.053699987591,
+        "peak_mib": 53.796875
+      },
+      {
+        "engine": "A",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          375963,
+          2207914,
+          40
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 16422.33610000403,
+        "peak_mib": 53.83984375
+      }
+    ],
+    "industrial/KafkaOffload": [
+      {
+        "engine": "T21",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 15601.091499993345,
+        "peak_mib": 17.8984375
+      },
+      {
+        "engine": "A",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 14357.353400002467,
+        "peak_mib": 18.05078125
+      },
+      {
+        "engine": "B",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 15053.27920000127,
+        "peak_mib": 18.1015625
+      },
+      {
+        "engine": "C",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 13531.954599995515,
+        "peak_mib": 18.140625
+      },
+      {
+        "engine": "A",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 14709.835100002238,
+        "peak_mib": 18.16796875
+      },
+      {
+        "engine": "B",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 13865.560600010213,
+        "peak_mib": 18.1328125
+      },
+      {
+        "engine": "C",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 12626.973399994313,
+        "peak_mib": 17.96875
+      },
+      {
+        "engine": "T21",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 14659.677000003285,
+        "peak_mib": 18.1484375
+      },
+      {
+        "engine": "B",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 12566.207700001542,
+        "peak_mib": 18.11328125
+      },
+      {
+        "engine": "C",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 11052.949000004446,
+        "peak_mib": 18.12890625
+      },
+      {
+        "engine": "T21",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 12598.531099996762,
+        "peak_mib": 17.98046875
+      },
+      {
+        "engine": "A",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          19489,
+          101119,
+          27
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 11637.951500000781,
+        "peak_mib": 17.96875
+      }
+    ],
+    "FLASH N2D3": [
+      {
+        "engine": "T21",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 661.388699998497,
+        "peak_mib": 33.32421875
+      },
+      {
+        "engine": "A",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 615.785699992557,
+        "peak_mib": 33.3125
+      },
+      {
+        "engine": "B",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 632.8341999906115,
+        "peak_mib": 33.2890625
+      },
+      {
+        "engine": "C",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 608.8502999919001,
+        "peak_mib": 33.30078125
+      },
+      {
+        "engine": "A",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 610.0578999903519,
+        "peak_mib": 33.375
+      },
+      {
+        "engine": "B",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 596.0462000075495,
+        "peak_mib": 33.3359375
+      },
+      {
+        "engine": "C",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 619.2097000021022,
+        "peak_mib": 33.328125
+      },
+      {
+        "engine": "T21",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 661.5810000075726,
+        "peak_mib": 33.359375
+      },
+      {
+        "engine": "B",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 610.1886999967974,
+        "peak_mib": 33.34765625
+      },
+      {
+        "engine": "C",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 608.4160000027623,
+        "peak_mib": 33.3046875
+      },
+      {
+        "engine": "T21",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 594.3605999927968,
+        "peak_mib": 33.30078125
+      },
+      {
+        "engine": "A",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 614.3105000082869,
+        "peak_mib": 33.296875
+      }
+    ],
+    "GermanData N2D3": [
+      {
+        "engine": "T21",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 263.38180000311695,
+        "peak_mib": 13.4765625
+      },
+      {
+        "engine": "A",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 246.7943999945419,
+        "peak_mib": 13.48828125
+      },
+      {
+        "engine": "B",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 227.57139999885112,
+        "peak_mib": 13.4609375
+      },
+      {
+        "engine": "C",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 223.9558000001125,
+        "peak_mib": 13.484375
+      },
+      {
+        "engine": "A",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 242.50839999876916,
+        "peak_mib": 13.51953125
+      },
+      {
+        "engine": "B",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 221.9765999907395,
+        "peak_mib": 13.484375
+      },
+      {
+        "engine": "C",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 219.9791000020923,
+        "peak_mib": 13.484375
+      },
+      {
+        "engine": "T21",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 251.03059998946264,
+        "peak_mib": 13.62890625
+      },
+      {
+        "engine": "B",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 218.2911999989301,
+        "peak_mib": 13.4609375
+      },
+      {
+        "engine": "C",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 238.36750000191387,
+        "peak_mib": 13.47265625
+      },
+      {
+        "engine": "T21",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 250.40839999564923,
+        "peak_mib": 13.48046875
+      },
+      {
+        "engine": "A",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 242.4134999891976,
+        "peak_mib": 13.48046875
+      }
+    ]
+  },
+  "baseline_commit": "827014da2b8e0a6ae189f108b0d0f99a6cf912f0",
+  "stages": {
+    "A": "Group lexical LET definitions and resolve operator bindings once",
+    "B": "A + compile symbolic membership in mixed invariants",
+    "C": "B + memoize repeated value LET reads in the same evaluation context"
+  },
+  "profile": {
+    "KafkaOffload": {
+      "samples": 1727,
+      "frames": {
+        "eval": 1568,
+        "locals": 434,
+        "membership": 275,
+        "call": 770,
+        "except": 832,
+        "lookup": 159,
+        "normalize": 15,
+        "fingerprint": 24,
+        "index": 0,
+        "invariants": 103,
+        "atomic": 1687,
+        "compiled": 0,
+        "allocation": 647
+      }
+    },
+    "LedgerChaining": {
+      "samples": 2116,
+      "frames": {
+        "eval": 1309,
+        "locals": 23,
+        "membership": 356,
+        "call": 0,
+        "except": 266,
+        "lookup": 49,
+        "normalize": 50,
+        "fingerprint": 239,
+        "index": 50,
+        "invariants": 863,
+        "atomic": 922,
+        "compiled": 836,
+        "allocation": 988
+      }
+    }
+  }
+}

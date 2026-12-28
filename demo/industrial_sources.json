@@ -88,6 +88,18 @@
       "LICENSE": {
         "origin": "upstream",
         "sha256": "b19eed37047d46b1e3316a9985809dbd4de86a06fc1dc6f8a9ab8d67057db0a7"
+      },
+      "groupprotocol/consumergroup/cg_issue2_stale_fenced_crash.cfg": {
+        "origin": "upstream",
+        "sha256": "faf6f363f42cc1b8f10d3b3ddb633c802116ffaa9bd43c4bfe5eb21abcb10a86"
+      },
+      "groupprotocol/consumergroup/BoundedStale.cfg": {
+        "origin": "local",
+        "sha256": "383330ee739f0977e55bd1e887bd0ab5ad51fe59fa10f3823a399256a315cb60"
+      },
+      "groupprotocol/consumergroup/BoundedStaleLive.cfg": {
+        "origin": "local",
+        "sha256": "9bd3f2bac167dfe23633770387cd944656ceca4b464a8b82611246d4e6fe4a87"
       }
     }
   },

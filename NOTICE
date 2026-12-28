@@ -270,6 +270,8 @@ pingcap/tla-plus contributors (no separate copyright line in the selected files)
 vanlightly/kafka-tlaplus @ 3950008779f5fcc2b35669de2507238422cfeed0
 MIT   demo/specs/industrial/kafka/LICENSE
 Copyright (c) 2022 Jack Vanlightly
+Includes cg_issue2_stale_fenced_crash.cfg and local one-client variants
+BoundedStale.cfg and BoundedStaleLive.cfg.
 
 vanlightly/bookkeeper-tlaplus @ fe199dc717b5723f5308aca74eda6ab3b03917e5
 MIT   demo/specs/industrial/bookkeeper/LICENSE

@@ -122,6 +122,8 @@ def check_industrial_manifest(data):
                for path in ("NOTICE", "docs/NOTICE", "THIRD_PARTY_NOTICES.md")]
     if (ROOT / "demo/.moonignore").read_text(encoding="utf-8").splitlines()[-1] != "*":
         raise ValueError("demo must stay excluded from Mooncakes")
+    if (ROOT / "NOTICE").read_bytes() != (ROOT / "docs/NOTICE").read_bytes():
+        raise ValueError("NOTICE copies differ")
     for key, (repo, sha, license_id) in PINS.items():
         row = data[key]
         if (row["repository"], row["commit"], row["license"]) != (repo, sha, license_id):
@@ -167,11 +169,13 @@ def audit_industrial():
                     raise ValueError(f"invalid local industrial file: {path}")
                 counts[spec["origin"] + (path.suffix or ".license")] += 1
     actual = {p for p in INDUSTRIAL_DIR.rglob("*") if p.is_file()}
-    if actual != expected or counts != {"upstream.tla": 8, "upstream.cfg": 8,
-                                        "upstream.license": 4, "local.cfg": 7}:
+    if actual != expected or counts != {"upstream.tla": 8, "upstream.cfg": 9,
+                                        "upstream.license": 4, "local.cfg": 9}:
         raise ValueError(f"industrial inventory differs: {actual ^ expected} {counts}")
     scheduled = {cfg for _, _, cfg, _ in industrial_cases()}
-    if scheduled != set(INDUSTRIAL_DIR.rglob("*.cfg")) - {INDUSTRIAL_DIR / "pingcap/ResolvedTS/MC.cfg"}:
+    archived = {INDUSTRIAL_DIR / "pingcap/ResolvedTS/MC.cfg",
+                INDUSTRIAL_DIR / "kafka/groupprotocol/consumergroup/cg_issue2_stale_fenced_crash.cfg"}
+    if scheduled != set(INDUSTRIAL_DIR.rglob("*.cfg")) - archived:
         raise ValueError("industrial scheduling inventory differs")
     print("Industrial audit:", dict(counts))
     return dict(sources=data, counts=dict(counts), readme_sha256=digest(readme),

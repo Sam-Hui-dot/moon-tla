@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-from oracle_manifest import INDUSTRIAL_DIR, T21, state_limit
+from oracle_manifest import INDUSTRIAL_DIR, INDUSTRIAL, state_limit
 from verification_evidence import digest
 from verify_pcal import pluscal_cases, strip_pluscal_translation
 from verify_tlc import (
@@ -104,13 +104,16 @@ def main():
             print(f"COVERAGE_OK {name}")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUT_DIR / "diagnostics-results.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
-    industrial = [row for row in rows if row["name"] in T21]
-    assert {r["name"] for r in industrial} == T21.keys()
+    industrial = [row for row in rows if row["name"] in INDUSTRIAL]
+    assert {r["name"] for r in industrial} == INDUSTRIAL.keys()
     for row in industrial:
-        assert row["verdict"] == T21[row["name"]][0], row
+        assert row["verdict"] == INDUSTRIAL[row["name"]][0], row
     # Also lint the archived two-key configuration and its library directly.
     root = INDUSTRIAL_DIR / "pingcap/ResolvedTS"
     archive = lint(binary, root / "MC.tla", root / "MC.cfg")
+    kafka = INDUSTRIAL_DIR / "kafka/groupprotocol/consumergroup"
+    archive.extend(lint(binary, kafka / "consumer_group_protocol.tla",
+                        kafka / "cg_issue2_stale_fenced_crash.cfg"))
     with tempfile.TemporaryDirectory() as tmp:
         cfg = Path(tmp) / "Library.cfg"
         cfg.write_text("CONSTANT RM = {k1}\nSPECIFICATION RTSpec\n", encoding="utf-8")
@@ -120,7 +123,7 @@ def main():
     print(f"Industrial lint: {len(industrial)} cases, "
           f"{sum(len(r['diagnostics']) for r in industrial)} diagnostics, "
           f"{len(archive)} archived, {len(library)} library")
-    normal = [row for row in rows if row["verdict"] == "OK" and row["name"] not in T21]
+    normal = [row for row in rows if row["verdict"] == "OK" and row["name"] not in INDUSTRIAL]
     print(f"Lint: {len(normal)} upstream success cases; "
           f"{sum(bool(row['diagnostics']) for row in normal)} with diagnostics; "
           f"{dict(Counter(d['code'] for row in normal for d in row['diagnostics']))}")

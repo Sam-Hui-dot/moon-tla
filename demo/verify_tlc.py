@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
 from pathlib import Path
 
-from oracle_manifest import T20, T21, T21_COMPLETIONS, case_ids, industrial_cases, require_cases, state_limit
+from oracle_manifest import T20, INDUSTRIAL, COMPLETIONS, case_ids, industrial_cases, require_cases, state_limit
 from verification_evidence import digest, environment
 from verify_graph import valuation, value_key, verify_graph
 from verify_pcal import pluscal_report, verify_pluscal
@@ -275,8 +275,8 @@ T11_GRAPH_CASES = {
 
 
 def compare_graph(name, tla):
-    if name in T21:
-        return T21[name][-1] is not None
+    if name in INDUSTRIAL:
+        return INDUSTRIAL[name][-1] is not None
     return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS + T14_MODELS + T15_MODELS)
             or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES
             | T12_GRAPH_CASES | T13_GRAPH_CASES | T15_GRAPH_CASES | T16_GRAPH_CASES
@@ -361,8 +361,18 @@ def itf_filename(name):
 
 
 def replay_industrial(binary, tla, cfg, itf, name):
-    verdict, _, _, _, length, _, _ = T21[name]
+    verdict, _, _, _, length, anchor, _ = INDUSTRIAL[name]
+    data = json.loads(itf.read_text(encoding="utf-8"))
+    if len(data["states"]) != length or data.get("loop") != (anchor - 1 if anchor else None):
+        raise AssertionError(f"{name} wrong ITF length or loop")
+    if anchor and (anchor != length or data["#meta"].get("moon-tla.loopAction") != "Stutter"):
+        raise AssertionError(f"{name} expected terminal stuttering")
     command = [binary, "replay", tla, "--trace", itf, "--format", "json", "--cfg"]
+    if anchor:
+        # [Next]_vars permits stuttering. Check the prefix independently on
+        # both explicit graphs below, and require the final node to be terminal.
+        command.insert(-1, "--allow-stutter")
+
     def run(config, code):
         proc = subprocess.run([*command, config], capture_output=True, encoding="utf-8")
         if proc.returncode != code:
@@ -384,10 +394,13 @@ def replay_industrial(binary, tla, cfg, itf, name):
             reduced = Path(tmp) / "Path.cfg"
             reduced.write_text(source, encoding="utf-8")
             replay = run(reduced, 0)
-    if not replay["valid"] or replay["projected"] or len(replay["steps"]) != length:
+    if not replay["valid"] or replay["projected"] or len(replay["steps"]) != length + int(anchor is not None):
         raise AssertionError(f"{name} incomplete ITF replay")
-    return [tuple(sorted((v["name"], value_key(v["value"])) for v in step["bindings"]))
-            for step in replay["steps"]]
+    steps = [tuple(sorted((v["name"], value_key(v["value"])) for v in step["bindings"]))
+             for step in replay["steps"]]
+    if anchor and steps[-1] != steps[anchor - 1]:
+        raise AssertionError(f"{name} open ITF loop")
+    return steps[:length]
 
 
 def complete_and_replay(binary, jar, tla, cfg, name, out, native, java):
@@ -402,13 +415,19 @@ def complete_and_replay(binary, jar, tla, cfg, name, out, native, java):
     java_path = [valuation(block) for _, block in blocks]
     moon_path = [tuple(sorted((b["name"], value_key(b["value"])) for b in step["bindings"]))
                  for step in native["trace"]]
+    anchor = INDUSTRIAL[name][5]
+    if anchor:
+        if (moon_path.pop() != path[anchor - 1] or java["loop_start"] != anchor
+                or f"State {anchor + 1}: Stuttering" not in java["raw"]):
+            raise AssertionError(f"{name} different loop closure")
     if path != moon_path or path[-1] != java_path[-1]:
         raise AssertionError(f"{name} ITF path or TLC endpoint differs")
     with tempfile.TemporaryDirectory() as tmp:
         full, dot = Path(tmp) / "Full.cfg", Path(tmp) / "full.dot"
         source = re.sub(r"(?m)^INVARIANT[ \t]+\w+[ \t]*$", "", cfg.read_text(encoding="utf-8"))
+        source = re.sub(r"(?m)^(?:PROPERTY|CHECK_DEADLOCK)[ \t]+\w+[ \t]*$", "", source)
         full.write_text(source + "\nCHECK_DEADLOCK FALSE\n", encoding="utf-8")
-        counts = T21_COMPLETIONS[name]
+        counts = COMPLETIONS[name]
         checked, _ = run_moon_tla(binary, tla, full, graph_nodes=counts[0])
         reference, ms = run_java_tlc(jar, tla, full, graph_path=dot)
         for r, verdict in ((reference, reference["verdict"]), (checked, normalize_moon_verdict(checked))):
@@ -421,8 +440,19 @@ def complete_and_replay(binary, jar, tla, cfg, name, out, native, java):
         for trace in (path, java_path):
             if trace[0] not in starts or not set(zip(trace, trace[1:])) <= edges:
                 raise AssertionError(f"{name} illegal path")
-        if java["verdict"] == "DEADLOCK" and any(a == path[-1] for a, _ in edges):
-            raise AssertionError(f"{name} deadlock has successor")
+        if (anchor or java["verdict"] == "DEADLOCK") and any(a == path[-1] for a, _ in edges):
+            raise AssertionError(f"{name} expected terminal state")
+        if anchor:
+            # A terminal stutter satisfies every weak fairness condition
+            # here. Check shortest distance to the common anchor by BFS.
+            seen, level = set(starts), starts
+            for _ in range(anchor - 1):
+                if path[-1] in seen:
+                    raise AssertionError(f"{name} shorter path to loop")
+                level = {b for a, b in edges if a in level} - seen
+                seen.update(level)
+            if path[-1] not in level:
+                raise AssertionError(f"{name} unreachable loop")
         return graph, ms, digest(itf)
 
 
@@ -721,12 +751,12 @@ def main() -> None:
         name, tla, cfg, strict_witness = case
         max_states = state_limit(name)
         evidence = {}
-        if name in T21_COMPLETIONS:
+        if name in COMPLETIONS:
             m_res, m_ms = run_moon_tla(bin_path, tla, cfg, graph_nodes=0)
             t_res, t_ms = run_java_tlc(jar, tla, cfg)
             graph, extra_ms, itf_hash = complete_and_replay(
                 bin_path, jar, tla, cfg, name, out, m_res, t_res)
-            evidence = {"completion": T21_COMPLETIONS[name], "itf_sha256": itf_hash,
+            evidence = {"completion": COMPLETIONS[name], "itf_sha256": itf_hash,
                         "completion_tlc_ms": extra_ms}
             print(f"GRAPH_ITF_OK {name} {graph}")
         elif compare_graph(name, tla):
@@ -834,8 +864,8 @@ def main() -> None:
                 )
             parity_note = f"exact shortest trace={m_trace} states"
 
-        if name in T20 or name in T21:
-            expected = (T21 if name in T21 else T20)[name]
+        if name in T20 or name in INDUSTRIAL:
+            expected = (INDUSTRIAL if name in INDUSTRIAL else T20)[name]
             observed = (m_verdict, m_distinct, m_res["states_generated"], m_diam,
                         m_witness, m_res.get("lasso_loop_start"), graph and graph["edges"])
             if observed != expected:
@@ -884,7 +914,7 @@ def main() -> None:
     total_moon_ms = sum(r["moon_ms"] for r in rows)
     total_tlc_ms = sum(r["tlc_ms"] for r in rows)
     industrial_ms = sum(r["tlc_ms"] + r.get("completion_tlc_ms", 0)
-                        for r in rows if r["name"] in T21)
+                        for r in rows if r["name"] in INDUSTRIAL)
     print(f"Industrial Java time including exhaustive reruns: {industrial_ms:.1f} ms")
 
     # Only the shard containing the demo exports its showcase SVGs.

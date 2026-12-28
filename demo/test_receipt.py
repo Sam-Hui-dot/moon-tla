@@ -11,27 +11,28 @@ from unittest.mock import patch
 import benchmark_liveness as bench
 import generate_verification_receipt as receipt
 import verification_evidence
-from oracle_manifest import T20, T21
+from oracle_manifest import T20, INDUSTRIAL
 
 
-def synthetic_benchmark(industrial=False):
+def synthetic_benchmark(industrial=False, baseline=False):
     samples = {}
     with tempfile.TemporaryDirectory() as tmp:
         matrix = bench.industrial_workloads() if industrial else bench.workloads(Path(tmp), extended=True)
         for name, _, _, stats, failure in matrix:
             rows = samples[name] = []
-            order = ["Native", "TLC-1", "TLC-4"]
+            order = (["Baseline"] if baseline else []) + ["Native", "TLC-1", "TLC-4"]
             for i in range(5):
                 for label in order:
                     verdict = "OK"
                     if failure:
-                        verdict = "LIVENESS" if label != "Native" else "LIVENESS:" + failure[0]
+                        verdict = "LIVENESS" if label.startswith("TLC") else "LIVENESS:" + failure[0]
                     rows.append(dict(engine=label, round=i+1, workers=4 if label == "TLC-4" else 1,
                                      counts=list(stats), verdict=verdict, peak_mib=10-i,
                                      ms=(i+1) * (1 if label == "Native" else 3),
                                      witness=list(failure[1:]) if failure else [0, None]))
                 order = order[1:] + order[:1]
-    return dict(samples=samples, repeats=5, baseline_sha256=None, platform="test",
+    return dict(samples=samples, repeats=5, baseline_sha256="b" * 64 if baseline else None,
+                environment={"binary_sha256": "a" * 64}, platform="test",
                 processor="test", logical_cpus=4)
 
 
@@ -172,7 +173,7 @@ class ReceiptTests(unittest.TestCase):
 
     def test_industrial_scan_requires_all_verdicts_and_no_unreviewed_findings(self):
         env = dict(binary_sha256="a" * 64)
-        cases = [dict(name=n, verdict=r[0], diagnostics=[]) for n, r in T21.items()]
+        cases = [dict(name=n, verdict=r[0], diagnostics=[]) for n, r in INDUSTRIAL.items()]
         scan = dict(**env, cases=cases, archived=[], library=[])
         receipt.verify_industrial_scan(scan, env)
         for change in (dict(binary_sha256="x"), dict(cases=cases[:-1]), dict(archived=["new"]),
@@ -197,10 +198,10 @@ class ReceiptTests(unittest.TestCase):
     def test_industrial_record_binds_summary_timing_and_replays(self):
         data = synthetic_benchmark(industrial=True)
         env = dict(binary_sha256="a" * 64)
-        cases = [dict(name=n, verdict=r[0], diagnostics=[]) for n, r in T21.items()]
+        cases = [dict(name=n, verdict=r[0], diagnostics=[]) for n, r in INDUSTRIAL.items()]
         record = dict(lint=dict(**env, cases=cases, archived=[], library=[]),
-                      itf_sha256={k: "b" * 64 for k in receipt.T21_COMPLETIONS},
-                      oracle_java_ms=dict.fromkeys(T21, 1.0), total_java_ms=len(T21),
+                      itf_sha256={k: "b" * 64 for k in receipt.COMPLETIONS},
+                      oracle_java_ms=dict.fromkeys(INDUSTRIAL, 1.0), total_java_ms=len(INDUSTRIAL),
                       benchmark=receipt.summarize_bench(data, industrial=True), samples=data["samples"])
         receipt.verify_industrial_record(record, env)
         for bad in (dict(itf_sha256={}), dict(total_java_ms=0), dict(oracle_java_ms={})):
@@ -241,6 +242,54 @@ class ReceiptTests(unittest.TestCase):
         for path in ([1, 2, 3], [0, 1, 3], [0, 2, 1, 3], []):
             with self.assertRaises(ValueError):
                 receipt.replay(path, {0}, edges, "bad")
+
+    def test_combined_matrix_requires_same_baseline_and_machine(self):
+        data = synthetic_benchmark(industrial=True, baseline=True)
+        industrial = receipt.summarize_bench(data, industrial=True)
+        live = receipt.summarize_bench(synthetic_benchmark(baseline=True))
+        receipt.verify_pair(live, industrial)
+        self.assertEqual((live["processes"], industrial["processes"]), (200, 120))
+        for key in ("platform", "processor", "logical_cpus", "baseline_sha256"):
+            with self.assertRaises(ValueError):
+                receipt.verify_pair(live, {**industrial, key: None})
+        for value in ("a" * 64, "not-a-digest", None):
+            with self.assertRaises(ValueError):
+                receipt.summarize_bench({**data, "baseline_sha256": value}, industrial=True)
+
+    def test_industrial_stuttering_requires_anchor_closing_step_and_graph(self):
+        row = dict(name="industrial/KafkaStaleLive", verdict="LIVENESS:GroupStabilizes",
+                   tlc_verdict="LIVENESS", moon_distinct=355, tlc_distinct=355,
+                   moon_generated=1232, tlc_generated=1232, moon_diam=17, tlc_diam=17,
+                   trace_len=9, moon_witness_states=8, tlc_trace_len=8,
+                   moon_loop_start=8, tlc_loop_start=8, completion=[355, 1232, 17],
+                   graph=dict(states=355, initial=1, edges=749), itf_sha256="b" * 64)
+        self.assertEqual(receipt.check_tla(row)["loop_start"], 8)
+        for change in (dict(moon_loop_start=7), dict(tlc_loop_start=7), dict(trace_len=8),
+                       dict(completion=[136, 396, 7]), dict(graph=None), dict(itf_sha256="")):
+            with self.assertRaises(ValueError):
+                receipt.check_tla({**row, **change})
+
+    def test_replay_rejects_wrong_itf_loop_before_running_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            itf = Path(tmp) / "loop.json"
+            itf.write_text('{"states":[0,1,2,3,4,5,6,7],"loop":8}', encoding="utf-8")
+            with self.assertRaisesRegex(AssertionError, "wrong ITF"):
+                receipt.replay_industrial(None, None, None, itf, "industrial/KafkaStaleLive")
+
+    def test_ablation_cannot_drop_or_relabel_a_run(self):
+        data = receipt.load(receipt.ABLATION)
+        receipt.summarize_ablation(data)
+        for bad in (dict(engine="C"), dict(ms=0), dict(counts=[1, 2, 1]), dict(round=2)):
+            changed = copy.deepcopy(data)
+            changed["samples"]["FLASH N2D3"][0].update(bad)
+            with self.assertRaises(ValueError):
+                receipt.summarize_ablation(changed)
+        for key, value in (("stages", {}), ("profile", {}), ("baseline_commit", "0" * 40)):
+            with self.assertRaises(ValueError):
+                receipt.summarize_ablation({**data, key: value})
+        data["samples"]["GermanData N2D3"].pop()
+        with self.assertRaises(ValueError):
+            receipt.summarize_ablation(data)
 
     def test_matrix_medians(self):
         run = synthetic_benchmark()

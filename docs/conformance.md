@@ -1,11 +1,99 @@
 # `moon-tla` 与官方 Java TLC `v1.7.4` 语义对齐矩阵
 
-本文记录 `moon-tla` T21 开发分支（发布版 0.11.0 截至 T20）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[T21 评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
+本文记录 `moon-tla` T22 开发分支（发布版 0.11.0 截至 T20）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[T22 评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
 
-**674/674 = 613 TLA+ + 61 PlusCal**，其中 308 组 TLA+ 完整状态图匹配。668 组（609 组 TLA+、59 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
+**676/676 = 615 TLA+ + 61 PlusCal**，其中 310 组 TLA+ 完整状态图匹配。670 组（611 组 TLA+、59 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
+
+<a id="t22"></a>
+## T22 工业负载与 Kafka 反例
+
+### 同一条心跳响应，两个检查目标
+
+[原始配置和有限边界](../demo/specs/industrial/README.md#kafka-issue-2-and-the-fairness-witness)取自固定的 MIT 仓库。原双客户端 Issue #2 在 TLC 下约 1.8 秒即触发安全违例，但关闭早停后 25 秒仍未遍历完。首错时两端均发现 2,883 态、见证长 7，生成数却分别为 13,574（TLC）和 13,046（T21）。该原件归档、核对字节并做 lint，不计入严格对拍，也没有放宽计数规则。
+
+两组本地 CFG 均保留一次只能有一个在途响应的上游模型，使用一个客户端、一个单分区主题、两次扰动，不允许崩溃和元数据变更。关闭 Stale → Fenced 修复，保留拥有分区上报修复。客户端在 `UnknownMemberId` 响应送达前轮询超时，状态变为 Stale。接收响应后进入 IllegalState。这里只复现模型中的故障机制，未运行 Kafka 服务或判断已发布版本是否受影响。
+
+| 配置 | 判定 | 首轮唯一态 / 生成态 / 深度 | 见证 | 去掉停止条件后的完整图 |
+| --- | --- | ---: | --- | --- |
+| KafkaStale | NoIllegalState 违例 | 136 / 396 / 7 | 7 态 | 355 态、1 初态、749 边 |
+| KafkaStaleLive | GroupStabilizes 违例 | 355 / 1,232 / 17 | 8 态，环回 8 | 355 态、1 初态、749 边 |
+
+安全配置保留十条不变量。活性配置单查 `<>[]Converged`，使用原 `LivenessSpec` 的弱公平条件，关闭死锁早停。完成回调后仍处于 IllegalState，且不存在显式后继，永久停顿满足公平性并违反收敛。Native JSON 第 9 步重复第 8 态，Java 输出 Stuttering，ITF 的 `loop=7` 从零起算。回放通过 `validate_trace_sources` 校验状态和闭环，再用两端公共图逐边复核前缀、共同终点、到该终点的最短距离和终点无后继。ITF 回放本身不判定时序性质。两组完整遍历均为 355 / 1,232 / 17，图中不计隐式停顿边。
+
+另做一次正向对照。在两份临时配置中分别只将 `FixStaleFencedTransition` 改为 TRUE，两项检查均转为 OK，两端各为 349 / 1,225 / 17，完整图 1 个初态、742 条边。该对照不计入 676 组，未增加 CI 配置。
+
+本轮以 `--jobs 5` 并发运行独立模型，每个 TLC 使用一个 worker。两组新增配置含补图的 Java 子进程墙钟合计 6.16 秒，全部 16 组工业配置合计 46.78 秒。两分片各分到一组新反例。该合计包含启动和并发影响，不代表远端 CI 时长。全部 676 组的语义 SHA-256 为 `373f66aadce13db67d250a4239977a5b6a93c68eb085f7c73e68a057dcbf5330`，其中原 660 组仍为 `e3e644eac44ed1c110a28ecaa69fd0b2a5613ac0535bdd1be6419ccd7bd90870`。
+
+### T21 热点采样
+
+在改源码前保存 `827014d` 的 Native Release。为采样，使用相同的 MSVC /O2 目标文件重新链接一份带 MAP 的副本，辅助线程按约 1 ms 睡眠请求间隔抓取主线程栈并用 Windows x64 展开信息回溯，最多保留 100 帧。表中为包含相关函数的栈数占比，同栈递归只计一次。内联、栈深上限和调度影响归因，各行重叠，不能相加。分配行含释放及引用计数析构，EXCEPT 行包含更新表达式求值，不能解读为纯拷贝成本。消融和正式计时均用无采样器的独立进程。
+
+| 调用栈含此路径 | KafkaOffload（1,727 栈） | LedgerChaining（2,116 栈） |
+| --- | ---: | ---: |
+| 通用表达式 eval_expr | 90.8% | 61.9% |
+| 局部环境与算子查找 | 25.1% | 1.1% |
+| 符号成员判断 | 15.9% | 16.8% |
+| 调用参数绑定 | 44.6% | 0.0% |
+| EXCEPT 路径与更新 | 48.2% | 12.6% |
+| 函数键定位与读取 | 9.2% | 2.3% |
+| 集合规范化、函数构造与有序并集 | 0.9% | 2.4% |
+| 状态或组件指纹 | 1.4% | 11.3% |
+| 访问索引 SearchIndex | 0.0% | 2.4% |
+| 不变量 | 6.0% | 40.8% |
+| 原子动作求解 | 97.7% | 43.6% |
+| 编译后的动作操作 | 0.0% | 39.5% |
+| 分配、释放和析构 | 37.5% | 46.7% |
+
+Kafka 的开销集中在动作内反复展开表达式。EXCEPT 更新也会求值嵌套的局部算子，仅凭采样无法把两者成本分开。Ledger 的热点更分散，逐态不变量判断包含重复构造记录字段检查和符号成员求值。哈希和去重未改动。0.0% 表示未采到单独的对应帧，不能据此断言零成本。
+
+### 逐项消融
+
+同机 Native Release，四种二进制按 T21、A、B、C 顺序轮转，每轮把首项移至末尾。每项三轮独立冷进程，共 48 次。各格为墙钟中位毫秒，检查判定、唯一态、生成态、深度和见证。[原始样本、二进制哈希及采样计数](../demo/t22_ablation.json)与正式五轮分开保留。
+
+| 累积版本 | KafkaOffload | LedgerChaining | FLASH N2D3 | GermanData N2D3 |
+| --- | ---: | ---: | ---: | ---: |
+| T21 | 14,659.7 | 13,468.6 | 661.4 | 251.0 |
+| A 作用域 | 14,357.4 | 13,561.7 | 614.3 | 242.5 |
+| B 加成员判断 | 13,865.6 | 12,211.9 | 610.2 | 222.0 |
+| C 再加值复用 | 12,627.0 | 12,233.9 | 608.9 | 224.0 |
+
+- A 按 LET 块复用语法树中的定义数组，逆序查找，调用位置一次解析局部算子或高阶形参。相对 T21，Ledger 慢 0.7%，另三项中位数较低。A 在 Kafka 上单独改善较小，也是 C 定位局部定义的基础。
+- B 在 A 上预编译可静态判断的成员条件，支持有界展开的类型别名、Nat、Seq、集合并与负整数字面量单元素集。混合合取按原顺序执行，动态项继续解释。Ledger 相对 A 下降约 10%。某些单轮 Kafka 耗时高于 A。
+- C 在 B 上仅为一次值表达式内的多定义 LET 保存成功结果，要求定义、局部绑定、当前态、后继和 @ 上下文一致，且递归预算充足。求解器的可变部分后继不跨合取复用。Kafka 相对 B 三轮均降低，Ledger 和 GermanData 的中位数分别增加约 0.2% 和 0.9%。
+
+三项均保留，未另行实现或撤销其他引擎候选。三轮不足以判断小幅波动是否稳定。各阶段均可从标有 T22 A、B、C 的提交依次构建，保存独立的 release CLI 后执行 `python demo/benchmark_ablation.py T21.exe A.exe B.exe C.exe`。重新测量写入 `demo/out/ablation-rerun.json`。回执根据随仓库保存的历史样本重算消融摘要，独立复测不要求复现相同耗时。回归见[白盒](../t22_wbtest.mbt)与[黑盒](../t22_test.mbt)。
+
+### 五轮同机双矩阵
+
+Windows 11，Core Ultra 9 275HX，24 个逻辑处理器，OpenJDK 17.0.10，moonc v1.0.0-rc3。在全量对拍和诊断结束后串行启动 320 个独立进程。每项五轮，每轮依次轮换首端，含进程启动，关闭图导出。T21 与消融为同一保存副本。T22 为格式化并通过门禁后重建的 Native Release。每格分别取墙钟毫秒 / 峰值工作集 MiB 的中位数。末列按 T21、TLC 1、TLC 4 顺序，分别用各自的墙钟中位数除以 T22，超过 1 表示 T22 更快。比值取自未舍入的原始测量。
+
+| 负载 | T21 | T22 | TLC 1 | TLC 4 | 三端耗时 / T22 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| IndexSmoke | 51.5 / 9.9 | 49.7 / 9.9 | 838.7 / 191.4 | 846.3 / 223.9 | 1.035 / 16.875 / 17.029 |
+| ResolvedTS | 262.4 / 12.9 | 182.4 / 12.9 | 1,051.1 / 269.2 | 1,092.9 / 265.2 | 1.438 / 5.761 / 5.990 |
+| LedgerChaining | 14,400.6 / 53.9 | 13,012.7 / 53.9 | 9,538.6 / 1,451.8 | 3,955.3 / 1,557.8 | 1.107 / 0.733 / 0.304 |
+| KafkaPair | 579.1 / 10.5 | 491.2 / 10.4 | 1,306.0 / 304.4 | 1,246.8 / 291.7 | 1.179 / 2.659 / 2.538 |
+| KafkaOffload | 14,904.9 / 18.1 | 12,099.8 / 18.1 | 3,696.2 / 909.9 | 2,038.2 / 919.6 | 1.232 / 0.305 / 0.169 |
+| CosmosEventual | 18.0 / 9.7 | 15.3 / 9.7 | 780.7 / 171.1 | 796.2 / 168.8 | 1.177 / 50.917 / 51.931 |
+| FLASH N2D3 | 568.5 / 33.4 | 572.3 / 33.4 | 22,907.7 / 1,381.5 | 7,940.8 / 1,468.1 | 0.993 / 40.026 / 13.875 |
+| FairComponents Terminates | 32.8 / 14.8 | 32.1 / 14.8 | 1,124.2 / 262.3 | 1,173.3 / 301.9 | 1.022 / 34.994 / 36.520 |
+| FairComponents Settles | 52.8 / 20.3 | 53.6 / 20.3 | 1,565.6 / 311.6 | 1,643.7 / 329.5 | 0.985 / 29.225 / 30.683 |
+| SimpleAllocator LiveC4R2 | 51.1 / 9.9 | 48.3 / 10.0 | 4,488.8 / 1,401.0 | 2,334.3 / 1,392.8 | 1.058 / 92.910 / 48.317 |
+| GermanData N2D3 | 238.8 / 13.5 | 223.8 / 13.5 | 2,692.7 / 682.0 | 1,978.0 / 653.1 | 1.067 / 12.033 / 8.839 |
+| TokenRing N5M5 | 25.2 / 10.3 | 23.2 / 10.3 | 861.2 / 194.0 | 861.1 / 187.8 | 1.084 / 37.044 / 37.039 |
+| EWD840 NoMessagesN4 | 78.0 / 11.0 | 79.2 / 10.5 | 1,029.1 / 260.4 | 979.6 / 248.1 | 0.984 / 12.991 / 12.366 |
+| MCChangRoberts Termination5 | 62.2 / 11.9 | 61.4 / 11.9 | 1,133.3 / 311.1 | 1,141.8 / 277.1 | 1.013 / 18.464 / 18.602 |
+| APspanning | 17.5 / 9.7 | 17.8 / 9.7 | 692.6 / 119.8 | 693.7 / 127.7 | 0.984 / 38.937 / 38.996 |
+| EnvironmentController.Immediate | 1,393.8 / 15.7 | 1,386.0 / 15.7 | 1,455.9 / 365.0 | 1,176.2 / 336.1 | 1.006 / 1.050 / 0.849 |
+
+六项工业负载的中位耗时均下降。KafkaOffload 下降 18.8%，每生成态约 147.4 → 119.7 μs。LedgerChaining 下降 9.6%，每生成态约 6.52 → 5.89 μs。两项的内存优势仍在，吞吐量仍落后于 TLC 的两种设置。Ledger 的四 worker 深度为 40、40、41、41、40，并行搜索有时先发现较长路径。唯一态和生成态逐轮一致，单 worker 与两版 Native 的深度始终为 40。其他工业负载四 worker 深度均与单 worker 一致。
+
+活性负载中 FLASH、FairComponents Settles、EWD840、APspanning 分别回退约 0.7%、1.5%、1.6%、1.6%。FLASH 与三轮消融方向不同。其余六项的中位数改善，EnvironmentController.Immediate 仍慢于四 worker。SimpleAllocator 的工作集从 9.9 增至 10.0 MiB。短任务对进程启动和机器负载敏感，五轮中位数不能证明小幅差异可跨机器复现。MCChangRoberts 的失败见证每轮为 6 态、锚点 6。测量未覆盖多机、多 JVM 或不同硬件。
+
+本轮 676 组开启与关闭覆盖率结果一致。16 组工业配置、两个归档 CFG 和独立库检查均零诊断。608 组上游成功配置仍只有 ThreeCorrect 的已知警告。命令与证据见[评审导览](JUDGING.md)和[回执](verification-receipt.json)。
 
 <a id="t21"></a>
-## T21 工业规约与回放
+## T21 工业规约与回放（历史记录）
 
 在冻结的 599 组 TLA+ 和 61 组 PlusCal 之外，[工业表](../demo/specs/industrial/README.md)逐项列出四个固定版本、模块、配置来源、检查边界、首错计数与完整图规模。两套旧语料的语义摘要与 `cb194a4` 中的回执一致，仍为 `e3e644eac44ed1c110a28ecaa69fd0b2a5613ac0535bdd1be6419ccd7bd90870`。新增 14 组均严格匹配，未增加允许差异的条目。
 
@@ -36,7 +124,7 @@ D/G/H 分别是唯一态、生成态和深度。原配置先核对判定和 BFS 
 独立扫描的 71 份中有 46 份无诊断。其余提示包含配置引用、模块依赖、未使用常量和动作分支赋值等。Cosmos 通用模型的 Reals 及 PingCAP TwoPC/TLAPS 的具名 AXIOM 仍超出当前支持范围。归档扫描和 Java 对照的具体记录只保存在本机 `demo/out/t21-lint-findings.md`，不计入 14 组对拍。
 
 <a id="t21-bench"></a>
-### T21 同机基准
+### T21 同机基准（历史记录）
 
 Windows 11，Intel Core Ultra 9 275HX，24 个逻辑处理器，OpenJDK 17.0.10，moonc v1.0.0-rc3。完整对拍和诊断结束后串行启动进程，Native release 单线程，TLC v1.7.4 各用 1 和 4 个 worker，每轮轮换起始端。每格为 5 次冷进程的墙钟毫秒 / 峰值工作集 MiB，均取中位数，包含启动开销，关闭图导出。短任务受 JVM 启动影响较大。
 
@@ -51,7 +139,7 @@ Windows 11，Intel Core Ultra 9 275HX，24 个逻辑处理器，OpenJDK 17.0.10�
 
 Native 在 IndexSmoke、ResolvedTS、KafkaPair、CosmosEventual 上耗时低于两种 TLC 设置。两种 TLC 在 LedgerChaining、KafkaOffload 上均更快。
 
-[机器回执](verification-receipt.json)保留工业矩阵的 90 条原始样本及各组中位数。所有正式样本的判定、唯一态、生成态与见证均须匹配单 worker 参考，Native 和 TLC 单 worker 还必须严格匹配深度。并行搜索可能先发现更长的路径，四 worker 的实测深度单列。第一次运行在 LedgerChaining 第 5 轮因四 worker 报告 41 而单 worker 为 40 中止。表格取重新完整运行的五轮，未混入中止批次。单 worker 差分门禁保持不变。
+T21 提交 `827014d` 的回执保留工业矩阵的 90 条原始样本及各组中位数。所有正式样本的判定、唯一态、生成态与见证均须匹配单 worker 参考，Native 和 TLC 单 worker 还必须严格匹配深度。并行搜索可能先发现更长的路径，四 worker 的实测深度单列。第一次运行在 LedgerChaining 第 5 轮因四 worker 报告 41 而单 worker 为 40 中止。表格取重新完整运行的五轮，未混入中止批次。单 worker 差分门禁保持不变。
 
 ## 1. 支持矩阵
 
@@ -71,7 +159,7 @@ Native 在 IndexSmoke、ResolvedTS、KafkaPair、CosmosEventual 上耗时低于�
 2. **算子与值**。仅支持有限可枚举的状态。实际求值时遇到未覆盖的无界 `CHOOSE` 会报错，需要在 `.cfg` 赋模型值。函数整体取值要求有限域，递归深度和有限集合枚举有上限。任意高阶参数转传、模块限定 `.cfg` 覆盖和无限集运算（除符号化 `\in` 与 `\subseteq` 场景外）仍有限制。数值采用 64 位整数。
 3. **时序与配置**。时序量化 `\AA` 和 `\EE` 支持语法解析（便于加载包含精化定理的模块），但在求值与模型检验时明确拒止。动作时序与公平性见第 11 节。`VIEW` 需要保留被检查性质关心的状态和可达行为。丢失这些信息的投影不能用于推断原状态空间中的性质。
 4. **搜索资源**。引擎采用单线程、内存状态图。在 Init 枚举原始候选和 BFS 存入新状态时实行资源上限。表达式中仍可能物化有限集合，并受到相关枚举上限约束。
-5. **跨实现检查**。613 组 TLA+ 配置匹配判定、搜索计数和深度，其中 568 组来自 113 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。308 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组，T12 有 16 组，T13 有 20 组，T14 有 32 组，T15 有 22 组，T16 有 35 组，T17 有 40 组，T18 有 14 组，T20 有 9 组，T21 有 12 组。11 份 PlusCal 算法有 61 组现场翻译对拍，合计 674/674 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
+5. **跨实现检查**。615 组 TLA+ 配置匹配判定、搜索计数和深度，其中 568 组来自 113 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。310 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组，T12 有 16 组，T13 有 20 组，T14 有 32 组，T15 有 22 组，T16 有 35 组，T17 有 40 组，T18 有 14 组，T20 有 9 组，T21 有 12 组，T22 有 2 组。11 份 PlusCal 算法有 61 组现场翻译对拍，合计 676/676 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
 6. **PlusCal**。每次翻译接受一个算法注释块。标号写法遵守 PlusCal 的语句边界规则，同一进程或过程内重复的标号、未定义的跳转和调用会报出原始行列。无标号单进程可自动补标号。官方翻译器的 `-label`、`-spec`、校验和与 Toolbox 元数据未复刻。省略变量初值时，在 `.cfg` 中为生成的 `defaultInitValue` 指定模型值。过程调用和打印分别需要源模块引入 `Sequences` 和 `TLC`。本机及浏览器检验器会求值 `print` 的表达式，打印输出由 Java TLC 实现。生成代码使用的 TLA+ 表达式仍受本节所列模型检验边界约束。 [PlusCal C-syntax 用户手册](https://lamport.azurewebsites.net/tla/c-manual.pdf) · [P-syntax 用户手册](https://lamport.azurewebsites.net/tla/p-manual.pdf)
 
 ## 3. PlusCal 端到端对拍
@@ -560,7 +648,7 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 
 ### CI 分片
 
-省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 674 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单。T20 的 10 组和 T21 的 14 组依次追加在原 589 组之后，三个区段内各自先排完整图组，再排其余组，各组内忽略 `upstream/` 前缀按名称排序，同名按完整 ID 排序，连续轮询分配。PlusCal 按 ID 排序轮询，两个套件数量均为奇数时，将最后一组 PlusCal 分给 TLA+ 较少的一片。第一片 307 组 TLA+（154 组完整图，含 T18 10 组 / 7 图）与 30 组 PlusCal，第二片 306 组 TLA+（154 组完整图，含 T18 10 组 / 7 图）与 31 组 PlusCal，每片合计 337 组。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。
+省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 676 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单。T20 的 10 组、T21 的 14 组和 T22 的 2 组依次追加在原 589 组之后，四个区段内各自先排完整图组，再排其余组，各组内忽略 `upstream/` 前缀按名称排序，同名按完整 ID 排序，连续轮询分配。PlusCal 按 ID 排序轮询，两个套件数量均为奇数时，将最后一组 PlusCal 分给 TLA+ 较少的一片。第一片 308 组 TLA+（155 组完整图，含 T18 10 组 / 7 图）与 30 组 PlusCal，第二片 307 组 TLA+（155 组完整图，含 T18 10 组 / 7 图）与 31 组 PlusCal，每片合计 338 组。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。
 
 <a id="t19"></a>
 ## T19 活性性能实测
@@ -785,14 +873,14 @@ T20 在九项上快于两种 TLC 设置。EnvironmentController.Immediate 上，
 
 ### 复核步骤
 
-[验真回执](verification-receipt.json)记录源码提交、工具版本、上游版本、对拍结果和实测中位数。准备 Python 3.11+、MoonBit、Native 编译器、JDK 17 和[固定 ZIP](../demo/specs/upstream/README.md)，并按[工业规约清单](../demo/specs/industrial/README.md)缓存四个 ZIP。在干净检出目录依次运行，基准期间停止其他验证进程。
+[验真回执](verification-receipt.json)记录源码提交、工具版本、上游版本、对拍结果和实测中位数。准备 Python 3.11+、MoonBit、Native 编译器、JDK 17 和[固定 ZIP](../demo/specs/upstream/README.md)，并按[工业规约清单](../demo/specs/industrial/README.md)缓存四个 ZIP。在干净检出目录依次运行，基准期间停止其他验证进程。先在单独的 `827014d` 检出目录执行 `moon build --target native --release --deny-warn cmd/main`，将生成的 `_build/native/release/build/cmd/main/main.exe` 保存到仓库外，并将其绝对路径写入 PowerShell 环境变量 `$env:T21_BIN`。回到待验证提交后执行下列命令。
 
 ```powershell
 python demo/audit_upstream.py demo/.tlc-cache/Examples-efba04f0a2b0bafea3959d7564c0a3d4019b1cea.zip
 python demo/verify_tlc.py
 python demo/verify_diagnostics.py
-python demo/benchmark_liveness.py --industrial --tlc-workers 1,4 --repeats 5 --save-results
-python demo/benchmark_liveness.py --extended --tlc-workers 1,4 --repeats 5 --save-results
+python demo/benchmark_liveness.py --industrial --baseline-bin $env:T21_BIN --tlc-workers 1,4 --repeats 5 --save-results
+python demo/benchmark_liveness.py --extended --baseline-bin $env:T21_BIN --tlc-workers 1,4 --repeats 5 --save-results
 python demo/generate_verification_receipt.py --compare
 ```
 

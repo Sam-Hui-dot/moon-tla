@@ -1,6 +1,6 @@
-# Industrial TLA+ fixtures · Wave 4 T21
+# Industrial TLA+ fixtures · Wave 5 T22
 
-The 14 scheduled configurations exercise five systems. The upstream repositories
+The 16 scheduled configurations exercise five systems. The upstream repositories
 contain formal models. Passing a finite run makes no claim about all executions
 of the corresponding software. The Kafka and BookKeeper models are by Jack
 Vanlightly. They are not Apache Software Foundation releases.
@@ -17,9 +17,9 @@ Vanlightly. They are not Apache Software Foundation releases.
 Save the four linked ZIP archives under the indicated filenames. Keep the
 [Examples archive](../upstream/README.md) in the same cache. From the root run
 `python demo/audit_upstream.py`. The audit checks each Git archive's commit
-comment, file paths and exact bytes against the eight modules, eight upstream
+comment, file paths and exact bytes against the eight modules, nine upstream
 configurations and four licenses. [The inventory](../../industrial_sources.json)
-also records SHA-256 for the seven local configurations. Git text conversion is
+also records SHA-256 for the nine local configurations. Git text conversion is
 disabled in this directory. The receipt separately hashes this local guide.
 `demo/.moonignore` excludes this corpus from the Mooncakes package.
 
@@ -28,7 +28,7 @@ disabled in this directory. The receipt separately hashes this local guide.
 Run `python demo/verify_tlc.py`. Each row uses one TLC worker. D/G/H are
 distinct states, generated states and search depth at termination. W counts
 states including the initial state. The last column counts full valuations
-and distinct directed edges. The five early stops have a second exhaustive
+and distinct directed edges. The six early safety stops have a second exhaustive
 pass with the same constants, Init, Next and constraints, with invariants and
 deadlock stopping disabled in a temporary configuration. Their first-pass
 counters are deliberately kept separate. Neither engine exports a full graph
@@ -46,6 +46,8 @@ for the two largest runs.
 | LedgerChaining | [LedgerChaining](bookkeeper/LedgerChaining.tla) | [LedgerChaining.cfg](bookkeeper/LedgerChaining.cfg) | upstream | `OK` | 375963 / 2207914 / 40 | — | — |
 | KafkaLive | [consumer_group_protocol](kafka/groupprotocol/consumergroup/consumer_group_protocol.tla) | [BoundedLive.cfg](kafka/groupprotocol/consumergroup/BoundedLive.cfg) | local | `OK` | 7 / 17 / 7 | — | 7 / 7 |
 | KafkaPair | [consumer_group_protocol](kafka/groupprotocol/consumergroup/consumer_group_protocol.tla) | [BoundedPair.cfg](kafka/groupprotocol/consumergroup/BoundedPair.cfg) | local | `OK` | 997 / 3849 / 19 | — | 997 / 2720 |
+| KafkaStale | [consumer_group_protocol](kafka/groupprotocol/consumergroup/consumer_group_protocol.tla) | [BoundedStale.cfg](kafka/groupprotocol/consumergroup/BoundedStale.cfg) | local | `INVARIANT:NoIllegalState` | 136 / 396 / 7 | 7 | 355 / 749 |
+| KafkaStaleLive | [consumer_group_protocol](kafka/groupprotocol/consumergroup/consumer_group_protocol.tla) | [BoundedStaleLive.cfg](kafka/groupprotocol/consumergroup/BoundedStaleLive.cfg) | local | `LIVENESS:GroupStabilizes` | 355 / 1232 / 17 | 8 @ 8 | 355 / 749 |
 | KafkaOffload | [consumer_group_protocol](kafka/groupprotocol/consumergroup/consumer_group_protocol.tla) | [BoundedOffload.cfg](kafka/groupprotocol/consumergroup/BoundedOffload.cfg) | local | `OK` | 19489 / 101119 / 27 | — | — |
 | CosmosEventual | [swscop](cosmos/scenario1/swscop.tla) | [BoundedEventual.cfg](cosmos/scenario1/BoundedEventual.cfg) | local | `OK` | 623 / 623 / 34 | — | 623 / 622 |
 | CosmosStrong | [swscop](cosmos/scenario1/swscop.tla) | [BoundedStrong.cfg](cosmos/scenario1/BoundedStrong.cfg) | local | `OK` | 26 / 26 / 26 | — | 26 / 25 |
@@ -60,17 +62,17 @@ for the two largest runs.
   DEADLOCK results end at the model's terminal done/Done phases with no
   enabled Next transition. They do not establish a database outage.
 - **TiKV ResolvedTS** uses the original MC wrapper and ResolvedTS module.
-  [MC.cfg](pingcap/ResolvedTS/MC.cfg) is archived, outside the 14 runs.
+  [MC.cfg](pingcap/ResolvedTS/MC.cfg) is archived, outside the 16 runs.
   The two-key run exceeded a 25-second TLC probe. BoundedOneKey sets RM
   directly to {k1} in place of the two-key operator substitution, retains
   the nextTS < 106 constraint, all three invariants and ResolveLiveness.
 - **Kafka Consumer Group** uses the 1,717-line KIP-848/KIP-1082 model.
-  The local configurations use one topic with one partition, no crashes
+  Live, Pair and Offload use one topic with one partition, no crashes
   or perturbations, fixed metadata, Any assignment and both fixes enabled.
   Live checks ten invariants and six temporal/action properties on one client,
   following the upstream cg_basic_liveness settings with smaller bounds.
   Pair and Offload check ten invariants on two clients, varying only
-  OffloadAssignor. These runs do not reproduce the Kafka issue configurations.
+  OffloadAssignor. The two Issue #2 runs below change the fault budget and disable one fix.
 - **BookKeeper** uses the original three-client LedgerChaining configuration
   with LedgerLimit (md_next_lid < 4). Its search exceeds the CLI default.
   The harness sets the limit above the reviewed distinct count. Java resolves
@@ -80,6 +82,32 @@ for the two largest runs.
   allow three. Each checks the matching invariant with terminal deadlock
   checking disabled. This is a TLA+ run of the existing translation.
 
+### Kafka Issue #2 and the fairness witness
+
+The [original two-client configuration](kafka/groupprotocol/consumergroup/cg_issue2_stale_fenced_crash.cfg)
+is archived byte-for-byte. It models the missing STALE guard in
+`AbstractMembershipManager.transitionToFenced()` described by the upstream
+author. TLC found the first error in about 1.8 s. Exhausting the relation with
+early stops disabled exceeded 25 s. On the original first-error run both
+engines saw 2,883 distinct states and a seven-state witness, but generated
+13,574 (TLC) and 13,046 (T21) states. This run is excluded from strict totals.
+
+KafkaStale restricts Clients to {c1}, retains the ten invariants, one topic
+and partition, two perturbations, zero crashes, fixed metadata, inline Any
+assignment, FixOwnedPartitionsReport=TRUE and FixStaleFencedTransition=FALSE.
+The coordinator expires the member. A later heartbeat receives UnknownMemberId.
+The poll timer expires before delivery, changing Reconciling to Stale. Handling
+the pending response reaches IllegalState at state 7.
+
+KafkaStaleLive uses the same constants with the upstream LivenessSpec and
+its weak fairness clauses. It checks only GroupStabilizes (`<>[]Converged`)
+and disables deadlock stopping. After the fenced callback completes, state 8
+still has IllegalState. No explicit transition is enabled. The implicit
+stutter allowed by the specification is fair and never converges. Both
+exhaustive runs give 355 / 1,232 / 17. The 749 explicit edges exclude the
+implicit loop. This pair tests the same model defect from two perspectives.
+It does not establish the status of any deployed Kafka version.
+
 ### Witnesses and diagnostics
 
 For every industrial failure the verifier exports ITF and runs CLI replay
@@ -87,9 +115,13 @@ through `validate_trace_sources`. An invariant must fail at the expected last
 state under the original configuration. Removing only that invariant must
 then allow the entire path. Both the native and Java paths must start in the
 initial set, follow the common graph and end at the same valuation. Terminal
-deadlock endpoints must have no outgoing edge. Both liveness runs pass, so
-there is no industrial lasso anchor to compare.
+deadlock and terminal stutter endpoints must have no outgoing edge. For the
+lasso, Native JSON repeats state 8 as step 9. ITF stores eight states and
+zero-based loop 7. Replay permits stuttering for this bracketed relation.
+The graph check separately requires every prefix edge to be explicit and
+checks the shortest distance to the common endpoint. TLC and moon-tla check
+the temporal property. ITF replay itself checks transition legality.
 
-Run `python demo/verify_diagnostics.py` for action coverage parity, all 14
-configured lint checks, the archived MC configuration and a direct library
-check. The full archive survey is described in the [conformance notes](../../../docs/conformance.md#t21).
+Run `python demo/verify_diagnostics.py` for action coverage parity, all 16
+configured lint checks, both archived configurations and a direct library
+check. The full archive survey is described in the [conformance notes](../../../docs/conformance.md#t22).
