@@ -27,7 +27,7 @@ fn LocalEnv::contains(self : LocalEnv, name : String) -> Bool {
 /// Zero-copy persistent lexical operator chain for `LET ... IN` definitions.
 priv enum LocalOps {
   EmptyOps
-  BindOp(String, OpDef, LocalOps)
+  LetScope(Array[OpDef], LocalOps)
   FunctionScope(String, LocalEnv, Array[TlaVal], LocalOps)
   BindOperatorArg(String, OperatorArg, LocalOps)
 }
@@ -42,46 +42,59 @@ priv struct OperatorArg {
 }
 
 ///|
-fn LocalOps::get(self : LocalOps, name : String) -> OpDef? {
+// Keep each LET block in its existing AST array. Resolve definitions and
+// operator arguments together, stopping at the innermost binding of either kind.
+priv enum OpBinding {
+  Definition(OpDef)
+  Argument(OperatorArg)
+  Unbound
+}
+
+///|
+fn LocalOps::resolve(self : LocalOps, name : String) -> OpBinding {
   let mut cur = self
   while true {
     match cur {
-      EmptyOps => return None
+      EmptyOps => return Unbound
       FunctionScope(_, _, _, rest) => cur = rest
-      BindOp(k, v, rest) => if k == name { return Some(v) } else { cur = rest }
-      BindOperatorArg(k, _, rest) =>
-        if k == name {
-          return None
-        } else {
-          cur = rest
+      LetScope(defs, rest) => {
+        for i = defs.length() - 1; i >= 0; i = i - 1 {
+          if defs[i].name == name {
+            return Definition(defs[i])
+          }
         }
+        cur = rest
+      }
+      BindOperatorArg(k, arg, rest) => {
+        if k == name {
+          return Argument(arg)
+        }
+        cur = rest
+      }
     }
   }
-  None
+  Unbound
+}
+
+///|
+fn LocalOps::get(self : LocalOps, name : String) -> OpDef? {
+  match self.resolve(name) {
+    Definition(d) => Some(d)
+    _ => None
+  }
 }
 
 ///|
 fn LocalOps::contains(self : LocalOps, name : String) -> Bool {
-  self.get(name) is Some(_) || self.get_arg(name) is Some(_)
+  !(self.resolve(name) is Unbound)
 }
 
 ///|
 fn LocalOps::get_arg(self : LocalOps, name : String) -> OperatorArg? {
-  let mut cur = self
-  while true {
-    match cur {
-      EmptyOps => return None
-      FunctionScope(_, _, _, rest) => cur = rest
-      BindOp(k, _, rest) => if k == name { return None } else { cur = rest }
-      BindOperatorArg(k, v, rest) =>
-        if k == name {
-          return Some(v)
-        } else {
-          cur = rest
-        }
-    }
+  match self.resolve(name) {
+    Argument(arg) => Some(arg)
+    _ => None
   }
-  None
 }
 
 ///|
@@ -201,10 +214,7 @@ fn EvalCtx::with_locals(
 
 ///|
 fn EvalCtx::with_local_ops(self : EvalCtx, ops : Array[OpDef]) -> EvalCtx {
-  let mut next_ops = self.local_ops
-  for op in ops {
-    next_ops = BindOp(op.name, op, next_ops)
-  }
+  let next_ops = LetScope(ops, self.local_ops)
   {
     defs: self.defs,
     action_params: self.action_params,
@@ -241,14 +251,10 @@ fn EvalCtx::with_at(self : EvalCtx, val : TlaVal) -> EvalCtx {
 
 ///|
 fn EvalCtx::lookup_op(self : EvalCtx, name : String) -> OpDef? {
-  match self.local_ops.get(name) {
-    Some(d) => Some(d)
-    None =>
-      if self.local_ops.get_arg(name) is None {
-        self.defs.get(name)
-      } else {
-        None
-      }
+  match self.local_ops.resolve(name) {
+    Definition(d) => Some(d)
+    Argument(_) => None
+    Unbound => self.defs.get(name)
   }
 }
 
@@ -272,7 +278,13 @@ fn EvalCtx::function_scope(self : EvalCtx, name : String) -> EvalCtx {
         } else {
           scope = parent
         }
-      BindOp(bound, _, parent) | BindOperatorArg(bound, _, parent) =>
+      LetScope(defs, parent) => {
+        if defs.any(d => d.name == name) {
+          break
+        }
+        scope = parent
+      }
+      BindOperatorArg(bound, _, parent) =>
         if name == bound {
           break
         } else {
@@ -1630,10 +1642,12 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
       }
     }
     Call(name, args) => {
-      if ctx.local_ops.get_arg(name) is Some(arg) {
-        return ctx.call_arg(arg, args)
+      let definition = match ctx.local_ops.resolve(name) {
+        Argument(arg) => return ctx.call_arg(arg, args)
+        Definition(op) => Some(op)
+        Unbound => ctx.defs.get(name)
       }
-      match ctx.lookup_op(name) {
+      match definition {
         Some(op) if !op.operator_params.is_empty() => {
           let (scope, body) = ctx.bind_higher_order(op, args)
           eval_expr(scope, body)
