@@ -1607,6 +1607,35 @@ fn prepare_invariant(ctx : EvalCtx, name : String) -> InvariantCheck {
   } else if compile_search_predicate(ctx, expr, "INVARIANT", { val: 512, })
     is Some(predicate) {
     InvariantPredicate(name, predicate)
+  } else if expr is ConjList(items) {
+    // A state-dependent sibling need not force reconstruction and sorting of
+    // every static record type. Preserve source order and lazy conjunction.
+    let budget : Ref[Int32] = { val: 512, }
+    let checks : Array[SearchPredicate] = []
+    let mut compiled = false
+    for item in items {
+      if item is Bin(In, VarSlot(slot), ty) &&
+        search_membership(ctx, ty, budget) is Some(accepts) {
+        checks.push(state => accepts(state[slot]))
+        compiled = true
+      } else {
+        checks.push(state => {
+          expect_bool(eval_expr({ ..ctx, curr: Some(state), }, item), "/\\")
+        })
+      }
+    }
+    if compiled {
+      InvariantPredicate(name, state => {
+        for check in checks {
+          if !check(state) {
+            return false
+          }
+        }
+        true
+      })
+    } else {
+      InvariantExpr(name, expr)
+    }
   } else {
     InvariantExpr(name, expr)
   }

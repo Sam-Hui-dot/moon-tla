@@ -266,7 +266,7 @@ fn compile_search_predicate(
       )
     Bin(In | NotIn as op, target, domain) => {
       guard compile_search_value(ctx, target) is Some(read) &&
-        search_membership(ctx, domain) is Some(accepts) else {
+        search_membership(ctx, domain, budget) is Some(accepts) else {
         return None
       }
       Some(state => accepts(read(state)) == (op == In))
@@ -448,13 +448,31 @@ fn static_set(ctx : EvalCtx, expr : Expr) -> Array[TlaVal]? {
 
 ///|
 // Precompile finite type predicates without constructing function spaces.
-fn search_membership(ctx : EvalCtx, expr : Expr) -> ((TlaVal) -> Bool)? {
+fn search_membership(
+  ctx : EvalCtx,
+  expr : Expr,
+  budget : Ref[Int32],
+) -> ((TlaVal) -> Bool)? {
+  // Aliases can be recursive or form an exponentially branching DAG.
+  guard budget.val > 0 && ctx.depth < 64 else { return None }
+  budget.val -= 1
   match expr {
+    Ident(name) if ctx.named_set_body(name) is Some(body) =>
+      search_membership({ ..ctx, depth: ctx.depth + 1, }, body, budget)
+    BuiltinSet("Nat") if !ctx.defs.contains("Nat") &&
+      !ctx.consts.contains("Nat") => Some(v => v is Int(n) && n >= 0L)
+    Call("Seq", [inner]) if !ctx.defs.contains("Seq") => {
+      guard search_membership(ctx, inner, budget) is Some(accepts) else {
+        return None
+      }
+      Some(v => v is Tuple(items) && items.all(accepts))
+    }
+    SetEnum([Unary(Neg, IntLit(n))]) => Some(v => v is Int(k) && k == -n)
     BuiltinSet("BOOLEAN") if !ctx.defs.contains("BOOLEAN") &&
       !ctx.consts.contains("BOOLEAN") => Some(v => v is Bool(_))
     FuncSet(dom, cod) => {
       guard static_set(ctx, dom) is Some(keys) &&
-        search_membership(ctx, cod) is Some(accepts) else {
+        search_membership(ctx, cod, budget) is Some(accepts) else {
         return None
       }
       let mut seq = true
@@ -485,7 +503,9 @@ fn search_membership(ctx : EvalCtx, expr : Expr) -> ((TlaVal) -> Bool)? {
     RecordSet(fields) => {
       let checks : Array[(String, (TlaVal) -> Bool)] = []
       for (name, ty) in fields {
-        guard search_membership(ctx, ty) is Some(accepts) else { return None }
+        guard search_membership(ctx, ty, budget) is Some(accepts) else {
+          return None
+        }
         checks.push((name, accepts))
       }
       checks.sort_by(fn(a, b) { a.0.compare(b.0) })
@@ -506,15 +526,21 @@ fn search_membership(ctx : EvalCtx, expr : Expr) -> ((TlaVal) -> Bool)? {
       })
     }
     Unary(Subset, inner) => {
-      guard search_membership(ctx, inner) is Some(accepts) else { return None }
-      Some(v => v is Set(xs) && xs.all(accepts))
-    }
-    Bin(SetDiff, a, b) => {
-      guard search_membership(ctx, a) is Some(left) &&
-        search_membership(ctx, b) is Some(right) else {
+      guard search_membership(ctx, inner, budget) is Some(accepts) else {
         return None
       }
-      Some(v => left(v) && !right(v))
+      Some(v => v is Set(xs) && xs.all(accepts))
+    }
+    Bin(SetDiff | SetUnion as op, a, b) => {
+      guard search_membership(ctx, a, budget) is Some(left) &&
+        search_membership(ctx, b, budget) is Some(right) else {
+        return None
+      }
+      if op == SetUnion {
+        Some(v => left(v) || right(v))
+      } else {
+        Some(v => left(v) && !right(v))
+      }
     }
     _ if static_set(ctx, expr) is Some(xs) => Some(v => set_contains(xs, v))
     _ => None
