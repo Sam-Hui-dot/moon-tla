@@ -1,15 +1,17 @@
 {
-  "schema": 2,
+  "schema": 3,
   "industrial": {
     "itf_sha256": {
       "industrial/MergeHistory": "04f110acca9b5bd898f21f45e87255cbf0a827fafbe62340ec5bae896f2727c6",
       "industrial/MergeLegacy": "dfe61f093c0e11e72c5246ec056fde58e36a8682e932488fe3a75a9d72f0be7f",
       "industrial/Rollback": "99fa89db7e6ca58cbefc0bbe927f8bdb34a2214ca2f783fc760c5e024c601c6e",
       "industrial/DoubleConversion": "aed42658947e6d9cf1714683157cbf35661ea1856baf6454ff848f56f7219b90",
-      "industrial/LegacyPhase": "aa58e32c997e90e81588c0f04e112ee708a673ee4089f76a228a07531b93c865"
+      "industrial/LegacyPhase": "aa58e32c997e90e81588c0f04e112ee708a673ee4089f76a228a07531b93c865",
+      "industrial/KafkaStale": "413103372b7bc60d1ade38221876322abd4c5401c3420f4dfcc9e195edd3cc4c",
+      "industrial/KafkaStaleLive": "b58b3dc16d8b988c982d1e0a8d69b12765940bca8a1db3e260ca29796a31334e"
     },
     "lint": {
-      "binary_sha256": "1f8879aabf2023521f2653b46a2a107a33928980d36c5d6991bbe5d8c86a0d3f",
+      "binary_sha256": "dc6deb7f0803dc79148c22ed505d23b9cdda42148be1251f0d0db6d43132d0ed",
       "cases": [
         {
           "name": "industrial/MergeHistory",
@@ -67,6 +69,16 @@
           "diagnostics": []
         },
         {
+          "name": "industrial/KafkaStale",
+          "verdict": "INVARIANT:NoIllegalState",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/KafkaStaleLive",
+          "verdict": "LIVENESS:GroupStabilizes",
+          "diagnostics": []
+        },
+        {
           "name": "industrial/CosmosEventual",
           "verdict": "OK",
           "diagnostics": []
@@ -87,8 +99,8 @@
     },
     "benchmark": {
       "rounds": 5,
-      "processes": 90,
-      "baseline_sha256": null,
+      "processes": 120,
+      "baseline_sha256": "867accbc12b2bde099c9eedc1c11aebb091be8d248765e16616d434931cf7cda",
       "platform": "Windows-11-10.0.26200-SP0",
       "processor": "Intel(R) Core(TM) Ultra 9 275HX",
       "logical_cpus": 24,
@@ -105,20 +117,25 @@
             null
           ],
           "medians": {
+            "Baseline": {
+              "ms": 51.457,
+              "peak_mib": 9.91,
+              "time_over_native": 1.0354
+            },
             "Native": {
-              "ms": 55.957,
-              "peak_mib": 9.848,
+              "ms": 49.698,
+              "peak_mib": 9.887,
               "time_over_native": 1.0
             },
             "TLC-1": {
-              "ms": 831.628,
-              "peak_mib": 173.41,
-              "time_over_native": 14.8619
+              "ms": 838.68,
+              "peak_mib": 191.438,
+              "time_over_native": 16.8755
             },
             "TLC-4": {
-              "ms": 868.545,
-              "peak_mib": 192.41,
-              "time_over_native": 15.5216
+              "ms": 846.287,
+              "peak_mib": 223.914,
+              "time_over_native": 17.0285
             }
           },
           "tlc_4_depths": [
@@ -141,20 +158,25 @@
             null
           ],
           "medians": {
+            "Baseline": {
+              "ms": 262.405,
+              "peak_mib": 12.93,
+              "time_over_native": 1.4383
+            },
             "Native": {
-              "ms": 281.791,
-              "peak_mib": 12.848,
+              "ms": 182.446,
+              "peak_mib": 12.867,
               "time_over_native": 1.0
             },
             "TLC-1": {
-              "ms": 1354.084,
-              "peak_mib": 211.871,
-              "time_over_native": 4.8053
+              "ms": 1051.147,
+              "peak_mib": 269.195,
+              "time_over_native": 5.7614
             },
             "TLC-4": {
-              "ms": 1188.443,
-              "peak_mib": 220.645,
-              "time_over_native": 4.2175
+              "ms": 1092.907,
+              "peak_mib": 265.199,
+              "time_over_native": 5.9903
             }
           },
           "tlc_4_depths": [
@@ -177,27 +199,32 @@
             null
           ],
           "medians": {
+            "Baseline": {
+              "ms": 14400.611,
+              "peak_mib": 53.859,
+              "time_over_native": 1.1067
+            },
             "Native": {
-              "ms": 14400.514,
-              "peak_mib": 53.848,
+              "ms": 13012.739,
+              "peak_mib": 53.949,
               "time_over_native": 1.0
             },
             "TLC-1": {
-              "ms": 9111.896,
-              "peak_mib": 1446.785,
-              "time_over_native": 0.6327
+              "ms": 9538.603,
+              "peak_mib": 1451.836,
+              "time_over_native": 0.733
             },
             "TLC-4": {
-              "ms": 3862.798,
-              "peak_mib": 1559.199,
-              "time_over_native": 0.2682
+              "ms": 3955.348,
+              "peak_mib": 1557.84,
+              "time_over_native": 0.304
             }
           },
           "tlc_4_depths": [
             40,
             40,
-            40,
-            40,
+            41,
+            41,
             40
           ]
         },
@@ -213,20 +240,25 @@
             null
           ],
           "medians": {
+            "Baseline": {
+              "ms": 579.076,
+              "peak_mib": 10.453,
+              "time_over_native": 1.1789
+            },
             "Native": {
-              "ms": 567.183,
-              "peak_mib": 10.43,
+              "ms": 491.191,
+              "peak_mib": 10.445,
               "time_over_native": 1.0
             },
             "TLC-1": {
-              "ms": 1330.366,
-              "peak_mib": 323.254,
-              "time_over_native": 2.3456
+              "ms": 1306.039,
+              "peak_mib": 304.379,
+              "time_over_native": 2.6589
             },
             "TLC-4": {
-              "ms": 1269.11,
-              "peak_mib": 294.852,
-              "time_over_native": 2.2376
+              "ms": 1246.778,
+              "peak_mib": 291.652,
+              "time_over_native": 2.5383
             }
           },
           "tlc_4_depths": [
@@ -249,20 +281,25 @@
             null
           ],
           "medians": {
+            "Baseline": {
+              "ms": 14904.9,
+              "peak_mib": 18.086,
+              "time_over_native": 1.2318
+            },
             "Native": {
-              "ms": 15288.707,
-              "peak_mib": 18.055,
+              "ms": 12099.757,
+              "peak_mib": 18.09,
               "time_over_native": 1.0
             },
             "TLC-1": {
-              "ms": 4009.434,
-              "peak_mib": 904.664,
-              "time_over_native": 0.2622
+              "ms": 3696.232,
+              "peak_mib": 909.934,
+              "time_over_native": 0.3055
             },
             "TLC-4": {
-              "ms": 2048.855,
-              "peak_mib": 926.41,
-              "time_over_native": 0.134
+              "ms": 2038.209,
+              "peak_mib": 919.605,
+              "time_over_native": 0.1685
             }
           },
           "tlc_4_depths": [
@@ -285,20 +322,25 @@
             null
           ],
           "medians": {
+            "Baseline": {
+              "ms": 18.046,
+              "peak_mib": 9.742,
+              "time_over_native": 1.177
+            },
             "Native": {
-              "ms": 19.207,
-              "peak_mib": 9.711,
+              "ms": 15.332,
+              "peak_mib": 9.746,
               "time_over_native": 1.0
             },
             "TLC-1": {
-              "ms": 839.191,
-              "peak_mib": 169.508,
-              "time_over_native": 43.691
+              "ms": 780.673,
+              "peak_mib": 171.105,
+              "time_over_native": 50.9172
             },
             "TLC-4": {
-              "ms": 853.869,
-              "peak_mib": 167.02,
-              "time_over_native": 44.4552
+              "ms": 796.222,
+              "peak_mib": 168.789,
+              "time_over_native": 51.9314
             }
           },
           "tlc_4_depths": [
@@ -314,6 +356,23 @@
     "samples": {
       "industrial/IndexSmoke": [
         {
+          "engine": "Baseline",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 55.1184999931138,
+          "peak_mib": 9.859375
+        },
+        {
           "engine": "Native",
           "round": 1,
           "workers": 1,
@@ -327,8 +386,8 @@
             0,
             null
           ],
-          "ms": 57.858000000123866,
-          "peak_mib": 9.953125
+          "ms": 46.90270000719465,
+          "peak_mib": 9.87109375
         },
         {
           "engine": "TLC-1",
@@ -344,8 +403,8 @@
             0,
             null
           ],
-          "ms": 879.8862000112422,
-          "peak_mib": 195.7578125
+          "ms": 978.4343999926932,
+          "peak_mib": 192.83203125
         },
         {
           "engine": "TLC-4",
@@ -361,42 +420,8 @@
             0,
             null
           ],
-          "ms": 870.2430999983335,
-          "peak_mib": 192.41015625
-        },
-        {
-          "engine": "TLC-1",
-          "round": 2,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            560,
-            2207,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 852.8417999914382,
-          "peak_mib": 197.02734375
-        },
-        {
-          "engine": "TLC-4",
-          "round": 2,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            560,
-            2207,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 868.5447999887401,
-          "peak_mib": 186.0703125
+          "ms": 846.2866000045324,
+          "peak_mib": 228.33984375
         },
         {
           "engine": "Native",
@@ -412,29 +437,12 @@
             0,
             null
           ],
-          "ms": 54.4439999939641,
-          "peak_mib": 9.84375
+          "ms": 46.612799997092225,
+          "peak_mib": 9.86328125
         },
         {
-          "engine": "TLC-4",
-          "round": 3,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            560,
-            2207,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 879.7333999973489,
-          "peak_mib": 198.40625
-        },
-        {
-          "engine": "Native",
-          "round": 3,
+          "engine": "TLC-1",
+          "round": 2,
           "workers": 1,
           "verdict": "OK",
           "counts": [
@@ -446,8 +454,42 @@
             0,
             null
           ],
-          "ms": 57.65469999460038,
-          "peak_mib": 9.84765625
+          "ms": 830.204900004901,
+          "peak_mib": 201.578125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 809.9553000065498,
+          "peak_mib": 223.9140625
+        },
+        {
+          "engine": "Baseline",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 46.75619999761693,
+          "peak_mib": 10.0078125
         },
         {
           "engine": "TLC-1",
@@ -463,12 +505,46 @@
             0,
             null
           ],
-          "ms": 831.6281000006711,
-          "peak_mib": 166.578125
+          "ms": 796.5584000048693,
+          "peak_mib": 191.4375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 876.4247000071919,
+          "peak_mib": 226.5078125
+        },
+        {
+          "engine": "Baseline",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 52.41740000201389,
+          "peak_mib": 9.86328125
         },
         {
           "engine": "Native",
-          "round": 4,
+          "round": 3,
           "workers": 1,
           "verdict": "OK",
           "counts": [
@@ -480,25 +556,8 @@
             0,
             null
           ],
-          "ms": 55.957199991098605,
-          "peak_mib": 9.84765625
-        },
-        {
-          "engine": "TLC-1",
-          "round": 4,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            560,
-            2207,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 822.0812999934424,
-          "peak_mib": 173.41015625
+          "ms": 50.00030000519473,
+          "peak_mib": 9.88671875
         },
         {
           "engine": "TLC-4",
@@ -514,11 +573,62 @@
             0,
             null
           ],
-          "ms": 814.1810999950394,
-          "peak_mib": 186.7421875
+          "ms": 866.3559999986319,
+          "peak_mib": 220.12890625
+        },
+        {
+          "engine": "Baseline",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 51.45650000486057,
+          "peak_mib": 9.91015625
+        },
+        {
+          "engine": "Native",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 49.69820000405889,
+          "peak_mib": 9.90234375
         },
         {
           "engine": "TLC-1",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 856.2073000066448,
+          "peak_mib": 189.66796875
+        },
+        {
+          "engine": "Baseline",
           "round": 5,
           "workers": 1,
           "verdict": "OK",
@@ -531,25 +641,8 @@
             0,
             null
           ],
-          "ms": 819.1728000092553,
-          "peak_mib": 170.7578125
-        },
-        {
-          "engine": "TLC-4",
-          "round": 5,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            560,
-            2207,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 813.6284000065643,
-          "peak_mib": 198.9921875
+          "ms": 50.95400000573136,
+          "peak_mib": 9.9375
         },
         {
           "engine": "Native",
@@ -565,13 +658,47 @@
             0,
             null
           ],
-          "ms": 51.80590000236407,
-          "peak_mib": 9.85546875
+          "ms": 51.43310000130441,
+          "peak_mib": 9.90234375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 838.6800000007497,
+          "peak_mib": 191.23828125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 839.776199994958,
+          "peak_mib": 216.05078125
         }
       ],
       "industrial/ResolvedTS": [
         {
-          "engine": "Native",
+          "engine": "Baseline",
           "round": 1,
           "workers": 1,
           "verdict": "OK",
@@ -584,114 +711,12 @@
             0,
             null
           ],
-          "ms": 275.90980000968557,
-          "peak_mib": 12.8359375
-        },
-        {
-          "engine": "TLC-1",
-          "round": 1,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            6092,
-            19310,
-            22
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1006.5547000122024,
-          "peak_mib": 238.11328125
-        },
-        {
-          "engine": "TLC-4",
-          "round": 1,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            6092,
-            19310,
-            22
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1047.2738999960711,
-          "peak_mib": 233.05859375
-        },
-        {
-          "engine": "TLC-1",
-          "round": 2,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            6092,
-            19310,
-            22
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 985.2439999958733,
-          "peak_mib": 250.00390625
-        },
-        {
-          "engine": "TLC-4",
-          "round": 2,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            6092,
-            19310,
-            22
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1229.1154999984428,
-          "peak_mib": 237.4296875
-        },
-        {
-          "engine": "Native",
-          "round": 2,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            6092,
-            19310,
-            22
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 301.46740000054706,
+          "ms": 269.3388000043342,
           "peak_mib": 12.87890625
         },
         {
-          "engine": "TLC-4",
-          "round": 3,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            6092,
-            19310,
-            22
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1188.443000006373,
-          "peak_mib": 220.64453125
-        },
-        {
           "engine": "Native",
-          "round": 3,
+          "round": 1,
           "workers": 1,
           "verdict": "OK",
           "counts": [
@@ -703,8 +728,110 @@
             0,
             null
           ],
-          "ms": 408.1819999992149,
-          "peak_mib": 12.8828125
+          "ms": 182.44579999009147,
+          "peak_mib": 12.90625
+        },
+        {
+          "engine": "TLC-1",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1051.1651999986498,
+          "peak_mib": 294.8984375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 1,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1225.7671999977902,
+          "peak_mib": 274.234375
+        },
+        {
+          "engine": "Native",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 179.5334000053117,
+          "peak_mib": 12.921875
+        },
+        {
+          "engine": "TLC-1",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1041.0808000015095,
+          "peak_mib": 269.1953125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1089.6613000077195,
+          "peak_mib": 266.03515625
+        },
+        {
+          "engine": "Baseline",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 259.1983000020264,
+          "peak_mib": 12.9296875
         },
         {
           "engine": "TLC-1",
@@ -720,12 +847,46 @@
             0,
             null
           ],
-          "ms": 1354.0837000036845,
-          "peak_mib": 211.87109375
+          "ms": 1051.147200007108,
+          "peak_mib": 265.84765625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1063.806600010139,
+          "peak_mib": 265.19921875
+        },
+        {
+          "engine": "Baseline",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 262.40490000054706,
+          "peak_mib": 12.97265625
         },
         {
           "engine": "Native",
-          "round": 4,
+          "round": 3,
           "workers": 1,
           "verdict": "OK",
           "counts": [
@@ -737,25 +898,8 @@
             0,
             null
           ],
-          "ms": 281.79109998745844,
-          "peak_mib": 12.8359375
-        },
-        {
-          "engine": "TLC-1",
-          "round": 4,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            6092,
-            19310,
-            22
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1522.3888000036823,
-          "peak_mib": 211.171875
+          "ms": 187.4641999893356,
+          "peak_mib": 12.83984375
         },
         {
           "engine": "TLC-4",
@@ -771,12 +915,12 @@
             0,
             null
           ],
-          "ms": 1742.7909999969415,
-          "peak_mib": 189.109375
+          "ms": 1092.9074000014225,
+          "peak_mib": 258.19921875
         },
         {
-          "engine": "TLC-1",
-          "round": 5,
+          "engine": "Baseline",
+          "round": 4,
           "workers": 1,
           "verdict": "OK",
           "counts": [
@@ -788,28 +932,45 @@
             0,
             null
           ],
-          "ms": 1499.3010999896796,
-          "peak_mib": 207.22265625
-        },
-        {
-          "engine": "TLC-4",
-          "round": 5,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            6092,
-            19310,
-            22
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1037.340700000641,
-          "peak_mib": 211.80859375
+          "ms": 266.74229999480303,
+          "peak_mib": 12.953125
         },
         {
           "engine": "Native",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 194.04780000331812,
+          "peak_mib": 12.86328125
+        },
+        {
+          "engine": "TLC-1",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1011.9597000011709,
+          "peak_mib": 260.12890625
+        },
+        {
+          "engine": "Baseline",
           "round": 5,
           "workers": 1,
           "verdict": "OK",
@@ -822,12 +983,80 @@
             0,
             null
           ],
-          "ms": 278.93760000006296,
+          "ms": 259.5162000070559,
           "peak_mib": 12.84765625
+        },
+        {
+          "engine": "Native",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 178.5202000028221,
+          "peak_mib": 12.8671875
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1075.8791999978712,
+          "peak_mib": 278.51953125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1301.638599994476,
+          "peak_mib": 262.12109375
         }
       ],
       "industrial/LedgerChaining": [
         {
+          "engine": "Baseline",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 14616.923899986432,
+          "peak_mib": 53.86328125
+        },
+        {
           "engine": "Native",
           "round": 1,
           "workers": 1,
@@ -841,8 +1070,8 @@
             0,
             null
           ],
-          "ms": 14400.514099994325,
-          "peak_mib": 53.828125
+          "ms": 12616.219500006991,
+          "peak_mib": 53.94921875
         },
         {
           "engine": "TLC-1",
@@ -858,8 +1087,8 @@
             0,
             null
           ],
-          "ms": 9111.896299989894,
-          "peak_mib": 1434.421875
+          "ms": 9902.34159999818,
+          "peak_mib": 1411.3125
         },
         {
           "engine": "TLC-4",
@@ -875,42 +1104,8 @@
             0,
             null
           ],
-          "ms": 5929.593400011072,
-          "peak_mib": 1559.19921875
-        },
-        {
-          "engine": "TLC-1",
-          "round": 2,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            375963,
-            2207914,
-            40
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 9254.467200007639,
-          "peak_mib": 1444.83984375
-        },
-        {
-          "engine": "TLC-4",
-          "round": 2,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            375963,
-            2207914,
-            40
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 3949.618200000259,
-          "peak_mib": 1566.51953125
+          "ms": 5140.1362999895355,
+          "peak_mib": 1570.6640625
         },
         {
           "engine": "Native",
@@ -926,29 +1121,12 @@
             0,
             null
           ],
-          "ms": 13773.123699997086,
-          "peak_mib": 53.76171875
+          "ms": 13838.034100001096,
+          "peak_mib": 53.984375
         },
         {
-          "engine": "TLC-4",
-          "round": 3,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            375963,
-            2207914,
-            40
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 3747.224399994593,
-          "peak_mib": 1553.796875
-        },
-        {
-          "engine": "Native",
-          "round": 3,
+          "engine": "TLC-1",
+          "round": 2,
           "workers": 1,
           "verdict": "OK",
           "counts": [
@@ -960,8 +1138,42 @@
             0,
             null
           ],
-          "ms": 13499.740200000815,
-          "peak_mib": 53.84765625
+          "ms": 9538.602700005868,
+          "peak_mib": 1451.8359375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 4383.184899998014,
+          "peak_mib": 1563.328125
+        },
+        {
+          "engine": "Baseline",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 13887.625400006073,
+          "peak_mib": 53.859375
         },
         {
           "engine": "TLC-1",
@@ -977,8 +1189,93 @@
             0,
             null
           ],
-          "ms": 8051.148600003216,
-          "peak_mib": 1446.78515625
+          "ms": 8206.439400004456,
+          "peak_mib": 1454.53125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            41
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3879.9896000127774,
+          "peak_mib": 1557.83984375
+        },
+        {
+          "engine": "Baseline",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 13562.058099996648,
+          "peak_mib": 53.85546875
+        },
+        {
+          "engine": "Native",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 13012.73940000101,
+          "peak_mib": 54.0
+        },
+        {
+          "engine": "TLC-4",
+          "round": 4,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            41
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3955.348299990874,
+          "peak_mib": 1556.65234375
+        },
+        {
+          "engine": "Baseline",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 14400.611499993829,
+          "peak_mib": 53.82421875
         },
         {
           "engine": "Native",
@@ -994,8 +1291,8 @@
             0,
             null
           ],
-          "ms": 14900.91310000571,
-          "peak_mib": 53.890625
+          "ms": 13450.007899999036,
+          "peak_mib": 53.8515625
         },
         {
           "engine": "TLC-1",
@@ -1011,28 +1308,11 @@
             0,
             null
           ],
-          "ms": 8882.70349999948,
-          "peak_mib": 1455.9921875
+          "ms": 9665.477100003045,
+          "peak_mib": 1453.71484375
         },
         {
-          "engine": "TLC-4",
-          "round": 4,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            375963,
-            2207914,
-            40
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 3719.6962000016356,
-          "peak_mib": 1544.6328125
-        },
-        {
-          "engine": "TLC-1",
+          "engine": "Baseline",
           "round": 5,
           "workers": 1,
           "verdict": "OK",
@@ -1045,25 +1325,8 @@
             0,
             null
           ],
-          "ms": 9142.01409999805,
-          "peak_mib": 1447.0
-        },
-        {
-          "engine": "TLC-4",
-          "round": 5,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            375963,
-            2207914,
-            40
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 3862.797599998885,
-          "peak_mib": 1562.875
+          "ms": 15038.728500003344,
+          "peak_mib": 53.8828125
         },
         {
           "engine": "Native",
@@ -1079,12 +1342,63 @@
             0,
             null
           ],
-          "ms": 14539.508400004706,
-          "peak_mib": 53.84765625
+          "ms": 12104.853199998615,
+          "peak_mib": 53.875
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 8313.953999997466,
+          "peak_mib": 1448.71875
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3548.5184999997728,
+          "peak_mib": 1553.90625
         }
       ],
       "industrial/KafkaPair": [
         {
+          "engine": "Baseline",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 826.988100001472,
+          "peak_mib": 10.4453125
+        },
+        {
           "engine": "Native",
           "round": 1,
           "workers": 1,
@@ -1098,8 +1412,8 @@
             0,
             null
           ],
-          "ms": 567.1827000041958,
-          "peak_mib": 10.41015625
+          "ms": 506.07420000596903,
+          "peak_mib": 10.4609375
         },
         {
           "engine": "TLC-1",
@@ -1115,8 +1429,8 @@
             0,
             null
           ],
-          "ms": 1359.705800001393,
-          "peak_mib": 327.51171875
+          "ms": 1325.4463000048418,
+          "peak_mib": 304.37890625
         },
         {
           "engine": "TLC-4",
@@ -1132,42 +1446,8 @@
             0,
             null
           ],
-          "ms": 1192.225699996925,
-          "peak_mib": 268.44921875
-        },
-        {
-          "engine": "TLC-1",
-          "round": 2,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            997,
-            3849,
-            19
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1316.1134999973,
-          "peak_mib": 324.19140625
-        },
-        {
-          "engine": "TLC-4",
-          "round": 2,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            997,
-            3849,
-            19
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1207.7035999973305,
-          "peak_mib": 253.1484375
+          "ms": 1218.7383999989834,
+          "peak_mib": 285.06640625
         },
         {
           "engine": "Native",
@@ -1183,29 +1463,12 @@
             0,
             null
           ],
-          "ms": 560.91970000125,
-          "peak_mib": 10.43359375
+          "ms": 495.82620000001043,
+          "peak_mib": 10.47265625
         },
         {
-          "engine": "TLC-4",
-          "round": 3,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            997,
-            3849,
-            19
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1269.12280000397,
-          "peak_mib": 294.8515625
-        },
-        {
-          "engine": "Native",
-          "round": 3,
+          "engine": "TLC-1",
+          "round": 2,
           "workers": 1,
           "verdict": "OK",
           "counts": [
@@ -1217,8 +1480,42 @@
             0,
             null
           ],
-          "ms": 578.6578999977792,
-          "peak_mib": 10.421875
+          "ms": 1203.6603999877116,
+          "peak_mib": 295.98046875
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1281.2960999872303,
+          "peak_mib": 280.5078125
+        },
+        {
+          "engine": "Baseline",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 559.0733000135515,
+          "peak_mib": 10.46484375
         },
         {
           "engine": "TLC-1",
@@ -1234,8 +1531,93 @@
             0,
             null
           ],
-          "ms": 1268.5075999906985,
-          "peak_mib": 303.2578125
+          "ms": 1374.941799993394,
+          "peak_mib": 343.484375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1246.7784000036772,
+          "peak_mib": 291.65234375
+        },
+        {
+          "engine": "Baseline",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 593.8402999890968,
+          "peak_mib": 10.46484375
+        },
+        {
+          "engine": "Native",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 485.77349999686703,
+          "peak_mib": 10.4453125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 4,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1229.0553999919211,
+          "peak_mib": 302.7578125
+        },
+        {
+          "engine": "Baseline",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 574.0654000110226,
+          "peak_mib": 10.44921875
         },
         {
           "engine": "Native",
@@ -1251,7 +1633,7 @@
             0,
             null
           ],
-          "ms": 557.051900002989,
+          "ms": 491.191399996751,
           "peak_mib": 10.4453125
         },
         {
@@ -1268,28 +1650,11 @@
             0,
             null
           ],
-          "ms": 1375.6983000057517,
-          "peak_mib": 323.25390625
+          "ms": 1306.0392000043066,
+          "peak_mib": 303.30078125
         },
         {
-          "engine": "TLC-4",
-          "round": 4,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            997,
-            3849,
-            19
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1305.654499999946,
-          "peak_mib": 301.3125
-        },
-        {
-          "engine": "TLC-1",
+          "engine": "Baseline",
           "round": 5,
           "workers": 1,
           "verdict": "OK",
@@ -1302,25 +1667,8 @@
             0,
             null
           ],
-          "ms": 1330.366199996206,
-          "peak_mib": 313.58984375
-        },
-        {
-          "engine": "TLC-4",
-          "round": 5,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            997,
-            3849,
-            19
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1269.1100999945775,
-          "peak_mib": 297.23828125
+          "ms": 579.0763999975752,
+          "peak_mib": 10.453125
         },
         {
           "engine": "Native",
@@ -1336,12 +1684,63 @@
             0,
             null
           ],
-          "ms": 591.8504000001121,
-          "peak_mib": 10.4296875
+          "ms": 485.2418999944348,
+          "peak_mib": 10.44140625
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1300.362399997539,
+          "peak_mib": 304.87109375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1249.8840000043856,
+          "peak_mib": 296.37109375
         }
       ],
       "industrial/KafkaOffload": [
         {
+          "engine": "Baseline",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 14401.667000012822,
+          "peak_mib": 18.203125
+        },
+        {
           "engine": "Native",
           "round": 1,
           "workers": 1,
@@ -1355,8 +1754,8 @@
             0,
             null
           ],
-          "ms": 14518.698500003666,
-          "peak_mib": 18.06640625
+          "ms": 12099.757000003592,
+          "peak_mib": 18.05078125
         },
         {
           "engine": "TLC-1",
@@ -1372,8 +1771,8 @@
             0,
             null
           ],
-          "ms": 3734.5726000057766,
-          "peak_mib": 908.92578125
+          "ms": 3696.231900001294,
+          "peak_mib": 913.16796875
         },
         {
           "engine": "TLC-4",
@@ -1389,64 +1788,115 @@
             0,
             null
           ],
-          "ms": 2038.224199990509,
+          "ms": 2054.5075999980327,
+          "peak_mib": 917.03515625
+        },
+        {
+          "engine": "Native",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 12024.679699999979,
+          "peak_mib": 18.0859375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3610.0242999964394,
+          "peak_mib": 918.95703125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 2076.54249999905,
+          "peak_mib": 924.87890625
+        },
+        {
+          "engine": "Baseline",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 13639.57020000089,
+          "peak_mib": 18.12109375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3732.22460001125,
+          "peak_mib": 904.3515625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 2031.606999997166,
           "peak_mib": 919.60546875
         },
         {
-          "engine": "TLC-1",
-          "round": 2,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            19489,
-            101119,
-            27
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 3804.5091000094544,
-          "peak_mib": 886.5546875
-        },
-        {
-          "engine": "TLC-4",
-          "round": 2,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            19489,
-            101119,
-            27
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 2048.8549000001512,
-          "peak_mib": 929.70703125
-        },
-        {
-          "engine": "Native",
-          "round": 2,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            19489,
-            101119,
-            27
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 14828.516900000977,
-          "peak_mib": 18.0390625
-        },
-        {
-          "engine": "TLC-4",
+          "engine": "Baseline",
           "round": 3,
-          "workers": 4,
+          "workers": 1,
           "verdict": "OK",
           "counts": [
             19489,
@@ -1457,8 +1907,8 @@
             0,
             null
           ],
-          "ms": 2047.872000010102,
-          "peak_mib": 926.41015625
+          "ms": 15128.194399992935,
+          "peak_mib": 18.05078125
         },
         {
           "engine": "Native",
@@ -1474,59 +1924,8 @@
             0,
             null
           ],
-          "ms": 15288.706799998181,
-          "peak_mib": 17.96484375
-        },
-        {
-          "engine": "TLC-1",
-          "round": 3,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            19489,
-            101119,
-            27
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 4327.978500004974,
-          "peak_mib": 912.7109375
-        },
-        {
-          "engine": "Native",
-          "round": 4,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            19489,
-            101119,
-            27
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 15857.817900003283,
-          "peak_mib": 18.0546875
-        },
-        {
-          "engine": "TLC-1",
-          "round": 4,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            19489,
-            101119,
-            27
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 4172.926900006132,
-          "peak_mib": 899.30859375
+          "ms": 13214.024900007644,
+          "peak_mib": 18.12109375
         },
         {
           "engine": "TLC-4",
@@ -1542,11 +1941,62 @@
             0,
             null
           ],
-          "ms": 2157.3506999993697,
-          "peak_mib": 902.77734375
+          "ms": 2015.6170999980532,
+          "peak_mib": 918.67578125
+        },
+        {
+          "engine": "Baseline",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 14904.90029999637,
+          "peak_mib": 18.05078125
+        },
+        {
+          "engine": "Native",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 11522.484500004794,
+          "peak_mib": 18.125
         },
         {
           "engine": "TLC-1",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3588.6920999910217,
+          "peak_mib": 909.93359375
+        },
+        {
+          "engine": "Baseline",
           "round": 5,
           "workers": 1,
           "verdict": "OK",
@@ -1559,25 +2009,8 @@
             0,
             null
           ],
-          "ms": 4009.4342999946093,
-          "peak_mib": 904.6640625
-        },
-        {
-          "engine": "TLC-4",
-          "round": 5,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            19489,
-            101119,
-            27
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 2284.596199999214,
-          "peak_mib": 936.0546875
+          "ms": 15395.512499992037,
+          "peak_mib": 18.0859375
         },
         {
           "engine": "Native",
@@ -1593,12 +2026,63 @@
             0,
             null
           ],
-          "ms": 15948.184599998058,
+          "ms": 13534.534100006567,
           "peak_mib": 18.08984375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 4063.847400000668,
+          "peak_mib": 903.09375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 2038.209000005736,
+          "peak_mib": 925.1328125
         }
       ],
       "industrial/CosmosEventual": [
         {
+          "engine": "Baseline",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 18.885500001488253,
+          "peak_mib": 9.81640625
+        },
+        {
           "engine": "Native",
           "round": 1,
           "workers": 1,
@@ -1612,29 +2096,182 @@
             0,
             null
           ],
-          "ms": 23.962999999639578,
+          "ms": 17.412499990314245,
+          "peak_mib": 9.71875
+        },
+        {
+          "engine": "TLC-1",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 780.6729000003543,
+          "peak_mib": 169.859375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 1,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 785.6854999990901,
+          "peak_mib": 168.14453125
+        },
+        {
+          "engine": "Native",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 18.197900004452094,
+          "peak_mib": 9.828125
+        },
+        {
+          "engine": "TLC-1",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 785.5583000055049,
+          "peak_mib": 171.10546875
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 811.8937999970512,
+          "peak_mib": 168.93359375
+        },
+        {
+          "engine": "Baseline",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 17.414899994037114,
+          "peak_mib": 9.7421875
+        },
+        {
+          "engine": "TLC-1",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 759.7731999994721,
+          "peak_mib": 171.78515625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 796.2222999922233,
+          "peak_mib": 168.13671875
+        },
+        {
+          "engine": "Baseline",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 19.11439999821596,
+          "peak_mib": 9.73046875
+        },
+        {
+          "engine": "Native",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 15.275800004019402,
           "peak_mib": 9.7109375
         },
         {
-          "engine": "TLC-1",
-          "round": 1,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            623,
-            623,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 836.7182999936631,
-          "peak_mib": 169.6953125
-        },
-        {
           "engine": "TLC-4",
-          "round": 1,
+          "round": 4,
           "workers": 4,
           "verdict": "OK",
           "counts": [
@@ -1646,12 +2283,12 @@
             0,
             null
           ],
-          "ms": 979.514200007543,
-          "peak_mib": 168.375
+          "ms": 961.7487999930745,
+          "peak_mib": 168.7890625
         },
         {
-          "engine": "TLC-1",
-          "round": 2,
+          "engine": "Baseline",
+          "round": 4,
           "workers": 1,
           "verdict": "OK",
           "counts": [
@@ -1663,93 +2300,8 @@
             0,
             null
           ],
-          "ms": 821.3049000041792,
-          "peak_mib": 170.1015625
-        },
-        {
-          "engine": "TLC-4",
-          "round": 2,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            623,
-            623,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 834.5363999978872,
-          "peak_mib": 166.8203125
-        },
-        {
-          "engine": "Native",
-          "round": 2,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            623,
-            623,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 19.561199995223433,
-          "peak_mib": 9.73828125
-        },
-        {
-          "engine": "TLC-4",
-          "round": 3,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            623,
-            623,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 853.8689999986673,
-          "peak_mib": 167.01953125
-        },
-        {
-          "engine": "Native",
-          "round": 3,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            623,
-            623,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 18.354400002863258,
-          "peak_mib": 9.703125
-        },
-        {
-          "engine": "TLC-1",
-          "round": 3,
-          "workers": 1,
-          "verdict": "OK",
-          "counts": [
-            623,
-            623,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 856.4540000079433,
-          "peak_mib": 167.24609375
+          "ms": 16.698499995982274,
+          "peak_mib": 9.71875
         },
         {
           "engine": "Native",
@@ -1765,8 +2317,8 @@
             0,
             null
           ],
-          "ms": 19.20740000787191,
-          "peak_mib": 9.78515625
+          "ms": 15.332199996919371,
+          "peak_mib": 9.74609375
         },
         {
           "engine": "TLC-1",
@@ -1782,28 +2334,11 @@
             0,
             null
           ],
-          "ms": 857.5636999885319,
-          "peak_mib": 169.5078125
+          "ms": 954.5587000029627,
+          "peak_mib": 170.5859375
         },
         {
-          "engine": "TLC-4",
-          "round": 4,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            623,
-            623,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 1001.283899997361,
-          "peak_mib": 167.5859375
-        },
-        {
-          "engine": "TLC-1",
+          "engine": "Baseline",
           "round": 5,
           "workers": 1,
           "verdict": "OK",
@@ -1816,25 +2351,8 @@
             0,
             null
           ],
-          "ms": 839.1913000086788,
-          "peak_mib": 166.94140625
-        },
-        {
-          "engine": "TLC-4",
-          "round": 5,
-          "workers": 4,
-          "verdict": "OK",
-          "counts": [
-            623,
-            623,
-            34
-          ],
-          "witness": [
-            0,
-            null
-          ],
-          "ms": 811.7707999917911,
-          "peak_mib": 167.00390625
+          "ms": 18.046099998173304,
+          "peak_mib": 9.80078125
         },
         {
           "engine": "Native",
@@ -1850,32 +2368,68 @@
             0,
             null
           ],
-          "ms": 17.385300001478754,
-          "peak_mib": 9.7109375
+          "ms": 14.684599998872727,
+          "peak_mib": 9.76953125
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 776.8193999945652,
+          "peak_mib": 172.13671875
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 777.6138999906834,
+          "peak_mib": 169.96875
         }
       ]
     },
     "oracle_java_ms": {
-      "industrial/MergeHistory": 1804.07,
-      "industrial/MergeLegacy": 1795.247,
-      "industrial/Rollback": 1817.219,
-      "industrial/DoubleConversion": 1803.851,
-      "industrial/LegacyPhase": 2108.168,
-      "industrial/IndexSmoke": 1038.198,
-      "industrial/ResolvedTS": 2249.418,
-      "industrial/LedgerChaining": 11460.128,
-      "industrial/KafkaLive": 1102.432,
-      "industrial/KafkaPair": 1894.678,
-      "industrial/KafkaOffload": 5107.412,
-      "industrial/CosmosEventual": 1083.355,
-      "industrial/CosmosStrong": 979.278,
-      "industrial/CosmosSession": 919.666
+      "industrial/MergeHistory": 2056.519,
+      "industrial/MergeLegacy": 2027.387,
+      "industrial/Rollback": 2077.124,
+      "industrial/DoubleConversion": 2045.931,
+      "industrial/LegacyPhase": 2031.825,
+      "industrial/IndexSmoke": 1250.417,
+      "industrial/ResolvedTS": 3555.713,
+      "industrial/LedgerChaining": 12575.719,
+      "industrial/KafkaLive": 1332.188,
+      "industrial/KafkaPair": 2751.172,
+      "industrial/KafkaOffload": 5985.501,
+      "industrial/KafkaStale": 3290.912,
+      "industrial/KafkaStaleLive": 2864.793,
+      "industrial/CosmosEventual": 1058.268,
+      "industrial/CosmosStrong": 968.916,
+      "industrial/CosmosSession": 911.054
     },
-    "total_java_ms": 35163.12
+    "total_java_ms": 46783.439
   },
   "environment": {
-    "inputs_sha256": "ef6216c78efb1599c16e3ddc03b4c62b41db337204f436e27bdd564d78dc8048",
-    "binary_sha256": "1f8879aabf2023521f2653b46a2a107a33928980d36c5d6991bbe5d8c86a0d3f",
+    "inputs_sha256": "36dd17009b38c863a9157b3f00929157e7009071cee80a5a184c66ad3639af45",
+    "binary_sha256": "dc6deb7f0803dc79148c22ed505d23b9cdda42148be1251f0d0db6d43132d0ed",
     "moon": "moon 0.1.20261218 (6ec65ea 2026-12-18)",
     "moonc": "v1.0.0-rc3+59b6157b9 (2026-12-22)",
     "java": "openjdk version \"17.0.10\" 2024-01-16",
@@ -1884,13 +2438,14 @@
     "tlc_jar_sha1": "bee4a54f3ee3d4afc347c3240ec2d9e93b075104"
   },
   "artifact_sha256": {
-    "tlc-oracle-results.json": "4e312a552cfeda46b815a16099a6e4b7f42ecdeac20ecd635fe3667f3982bf22",
+    "tlc-oracle-results.json": "f18d61a92365541b4534d239a0c5db7ea9310ea9c57c8d384e05e02348fcc876",
     "pcal-oracle-results.json": "eae6433bad38cf2ed14f25c4f230daa5149c06662160ed523bfc853d599aefa7",
-    "oracle-evidence.json": "1e4615366040b0bf63aaa0116060513ccb1e23cf229fcebd2f28ecadc7e42ca1",
-    "liveness.json": "026c5c1fe8703dd46c8e6962ffbfa16f3428c3177a5539925145875803426d75",
-    "upstream-audit.json": "d7af79c376f5d0bc4e2bff70256b67452d859d543a5e7ab290c50b161a10bf7c",
-    "industrial-bench.json": "07d0be3ade89426865a796a4380ef18c74d2f66554e43e3aa2119bf0fced514a",
-    "industrial-lint.json": "7d47be37986bdd422e48b376ef5402ba9ec55039d814a458d63d8689c1966557"
+    "oracle-evidence.json": "11207aa1c95258f28ecb3ff3c0184fc6b7f41afd1c6b554e89f63e0621d90706",
+    "liveness.json": "60356f533ba49908a5b22410194b8c17bbe5277b41ce2acb27cf56552248a289",
+    "upstream-audit.json": "b6770ec8667aa36e41c9ce2fd4b643f3afdde1a8763ca1e9781b518362445eb1",
+    "industrial-bench.json": "506647e0e55604c232ccf92893b68236e24dcfac0729d9cb5559adc382bf1675",
+    "industrial-lint.json": "e02046adc980de04fbf5e9804ee22c3681def7ea7b162766f2b4a53f81b59f64",
+    "t22_ablation.json": "7793bdf6cf7e422e1850fd43a11ae48e1cd223c5aa0473c559e3b876bbcbe4ed"
   },
   "oracle": {
     "legacy_660_sha256": "e3e644eac44ed1c110a28ecaa69fd0b2a5613ac0535bdd1be6419ccd7bd90870",
@@ -2068,6 +2623,32 @@
           "initial": 1,
           "edges": 25
         }
+      },
+      "industrial/KafkaStale": {
+        "verdict": "INVARIANT:NoIllegalState",
+        "distinct": 136,
+        "generated": 396,
+        "depth": 7,
+        "witness_states": 7,
+        "loop_start": null,
+        "graph": {
+          "states": 355,
+          "initial": 1,
+          "edges": 749
+        }
+      },
+      "industrial/KafkaStaleLive": {
+        "verdict": "LIVENESS:GroupStabilizes",
+        "distinct": 355,
+        "generated": 1232,
+        "depth": 17,
+        "witness_states": 8,
+        "loop_start": 8,
+        "graph": {
+          "states": 355,
+          "initial": 1,
+          "edges": 749
+        }
       }
     },
     "exhaustive_counts": {
@@ -2095,16 +2676,26 @@
         41,
         57,
         12
+      ],
+      "industrial/KafkaStale": [
+        355,
+        1232,
+        17
+      ],
+      "industrial/KafkaStaleLive": [
+        355,
+        1232,
+        17
       ]
     },
-    "semantic_sha256": "67ec7bdd1f2dcfcc11a02c0bddf3fbb18c0c31c6d27eaf2ba2a7e787e53aa709",
-    "total": 674,
-    "tla": 613,
+    "semantic_sha256": "373f66aadce13db67d250a4239977a5b6a93c68eb085f7c73e68a057dcbf5330",
+    "total": 676,
+    "tla": 615,
     "pluscal": 61,
     "pluscal_algorithms": 11,
     "upstream_models": 113,
     "upstream_configs": 568,
-    "exact": 668,
+    "exact": 670,
     "semantic_counterexamples": 6,
     "semantic_cases": [
       "ComplexLtlBuggy",
@@ -2115,7 +2706,7 @@
       "upstream/MCDistributedReplicatedLog"
     ],
     "complete_graphs": {
-      "tla": 308,
+      "tla": 310,
       "pluscal": 6
     },
     "finite_java_reference": [
@@ -2150,9 +2741,12 @@
         "replay_graph": "upstream/APspanning.Isolated",
         "different_steps": [
           4,
-          5
+          5,
+          6,
+          7,
+          8
         ],
-        "witness_sha256": "f4f3b0e1483dc534aa3647f0f2e92e3822a184403959ac58213a5a94b3d3ab11"
+        "witness_sha256": "c51faeffbca6d33107b03448feb1b8822aa364f2eea211d957f7cacd8d1abe0f"
       },
       "upstream/EnvironmentController": {
         "verdict": "OK",
@@ -2207,7 +2801,7 @@
         },
         "replay_graph": "upstream/EnvironmentController.NoTick",
         "different_steps": [],
-        "witness_sha256": "2cb325aef5cec35c6fad96a95e880eca533053a6369a606e98957f9931fbbfc6"
+        "witness_sha256": "6f2e1f247f0a4f9bd37926e34cf4e2a23e9f8108ca2045f552bb51f03c8f8ae6"
       },
       "upstream/LockHS": {
         "verdict": "OK",
@@ -2245,7 +2839,7 @@
         "graph": null,
         "replay_graph": "upstream/TLCSailfish1",
         "different_steps": [],
-        "witness_sha256": "f331fdcbfd1fdc85db41870d56c0b89280c9a5bd26f79c017648511e29923fcd"
+        "witness_sha256": "f80de69dbf4a404f03b3eba729c083c18fcd9c42db0937b15d1a485198d213a5"
       },
       "upstream/kvstore": {
         "verdict": "OK",
@@ -2264,8 +2858,8 @@
   },
   "liveness": {
     "rounds": 5,
-    "processes": 150,
-    "baseline_sha256": null,
+    "processes": 200,
+    "baseline_sha256": "867accbc12b2bde099c9eedc1c11aebb091be8d248765e16616d434931cf7cda",
     "platform": "Windows-11-10.0.26200-SP0",
     "processor": "Intel(R) Core(TM) Ultra 9 275HX",
     "logical_cpus": 24,
@@ -2282,20 +2876,25 @@
           null
         ],
         "medians": {
+          "Baseline": {
+            "ms": 568.47,
+            "peak_mib": 33.402,
+            "time_over_native": 0.9933
+          },
           "Native": {
-            "ms": 689.416,
-            "peak_mib": 33.391,
+            "ms": 572.318,
+            "peak_mib": 33.418,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 25473.392,
-            "peak_mib": 1378.281,
-            "time_over_native": 36.9492
+            "ms": 22907.747,
+            "peak_mib": 1381.547,
+            "time_over_native": 40.0263
           },
           "TLC-4": {
-            "ms": 9256.853,
-            "peak_mib": 1476.309,
-            "time_over_native": 13.4271
+            "ms": 7940.792,
+            "peak_mib": 1468.062,
+            "time_over_native": 13.8748
           }
         }
       },
@@ -2311,20 +2910,25 @@
           null
         ],
         "medians": {
+          "Baseline": {
+            "ms": 32.818,
+            "peak_mib": 14.836,
+            "time_over_native": 1.0215
+          },
           "Native": {
-            "ms": 37.762,
-            "peak_mib": 14.809,
+            "ms": 32.126,
+            "peak_mib": 14.824,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1189.822,
-            "peak_mib": 283.328,
-            "time_over_native": 31.5084
+            "ms": 1124.201,
+            "peak_mib": 262.312,
+            "time_over_native": 34.9936
           },
           "TLC-4": {
-            "ms": 1386.041,
-            "peak_mib": 303.402,
-            "time_over_native": 36.7045
+            "ms": 1173.254,
+            "peak_mib": 301.938,
+            "time_over_native": 36.5205
           }
         }
       },
@@ -2340,20 +2944,25 @@
           null
         ],
         "medians": {
+          "Baseline": {
+            "ms": 52.786,
+            "peak_mib": 20.281,
+            "time_over_native": 0.9854
+          },
           "Native": {
-            "ms": 59.526,
-            "peak_mib": 20.289,
+            "ms": 53.569,
+            "peak_mib": 20.324,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1890.713,
-            "peak_mib": 304.137,
-            "time_over_native": 31.763
+            "ms": 1565.551,
+            "peak_mib": 311.625,
+            "time_over_native": 29.2247
           },
           "TLC-4": {
-            "ms": 1915.873,
-            "peak_mib": 315.934,
-            "time_over_native": 32.1856
+            "ms": 1643.69,
+            "peak_mib": 329.465,
+            "time_over_native": 30.6834
           }
         }
       },
@@ -2369,20 +2978,25 @@
           null
         ],
         "medians": {
+          "Baseline": {
+            "ms": 51.129,
+            "peak_mib": 9.926,
+            "time_over_native": 1.0583
+          },
           "Native": {
-            "ms": 58.085,
-            "peak_mib": 9.949,
+            "ms": 48.313,
+            "peak_mib": 9.992,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 5698.215,
-            "peak_mib": 1414.848,
-            "time_over_native": 98.1008
+            "ms": 4488.777,
+            "peak_mib": 1400.973,
+            "time_over_native": 92.9105
           },
           "TLC-4": {
-            "ms": 2763.592,
-            "peak_mib": 1383.059,
-            "time_over_native": 47.5782
+            "ms": 2334.346,
+            "peak_mib": 1392.848,
+            "time_over_native": 48.3172
           }
         }
       },
@@ -2398,20 +3012,25 @@
           null
         ],
         "medians": {
+          "Baseline": {
+            "ms": 238.81,
+            "peak_mib": 13.48,
+            "time_over_native": 1.0672
+          },
           "Native": {
-            "ms": 266.05,
-            "peak_mib": 13.465,
+            "ms": 223.78,
+            "peak_mib": 13.496,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 3090.704,
-            "peak_mib": 668.797,
-            "time_over_native": 11.617
+            "ms": 2692.662,
+            "peak_mib": 682.012,
+            "time_over_native": 12.0326
           },
           "TLC-4": {
-            "ms": 2222.034,
-            "peak_mib": 656.609,
-            "time_over_native": 8.3519
+            "ms": 1977.994,
+            "peak_mib": 653.086,
+            "time_over_native": 8.839
           }
         }
       },
@@ -2427,20 +3046,25 @@
           null
         ],
         "medians": {
+          "Baseline": {
+            "ms": 25.205,
+            "peak_mib": 10.312,
+            "time_over_native": 1.0841
+          },
           "Native": {
-            "ms": 24.903,
-            "peak_mib": 10.32,
+            "ms": 23.249,
+            "peak_mib": 10.301,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 904.133,
-            "peak_mib": 195.863,
-            "time_over_native": 36.3062
+            "ms": 861.224,
+            "peak_mib": 194.016,
+            "time_over_native": 37.044
           },
           "TLC-4": {
-            "ms": 927.972,
-            "peak_mib": 191.152,
-            "time_over_native": 37.2635
+            "ms": 861.111,
+            "peak_mib": 187.832,
+            "time_over_native": 37.0391
           }
         }
       },
@@ -2456,20 +3080,25 @@
           null
         ],
         "medians": {
+          "Baseline": {
+            "ms": 77.966,
+            "peak_mib": 10.973,
+            "time_over_native": 0.9842
+          },
           "Native": {
-            "ms": 82.257,
-            "peak_mib": 10.512,
+            "ms": 79.216,
+            "peak_mib": 10.52,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1326.652,
-            "peak_mib": 273.535,
-            "time_over_native": 16.1281
+            "ms": 1029.059,
+            "peak_mib": 260.352,
+            "time_over_native": 12.9905
           },
           "TLC-4": {
-            "ms": 1205.126,
-            "peak_mib": 252.02,
-            "time_over_native": 14.6507
+            "ms": 979.585,
+            "peak_mib": 248.09,
+            "time_over_native": 12.366
           }
         }
       },
@@ -2485,20 +3114,25 @@
           6
         ],
         "medians": {
+          "Baseline": {
+            "ms": 62.175,
+            "peak_mib": 11.914,
+            "time_over_native": 1.013
+          },
           "Native": {
-            "ms": 67.993,
-            "peak_mib": 11.898,
+            "ms": 61.378,
+            "peak_mib": 11.902,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1235.25,
-            "peak_mib": 310.977,
-            "time_over_native": 18.1674
+            "ms": 1133.295,
+            "peak_mib": 311.074,
+            "time_over_native": 18.4643
           },
           "TLC-4": {
-            "ms": 1273.275,
-            "peak_mib": 277.004,
-            "time_over_native": 18.7266
+            "ms": 1141.765,
+            "peak_mib": 277.129,
+            "time_over_native": 18.6023
           }
         }
       },
@@ -2514,20 +3148,25 @@
           null
         ],
         "medians": {
+          "Baseline": {
+            "ms": 17.503,
+            "peak_mib": 9.73,
+            "time_over_native": 0.9839
+          },
           "Native": {
-            "ms": 22.8,
-            "peak_mib": 9.66,
+            "ms": 17.789,
+            "peak_mib": 9.703,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 782.225,
-            "peak_mib": 118.113,
-            "time_over_native": 34.3088
+            "ms": 692.63,
+            "peak_mib": 119.824,
+            "time_over_native": 38.9367
           },
           "TLC-4": {
-            "ms": 770.565,
-            "peak_mib": 127.094,
-            "time_over_native": 33.7974
+            "ms": 693.687,
+            "peak_mib": 127.66,
+            "time_over_native": 38.9962
           }
         }
       },
@@ -2543,21 +3182,3527 @@
           null
         ],
         "medians": {
+          "Baseline": {
+            "ms": 1393.816,
+            "peak_mib": 15.711,
+            "time_over_native": 1.0056
+          },
           "Native": {
-            "ms": 1490.616,
-            "peak_mib": 15.699,
+            "ms": 1386.032,
+            "peak_mib": 15.688,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1548.892,
-            "peak_mib": 352.25,
-            "time_over_native": 1.0391
+            "ms": 1455.917,
+            "peak_mib": 364.969,
+            "time_over_native": 1.0504
           },
           "TLC-4": {
-            "ms": 1304.758,
-            "peak_mib": 334.191,
-            "time_over_native": 0.8753
+            "ms": 1176.176,
+            "peak_mib": 336.09,
+            "time_over_native": 0.8486
           }
+        }
+      }
+    }
+  },
+  "liveness_samples": {
+    "FLASH N2D3": [
+      {
+        "engine": "Baseline",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 641.7398999910802,
+        "peak_mib": 33.41796875
+      },
+      {
+        "engine": "Native",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 603.02049999882,
+        "peak_mib": 33.38671875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 22463.17300001101,
+        "peak_mib": 1381.546875
+      },
+      {
+        "engine": "TLC-4",
+        "round": 1,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 7911.88690000854,
+        "peak_mib": 1462.8125
+      },
+      {
+        "engine": "Native",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 587.6833999936935,
+        "peak_mib": 33.4375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 23524.212599993916,
+        "peak_mib": 1377.16796875
+      },
+      {
+        "engine": "TLC-4",
+        "round": 2,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 7940.792099994724,
+        "peak_mib": 1477.3125
+      },
+      {
+        "engine": "Baseline",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 564.2278000013903,
+        "peak_mib": 33.40234375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 21824.81820000976,
+        "peak_mib": 1377.4609375
+      },
+      {
+        "engine": "TLC-4",
+        "round": 3,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 7831.5893999970285,
+        "peak_mib": 1466.5078125
+      },
+      {
+        "engine": "Baseline",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 563.5204000136582,
+        "peak_mib": 33.33984375
+      },
+      {
+        "engine": "Native",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 559.7185999940848,
+        "peak_mib": 33.4375
+      },
+      {
+        "engine": "TLC-4",
+        "round": 4,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 8031.763599996339,
+        "peak_mib": 1471.44140625
+      },
+      {
+        "engine": "Baseline",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 568.4696999960579,
+        "peak_mib": 33.4296875
+      },
+      {
+        "engine": "Native",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 572.3178000043845,
+        "peak_mib": 33.41796875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 22907.7466000017,
+        "peak_mib": 1381.57421875
+      },
+      {
+        "engine": "Baseline",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 585.5421999876853,
+        "peak_mib": 33.3359375
+      },
+      {
+        "engine": "Native",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 563.2303000020329,
+        "peak_mib": 33.33984375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 23346.991999991587,
+        "peak_mib": 1385.41015625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 5,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          22716,
+          91680,
+          21
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 8086.0282000066945,
+        "peak_mib": 1468.0625
+      }
+    ],
+    "FairComponents Terminates": [
+      {
+        "engine": "Baseline",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 46.90889999619685,
+        "peak_mib": 14.82421875
+      },
+      {
+        "engine": "Native",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 40.51439999602735,
+        "peak_mib": 14.82421875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 938.1264999974519,
+        "peak_mib": 249.140625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 1,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1173.253900007694,
+        "peak_mib": 301.9375
+      },
+      {
+        "engine": "Native",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 33.61579999909736,
+        "peak_mib": 14.75390625
+      },
+      {
+        "engine": "TLC-1",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1124.2006000102265,
+        "peak_mib": 262.3125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 2,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1160.1646000053734,
+        "peak_mib": 317.84765625
+      },
+      {
+        "engine": "Baseline",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 32.74859998782631,
+        "peak_mib": 14.83203125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1124.5558999944478,
+        "peak_mib": 281.60546875
+      },
+      {
+        "engine": "TLC-4",
+        "round": 3,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1186.5596999996342,
+        "peak_mib": 307.953125
+      },
+      {
+        "engine": "Baseline",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 32.95579999394249,
+        "peak_mib": 14.8359375
+      },
+      {
+        "engine": "Native",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 31.890300000668503,
+        "peak_mib": 14.83203125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 4,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 952.476000005845,
+        "peak_mib": 251.59765625
+      },
+      {
+        "engine": "Baseline",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 32.81780000543222,
+        "peak_mib": 14.8359375
+      },
+      {
+        "engine": "Native",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 31.874500011326745,
+        "peak_mib": 14.82421875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1116.9859999936307,
+        "peak_mib": 314.53125
+      },
+      {
+        "engine": "Baseline",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 31.856299989158288,
+        "peak_mib": 14.84375
+      },
+      {
+        "engine": "Native",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 32.12590000475757,
+        "peak_mib": 14.828125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1154.5980000082636,
+        "peak_mib": 258.61328125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 5,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1350.37359999842,
+        "peak_mib": 301.265625
+      }
+    ],
+    "FairComponents Settles": [
+      {
+        "engine": "Baseline",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 61.02320000354666,
+        "peak_mib": 20.28125
+      },
+      {
+        "engine": "Native",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 53.672699999879114,
+        "peak_mib": 20.32421875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1565.551300009247,
+        "peak_mib": 281.6953125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 1,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1767.4409999890486,
+        "peak_mib": 329.46484375
+      },
+      {
+        "engine": "Native",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 55.74340000748634,
+        "peak_mib": 20.2421875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1614.57540000265,
+        "peak_mib": 304.5078125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 2,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1640.99189999979,
+        "peak_mib": 317.36328125
+      },
+      {
+        "engine": "Baseline",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 54.19749999418855,
+        "peak_mib": 20.32421875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1505.93050000316,
+        "peak_mib": 311.625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 3,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1585.525399990729,
+        "peak_mib": 335.90625
+      },
+      {
+        "engine": "Baseline",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 50.41769999661483,
+        "peak_mib": 20.2734375
+      },
+      {
+        "engine": "Native",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 51.16940000152681,
+        "peak_mib": 20.27734375
+      },
+      {
+        "engine": "TLC-4",
+        "round": 4,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1643.6895000078948,
+        "peak_mib": 323.75390625
+      },
+      {
+        "engine": "Baseline",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 52.78550001094118,
+        "peak_mib": 20.28125
+      },
+      {
+        "engine": "Native",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 53.56939999910537,
+        "peak_mib": 20.328125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1352.990499988664,
+        "peak_mib": 321.89453125
+      },
+      {
+        "engine": "Baseline",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 52.076199994189665,
+        "peak_mib": 20.24609375
+      },
+      {
+        "engine": "Native",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 50.91499999980442,
+        "peak_mib": 20.45703125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1843.844999995781,
+        "peak_mib": 335.11328125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 5,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          24000,
+          32000,
+          2
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1696.4643000101205,
+        "peak_mib": 335.33984375
+      }
+    ],
+    "SimpleAllocator LiveC4R2": [
+      {
+        "engine": "Baseline",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 51.1292000010144,
+        "peak_mib": 9.92578125
+      },
+      {
+        "engine": "Native",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 48.74600000039209,
+        "peak_mib": 9.99609375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 4413.999100012006,
+        "peak_mib": 1419.84375
+      },
+      {
+        "engine": "TLC-4",
+        "round": 1,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2312.346200007596,
+        "peak_mib": 1391.29296875
+      },
+      {
+        "engine": "Native",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 48.31289999128785,
+        "peak_mib": 9.953125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 4609.3771000014385,
+        "peak_mib": 1394.35546875
+      },
+      {
+        "engine": "TLC-4",
+        "round": 2,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2394.5115999958944,
+        "peak_mib": 1401.0078125
+      },
+      {
+        "engine": "Baseline",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 46.69700001250021,
+        "peak_mib": 9.92578125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 4488.7772999936715,
+        "peak_mib": 1351.6484375
+      },
+      {
+        "engine": "TLC-4",
+        "round": 3,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2427.5150000030408,
+        "peak_mib": 1409.6875
+      },
+      {
+        "engine": "Baseline",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 47.87729999225121,
+        "peak_mib": 9.921875
+      },
+      {
+        "engine": "Native",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 48.312800005078316,
+        "peak_mib": 10.0
+      },
+      {
+        "engine": "TLC-4",
+        "round": 4,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2248.210799996741,
+        "peak_mib": 1390.04296875
+      },
+      {
+        "engine": "Baseline",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 51.26409999502357,
+        "peak_mib": 9.9921875
+      },
+      {
+        "engine": "Native",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 50.55480000737589,
+        "peak_mib": 9.95703125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 4539.778499995009,
+        "peak_mib": 1425.84765625
+      },
+      {
+        "engine": "Baseline",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 53.055399999720976,
+        "peak_mib": 9.97265625
+      },
+      {
+        "engine": "Native",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 48.104700006661005,
+        "peak_mib": 9.9921875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 4244.19840000337,
+        "peak_mib": 1400.97265625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 5,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          2304,
+          11457,
+          7
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2334.3463000055635,
+        "peak_mib": 1392.84765625
+      }
+    ],
+    "GermanData N2D3": [
+      {
+        "engine": "Baseline",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 238.89039999630768,
+        "peak_mib": 13.4921875
+      },
+      {
+        "engine": "Native",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 229.8099000036018,
+        "peak_mib": 13.4921875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2642.6400000054855,
+        "peak_mib": 682.01171875
+      },
+      {
+        "engine": "TLC-4",
+        "round": 1,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1977.9940000007628,
+        "peak_mib": 649.015625
+      },
+      {
+        "engine": "Native",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 223.77969999797642,
+        "peak_mib": 13.484375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2689.2187999910675,
+        "peak_mib": 751.87109375
+      },
+      {
+        "engine": "TLC-4",
+        "round": 2,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1925.2847999887308,
+        "peak_mib": 671.70703125
+      },
+      {
+        "engine": "Baseline",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 238.8096999929985,
+        "peak_mib": 13.48046875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2692.6622000028146,
+        "peak_mib": 694.80078125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 3,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1934.9017000058666,
+        "peak_mib": 659.421875
+      },
+      {
+        "engine": "Baseline",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 233.80890001135413,
+        "peak_mib": 13.48046875
+      },
+      {
+        "engine": "Native",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 220.95090000948403,
+        "peak_mib": 13.5234375
+      },
+      {
+        "engine": "TLC-4",
+        "round": 4,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2022.7770999917993,
+        "peak_mib": 645.78125
+      },
+      {
+        "engine": "Baseline",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 248.60619999526534,
+        "peak_mib": 13.48046875
+      },
+      {
+        "engine": "Native",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 220.48119999817573,
+        "peak_mib": 13.49609375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2723.791300013545,
+        "peak_mib": 670.6171875
+      },
+      {
+        "engine": "Baseline",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 235.6908000074327,
+        "peak_mib": 13.51171875
+      },
+      {
+        "engine": "Native",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 223.9594999991823,
+        "peak_mib": 13.49609375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2930.8519999904092,
+        "peak_mib": 660.4140625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 5,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          5787,
+          18633,
+          19
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 2069.5972999965306,
+        "peak_mib": 653.0859375
+      }
+    ],
+    "TokenRing N5M5": [
+      {
+        "engine": "Baseline",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 28.36149999347981,
+        "peak_mib": 10.30078125
+      },
+      {
+        "engine": "Native",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 25.494700006674975,
+        "peak_mib": 10.296875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 890.7574999902863,
+        "peak_mib": 197.90625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 1,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 891.6080000053626,
+        "peak_mib": 188.91796875
+      },
+      {
+        "engine": "Native",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 22.71140000084415,
+        "peak_mib": 10.34765625
+      },
+      {
+        "engine": "TLC-1",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 837.8773000004003,
+        "peak_mib": 191.2265625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 2,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 872.4253999971552,
+        "peak_mib": 191.80859375
+      },
+      {
+        "engine": "Baseline",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 23.404999999911524,
+        "peak_mib": 10.34375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 861.2237999914214,
+        "peak_mib": 195.4140625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 3,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 856.0116000007838,
+        "peak_mib": 179.28125
+      },
+      {
+        "engine": "Baseline",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 25.34449999802746,
+        "peak_mib": 10.3046875
+      },
+      {
+        "engine": "Native",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 23.01429999351967,
+        "peak_mib": 10.296875
+      },
+      {
+        "engine": "TLC-4",
+        "round": 4,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 848.6919999995735,
+        "peak_mib": 187.83203125
+      },
+      {
+        "engine": "Baseline",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 23.436200004653074,
+        "peak_mib": 10.34375
+      },
+      {
+        "engine": "Native",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 23.24870000302326,
+        "peak_mib": 10.30078125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 881.6931000037584,
+        "peak_mib": 193.2421875
+      },
+      {
+        "engine": "Baseline",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 25.204799996572547,
+        "peak_mib": 10.3125
+      },
+      {
+        "engine": "Native",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 23.99229998991359,
+        "peak_mib": 10.33203125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 850.9898000047542,
+        "peak_mib": 194.015625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 5,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          3125,
+          13750,
+          1
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 861.1114999948768,
+        "peak_mib": 183.0546875
+      }
+    ],
+    "EWD840 NoMessagesN4": [
+      {
+        "engine": "Baseline",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 78.28750000044238,
+        "peak_mib": 10.97265625
+      },
+      {
+        "engine": "Native",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 79.21609999903012,
+        "peak_mib": 10.515625
+      },
+      {
+        "engine": "TLC-1",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1107.479099999182,
+        "peak_mib": 256.8359375
+      },
+      {
+        "engine": "TLC-4",
+        "round": 1,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 937.6938999921549,
+        "peak_mib": 248.08984375
+      },
+      {
+        "engine": "Native",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 74.47550000506453,
+        "peak_mib": 10.921875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1190.8243000070797,
+        "peak_mib": 269.546875
+      },
+      {
+        "engine": "TLC-4",
+        "round": 2,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 904.1404000017792,
+        "peak_mib": 246.05078125
+      },
+      {
+        "engine": "Baseline",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 77.93810000293888,
+        "peak_mib": 11.13671875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1029.058800006169,
+        "peak_mib": 260.3515625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 3,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 979.5853999967221,
+        "peak_mib": 252.1015625
+      },
+      {
+        "engine": "Baseline",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 78.34460001322441,
+        "peak_mib": 10.6796875
+      },
+      {
+        "engine": "Native",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 79.29939999303315,
+        "peak_mib": 10.51953125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 4,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1130.3253000078257,
+        "peak_mib": 247.43359375
+      },
+      {
+        "engine": "Baseline",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 77.96619999862742,
+        "peak_mib": 11.03125
+      },
+      {
+        "engine": "Native",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 80.25050000287592,
+        "peak_mib": 10.43359375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 992.5269999948796,
+        "peak_mib": 268.96484375
+      },
+      {
+        "engine": "Baseline",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 77.86010000563692,
+        "peak_mib": 10.53515625
+      },
+      {
+        "engine": "Native",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 77.9746000043815,
+        "peak_mib": 10.66796875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 906.7470999871148,
+        "peak_mib": 250.84765625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 5,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          1566,
+          15986,
+          12
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1033.1738000095356,
+        "peak_mib": 281.8125
+      }
+    ],
+    "MCChangRoberts Termination5": [
+      {
+        "engine": "Baseline",
+        "round": 1,
+        "workers": 1,
+        "verdict": "LIVENESS:Termination",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 62.023099992075004,
+        "peak_mib": 11.88671875
+      },
+      {
+        "engine": "Native",
+        "round": 1,
+        "workers": 1,
+        "verdict": "LIVENESS:Termination",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 62.35490000108257,
+        "peak_mib": 11.91015625
+      },
+      {
+        "engine": "TLC-1",
+        "round": 1,
+        "workers": 1,
+        "verdict": "LIVENESS",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 1128.8198999973247,
+        "peak_mib": 315.25390625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 1,
+        "workers": 4,
+        "verdict": "LIVENESS",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 1095.593200006988,
+        "peak_mib": 283.3046875
+      },
+      {
+        "engine": "Native",
+        "round": 2,
+        "workers": 1,
+        "verdict": "LIVENESS:Termination",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 62.871699992683716,
+        "peak_mib": 11.89453125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 2,
+        "workers": 1,
+        "verdict": "LIVENESS",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 1133.2950000069104,
+        "peak_mib": 303.2734375
+      },
+      {
+        "engine": "TLC-4",
+        "round": 2,
+        "workers": 4,
+        "verdict": "LIVENESS",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 1091.6845000028843,
+        "peak_mib": 262.96875
+      },
+      {
+        "engine": "Baseline",
+        "round": 2,
+        "workers": 1,
+        "verdict": "LIVENESS:Termination",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 63.86179999390151,
+        "peak_mib": 11.875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 3,
+        "workers": 1,
+        "verdict": "LIVENESS",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 1150.2173000044422,
+        "peak_mib": 311.07421875
+      },
+      {
+        "engine": "TLC-4",
+        "round": 3,
+        "workers": 4,
+        "verdict": "LIVENESS",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 1141.764800006058,
+        "peak_mib": 288.41796875
+      },
+      {
+        "engine": "Baseline",
+        "round": 3,
+        "workers": 1,
+        "verdict": "LIVENESS:Termination",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 60.70679999538697,
+        "peak_mib": 11.921875
+      },
+      {
+        "engine": "Native",
+        "round": 3,
+        "workers": 1,
+        "verdict": "LIVENESS:Termination",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 59.92119999427814,
+        "peak_mib": 11.91015625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 4,
+        "workers": 4,
+        "verdict": "LIVENESS",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 1148.412599999574,
+        "peak_mib": 277.12890625
+      },
+      {
+        "engine": "Baseline",
+        "round": 4,
+        "workers": 1,
+        "verdict": "LIVENESS:Termination",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 63.57540001044981,
+        "peak_mib": 11.9140625
+      },
+      {
+        "engine": "Native",
+        "round": 4,
+        "workers": 1,
+        "verdict": "LIVENESS:Termination",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 61.36999999580439,
+        "peak_mib": 11.80859375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 4,
+        "workers": 1,
+        "verdict": "LIVENESS",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 1124.838899995666,
+        "peak_mib": 297.72265625
+      },
+      {
+        "engine": "Baseline",
+        "round": 5,
+        "workers": 1,
+        "verdict": "LIVENESS:Termination",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 62.17530000139959,
+        "peak_mib": 11.9453125
+      },
+      {
+        "engine": "Native",
+        "round": 5,
+        "workers": 1,
+        "verdict": "LIVENESS:Termination",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 61.377700010780245,
+        "peak_mib": 11.90234375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 5,
+        "workers": 1,
+        "verdict": "LIVENESS",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 1137.634500002605,
+        "peak_mib": 314.765625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 5,
+        "workers": 4,
+        "verdict": "LIVENESS",
+        "counts": [
+          5455,
+          15113,
+          21
+        ],
+        "witness": [
+          6,
+          6
+        ],
+        "ms": 1146.6436999908183,
+        "peak_mib": 274.7265625
+      }
+    ],
+    "upstream/APspanning": [
+      {
+        "engine": "Baseline",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 20.47590000438504,
+        "peak_mib": 9.73046875
+      },
+      {
+        "engine": "Native",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 17.788600001949817,
+        "peak_mib": 9.765625
+      },
+      {
+        "engine": "TLC-1",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 689.0616000018781,
+        "peak_mib": 118.53515625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 1,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 879.9977000016952,
+        "peak_mib": 129.19921875
+      },
+      {
+        "engine": "Native",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 17.943999991985038,
+        "peak_mib": 9.703125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 866.9462999969255,
+        "peak_mib": 121.8125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 2,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 699.4787000003271,
+        "peak_mib": 124.53515625
+      },
+      {
+        "engine": "Baseline",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 17.846400005510077,
+        "peak_mib": 9.7734375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 860.9094999992521,
+        "peak_mib": 116.8125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 3,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 693.6873000086052,
+        "peak_mib": 124.57421875
+      },
+      {
+        "engine": "Baseline",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 17.502500006230548,
+        "peak_mib": 9.76171875
+      },
+      {
+        "engine": "Native",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 17.724100005580112,
+        "peak_mib": 9.6953125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 4,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 689.2435000045225,
+        "peak_mib": 128.81640625
+      },
+      {
+        "engine": "Baseline",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 16.840199998114258,
+        "peak_mib": 9.66796875
+      },
+      {
+        "engine": "Native",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 17.793899998650886,
+        "peak_mib": 9.703125
+      },
+      {
+        "engine": "TLC-1",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 687.270800000988,
+        "peak_mib": 119.82421875
+      },
+      {
+        "engine": "Baseline",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 16.50950001203455,
+        "peak_mib": 9.671875
+      },
+      {
+        "engine": "Native",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 17.2584999963874,
+        "peak_mib": 9.66796875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 692.6298000034876,
+        "peak_mib": 120.796875
+      },
+      {
+        "engine": "TLC-4",
+        "round": 5,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          26,
+          370,
+          9
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 693.4512000007089,
+        "peak_mib": 127.66015625
+      }
+    ],
+    "upstream/EnvironmentController.Immediate": [
+      {
+        "engine": "Baseline",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1420.602800004417,
+        "peak_mib": 15.68359375
+      },
+      {
+        "engine": "Native",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1431.2630999920657,
+        "peak_mib": 15.6640625
+      },
+      {
+        "engine": "TLC-1",
+        "round": 1,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1518.929500001832,
+        "peak_mib": 379.34765625
+      },
+      {
+        "engine": "TLC-4",
+        "round": 1,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1142.0844999956898,
+        "peak_mib": 321.828125
+      },
+      {
+        "engine": "Native",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1386.0321999964071,
+        "peak_mib": 15.76171875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1365.5054999981076,
+        "peak_mib": 364.96875
+      },
+      {
+        "engine": "TLC-4",
+        "round": 2,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1176.1755000043195,
+        "peak_mib": 336.08984375
+      },
+      {
+        "engine": "Baseline",
+        "round": 2,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1393.8164999999572,
+        "peak_mib": 15.71484375
+      },
+      {
+        "engine": "TLC-1",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1490.8999999897787,
+        "peak_mib": 358.41796875
+      },
+      {
+        "engine": "TLC-4",
+        "round": 3,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1197.1314999973401,
+        "peak_mib": 348.8984375
+      },
+      {
+        "engine": "Baseline",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1393.1825000036042,
+        "peak_mib": 15.7109375
+      },
+      {
+        "engine": "Native",
+        "round": 3,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1379.0521000046283,
+        "peak_mib": 15.6953125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 4,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1173.6527000030037,
+        "peak_mib": 321.59765625
+      },
+      {
+        "engine": "Baseline",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1408.8004999939585,
+        "peak_mib": 15.76171875
+      },
+      {
+        "engine": "Native",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1413.770300001488,
+        "peak_mib": 15.60546875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 4,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1368.5595999995712,
+        "peak_mib": 365.953125
+      },
+      {
+        "engine": "Baseline",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1379.664899999625,
+        "peak_mib": 15.7109375
+      },
+      {
+        "engine": "Native",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1381.218099995749,
+        "peak_mib": 15.6875
+      },
+      {
+        "engine": "TLC-1",
+        "round": 5,
+        "workers": 1,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1455.9168000123464,
+        "peak_mib": 363.8203125
+      },
+      {
+        "engine": "TLC-4",
+        "round": 5,
+        "workers": 4,
+        "verdict": "OK",
+        "counts": [
+          4848,
+          8947,
+          48
+        ],
+        "witness": [
+          0,
+          null
+        ],
+        "ms": 1194.0812999964692,
+        "peak_mib": 345.37109375
+      }
+    ]
+  },
+  "ablation": {
+    "baseline_commit": "827014da2b8e0a6ae189f108b0d0f99a6cf912f0",
+    "binaries": {
+      "T21": "867accbc12b2bde099c9eedc1c11aebb091be8d248765e16616d434931cf7cda",
+      "A": "6ea2b1c65efce59479f24bcf2cfc4fcd0e2925a72003b01dad1ab912eb2791a1",
+      "B": "2e604bad45963f7977b1b47ab7e9342a51b88d2d11f3b142e24e5ab08d3db4a9",
+      "C": "376219142a1b0aabc3477eb2698031cc6b57569c75f17f5f90e33b315b68613d"
+    },
+    "rounds": 3,
+    "medians_ms": {
+      "industrial/LedgerChaining": {
+        "T21": 13468.61,
+        "A": 13561.737,
+        "B": 12211.87,
+        "C": 12233.857
+      },
+      "industrial/KafkaOffload": {
+        "T21": 14659.677,
+        "A": 14357.353,
+        "B": 13865.561,
+        "C": 12626.973
+      },
+      "FLASH N2D3": {
+        "T21": 661.389,
+        "A": 614.311,
+        "B": 610.189,
+        "C": 608.85
+      },
+      "GermanData N2D3": {
+        "T21": 251.031,
+        "A": 242.508,
+        "B": 221.977,
+        "C": 223.956
+      }
+    },
+    "stages": {
+      "A": "Group lexical LET definitions and resolve operator bindings once",
+      "B": "A + compile symbolic membership in mixed invariants",
+      "C": "B + memoize repeated value LET reads in the same evaluation context"
+    },
+    "profile": {
+      "KafkaOffload": {
+        "samples": 1727,
+        "frames": {
+          "eval": 1568,
+          "locals": 434,
+          "membership": 275,
+          "call": 770,
+          "except": 832,
+          "lookup": 159,
+          "normalize": 15,
+          "fingerprint": 24,
+          "index": 0,
+          "invariants": 103,
+          "atomic": 1687,
+          "compiled": 0,
+          "allocation": 647
+        }
+      },
+      "LedgerChaining": {
+        "samples": 2116,
+        "frames": {
+          "eval": 1309,
+          "locals": 23,
+          "membership": 356,
+          "call": 0,
+          "except": 266,
+          "lookup": 49,
+          "normalize": 50,
+          "fingerprint": 239,
+          "index": 50,
+          "invariants": 863,
+          "atomic": 922,
+          "compiled": 836,
+          "allocation": 988
         }
       }
     }
@@ -2654,6 +6799,18 @@
             "LICENSE": {
               "origin": "upstream",
               "sha256": "b19eed37047d46b1e3316a9985809dbd4de86a06fc1dc6f8a9ab8d67057db0a7"
+            },
+            "groupprotocol/consumergroup/cg_issue2_stale_fenced_crash.cfg": {
+              "origin": "upstream",
+              "sha256": "faf6f363f42cc1b8f10d3b3ddb633c802116ffaa9bd43c4bfe5eb21abcb10a86"
+            },
+            "groupprotocol/consumergroup/BoundedStale.cfg": {
+              "origin": "local",
+              "sha256": "383330ee739f0977e55bd1e887bd0ab5ad51fe59fa10f3823a399256a315cb60"
+            },
+            "groupprotocol/consumergroup/BoundedStaleLive.cfg": {
+              "origin": "local",
+              "sha256": "9bd3f2bac167dfe23633770387cd944656ceca4b464a8b82611246d4e6fe4a87"
             }
           }
         },
@@ -2708,16 +6865,16 @@
       },
       "counts": {
         "upstream.tla": 8,
-        "upstream.cfg": 8,
+        "upstream.cfg": 9,
         "upstream.license": 4,
-        "local.cfg": 7
+        "local.cfg": 9
       },
-      "readme_sha256": "5f57fa5be8310c9bc1888407bd31a28db4746d01293f8b68af51a5657993a64c",
-      "manifest_sha256": "ae09a0cedc2965335a70d7449273f1c68e14e129e3c754d9d53da61e130ffdbf"
+      "readme_sha256": "cdc2e5d70af1267d413ec1c307df096e9d7e5f99046f0902512c57f000f1a3ad",
+      "manifest_sha256": "a406c19e7c51bcd5bb31dc1b16406f6cca25e736754a27adaa0ece8dae9fd411"
     },
     "revision": "efba04f0a2b0bafea3959d7564c0a3d4019b1cea",
     "archive_sha256": "d201a8906da5f5940ecc71e4308073c4537bc221465a1f3cfbf271469896c80d",
-    "inputs_sha256": "ef6216c78efb1599c16e3ddc03b4c62b41db337204f436e27bdd564d78dc8048",
+    "inputs_sha256": "36dd17009b38c863a9157b3f00929157e7009071cee80a5a184c66ad3639af45",
     "counts": {
       "total_tla": 230,
       "library_files": 11,
@@ -2769,12 +6926,12 @@
       ]
     },
     "notices": {
-      "NOTICE": "9f1fc6e38944673135a02530e996de67c62e33f5411aa7fd753e6bceda72302a",
-      "docs/NOTICE": "9f1fc6e38944673135a02530e996de67c62e33f5411aa7fd753e6bceda72302a",
-      "THIRD_PARTY_NOTICES.md": "7e5cea201b3880a5d8a4762c34d88f8a321f61f9f359c223a93862b4b5166027"
+      "NOTICE": "aece09a7533d9a6904b12b831215ad2a46736bc4a21b2b33e83b883150783510",
+      "docs/NOTICE": "aece09a7533d9a6904b12b831215ad2a46736bc4a21b2b33e83b883150783510",
+      "THIRD_PARTY_NOTICES.md": "cf242abcc084aa182a2256cb9050ba4d0549be241177741a676257c0d80557ea"
     }
   },
-  "branch": "wave4/t21-industrial-specs",
-  "commit": "5e941ade23a0ade24e96a80833dcebfaab4d15a1",
-  "generated_at": "2026-12-28T04:55:59+00:00"
+  "branch": "wave5/t22-industrial-perf",
+  "commit": "560529ff1e2fed193da1c03e6034c9f20ce64351",
+  "generated_at": "2026-12-28T09:29:59+00:00"
 }
