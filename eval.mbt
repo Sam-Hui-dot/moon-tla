@@ -27,9 +27,17 @@ fn LocalEnv::contains(self : LocalEnv, name : String) -> Bool {
 /// Zero-copy persistent lexical operator chain for `LET ... IN` definitions.
 priv enum LocalOps {
   EmptyOps
-  LetScope(Array[OpDef], LocalOps)
+  LetScope(Array[OpDef], LocalOps, LetMemo?)
   FunctionScope(String, LocalEnv, Array[TlaVal], LocalOps)
   BindOperatorArg(String, OperatorArg, LocalOps)
+}
+
+///|
+// A value LET owns its memo only for the duration of eval_expr. Solver
+// scopes can mutate partial successors between conjuncts and never get one.
+priv struct LetMemo {
+  outer : EvalCtx
+  values : FixedArray[(Int32, TlaVal)?]
 }
 
 ///|
@@ -45,7 +53,7 @@ priv struct OperatorArg {
 // Keep each LET block in its existing AST array. Resolve definitions and
 // operator arguments together, stopping at the innermost binding of either kind.
 priv enum OpBinding {
-  Definition(OpDef)
+  Definition(OpDef, Int32)
   Argument(OperatorArg)
   Unbound
 }
@@ -57,10 +65,10 @@ fn LocalOps::resolve(self : LocalOps, name : String) -> OpBinding {
     match cur {
       EmptyOps => return Unbound
       FunctionScope(_, _, _, rest) => cur = rest
-      LetScope(defs, rest) => {
+      LetScope(defs, rest, _) => {
         for i = defs.length() - 1; i >= 0; i = i - 1 {
           if defs[i].name == name {
-            return Definition(defs[i])
+            return Definition(defs[i], i)
           }
         }
         cur = rest
@@ -79,7 +87,7 @@ fn LocalOps::resolve(self : LocalOps, name : String) -> OpBinding {
 ///|
 fn LocalOps::get(self : LocalOps, name : String) -> OpDef? {
   match self.resolve(name) {
-    Definition(d) => Some(d)
+    Definition(d, _) => Some(d)
     _ => None
   }
 }
@@ -214,7 +222,7 @@ fn EvalCtx::with_locals(
 
 ///|
 fn EvalCtx::with_local_ops(self : EvalCtx, ops : Array[OpDef]) -> EvalCtx {
-  let next_ops = LetScope(ops, self.local_ops)
+  let next_ops = LetScope(ops, self.local_ops, None)
   {
     defs: self.defs,
     action_params: self.action_params,
@@ -252,7 +260,7 @@ fn EvalCtx::with_at(self : EvalCtx, val : TlaVal) -> EvalCtx {
 ///|
 fn EvalCtx::lookup_op(self : EvalCtx, name : String) -> OpDef? {
   match self.local_ops.resolve(name) {
-    Definition(d) => Some(d)
+    Definition(d, _) => Some(d)
     Argument(_) => None
     Unbound => self.defs.get(name)
   }
@@ -278,7 +286,7 @@ fn EvalCtx::function_scope(self : EvalCtx, name : String) -> EvalCtx {
         } else {
           scope = parent
         }
-      LetScope(defs, parent) => {
+      LetScope(defs, parent, _) => {
         if defs.any(d => d.name == name) {
           break
         }
@@ -1603,13 +1611,32 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         None => ()
       }
       if !(ctx.local_ops is EmptyOps) {
-        match ctx.local_ops.get(name) {
-          Some({ params: [], body: FuncDef(_, _) as body, .. }) =>
+        match ctx.local_ops.resolve(name) {
+          Definition({ params: [], body: FuncDef(_, _) as body, .. }, _) =>
             return eval_expr(ctx.function_scope(name), body)
-          Some(op) if op.params.is_empty() =>
+          Definition(op, index) if op.params.is_empty() => {
+            // Do not reuse across prime, ENABLED, binders, EXCEPT @ or
+            // a more deeply nested call with less recursion budget.
+            if ctx.local_ops is LetScope(defs, _, Some(memo)) &&
+              index < defs.length() &&
+              physical_equal(op, defs[index]) &&
+              physical_equal(ctx.locals, memo.outer.locals) &&
+              physical_equal(ctx.curr, memo.outer.curr) &&
+              physical_equal(ctx.next, memo.outer.next) &&
+              physical_equal(ctx.at_val, memo.outer.at_val) {
+              if memo.values[index] is Some((depth, value)) &&
+                ctx.depth <= depth {
+                return value
+              }
+              let value = eval_expr({ ..ctx, depth: ctx.depth + 1, }, op.body)
+              memo.values[index] = Some((ctx.depth, value))
+              return value
+            }
             return eval_expr({ ..ctx, depth: ctx.depth + 1, }, op.body)
-          Some(_) => raise EvalError("operator '\{name}' requires arguments")
-          None => ()
+          }
+          Definition(_, _) =>
+            raise EvalError("operator '\{name}' requires arguments")
+          _ => ()
         }
       }
       match ctx.consts.get(name) {
@@ -1644,7 +1671,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
     Call(name, args) => {
       let definition = match ctx.local_ops.resolve(name) {
         Argument(arg) => return ctx.call_arg(arg, args)
-        Definition(op) => Some(op)
+        Definition(op, _) => Some(op)
         Unbound => ctx.defs.get(name)
       }
       match definition {
@@ -2001,8 +2028,14 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
         None => raise EvalError("no CASE arm matched and no OTHER branch given")
       }
     }
-    // LET definitions are lexical operators. Caching a state value in locals
-    // freezes it across prime and across the inner transition of ENABLED.
+    LetIn(defs, body) if defs.length() > 1 => {
+      let memo : LetMemo = {
+        outer: ctx,
+        values: FixedArray::make(defs.length(), None),
+      }
+      let local_ops = LetScope(defs, ctx.local_ops, Some(memo))
+      eval_expr({ ..ctx, local_ops, depth: ctx.depth + 1, }, body)
+    }
     LetIn(local_defs, body) => eval_expr(ctx.with_local_ops(local_defs), body)
     LetInst(_, _, _) =>
       raise EvalError(

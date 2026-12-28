@@ -53,3 +53,34 @@ test "T22: compiled record membership keeps key order, empty domains and lazy fa
   assert_true(bound_set(Int(9L)))
   assert_false(bound_set(record))
 }
+
+///|
+test "T22: LET value reuse respects prime, EXCEPT @, binders and a dead branch" {
+  let source =
+    #|---- MODULE Values ----
+    #|VARIABLE x
+    #|Read == LET V == x
+    #|            Bad == 1 \div 0
+    #|        IN <<V, V, V', IF V = 1 THEN V ELSE Bad>>
+    #|Update == LET Old == @
+    #|              Twice == Old + Old
+    #|          IN [<<[a |-> 2], [a |-> 5]>> EXCEPT ![1].a = Twice, ![2].a = Twice]
+    #|====
+  let base = build_eval_ctx(parse_module(source), default_config())
+  let ctx = { ..base, curr: Some([Int(1L)]), next: Some([Some(Int(7L))]), }
+  assert_eq(
+    eval_expr(ctx, Ident("Read")),
+    Tuple([Int(1L), Int(1L), Int(7L), Int(1L)]),
+  )
+  assert_eq(
+    eval_expr(ctx, Ident("Update")),
+    eval_expr(ctx, parse_expr_str("<<[a |-> 4], [a |-> 10]>>")),
+  )
+  let expr = parse_expr_str(
+    "LET Y == i Z == Y + Y IN <<Y, Z, [i \\in 2..3 |-> Z]>>",
+  )
+  assert_eq(
+    eval_expr(ctx.with_local("i", Int(1L)), expr),
+    Tuple([Int(1L), Int(2L), Func([(Int(2L), Int(4L)), (Int(3L), Int(6L))])]),
+  )
+}
