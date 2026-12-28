@@ -1,8 +1,57 @@
 # `moon-tla` 与官方 Java TLC `v1.7.4` 语义对齐矩阵
 
-本文记录 `moon-tla` 0.11.0（涵盖 T19–T20）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[T20 评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
+本文记录 `moon-tla` T21 开发分支（发布版 0.11.0 截至 T20）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[T21 评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
 
-**660/660 = 599 TLA+ + 61 PlusCal**，其中 296 组 TLA+ 完整状态图匹配。654 组（595 组 TLA+、59 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
+**674/674 = 613 TLA+ + 61 PlusCal**，其中 308 组 TLA+ 完整状态图匹配。668 组（609 组 TLA+、59 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
+
+<a id="t21"></a>
+## T21 工业规约与回放
+
+在冻结的 599 组 TLA+ 和 61 组 PlusCal 之外，[工业表](../demo/specs/industrial/README.md)逐项列出四个固定版本、模块、配置来源、检查边界、首错计数与完整图规模。两套旧语料的语义摘要与 `cb194a4` 中的回执一致，仍为 `e3e644eac44ed1c110a28ecaa69fd0b2a5613ac0535bdd1be6419ccd7bd90870`。新增 14 组均严格匹配，未增加允许差异的条目。
+
+### 为何相同的两步反例曾多算两个状态
+
+TiDB 的 `FastAddIndexMergeHistory` 有九个初始历史。常量预求值将字符串集合规范化，丢失了原枚举次序。Native 先处理了两条别的历史，随后在 12 / 12 / 2 停止。TLC 先处理 `skippedDelete`，在 10 / 10 / 2 停止。两者都违反 `SkippedHistoryRetired`。新实现对 Init 中直接列出的字符串按首次出现顺序去重枚举。命名的常量定义只有在字面集合与缓存值一致时才沿用定义顺序。集合运算、相等性和指纹仍使用规范表示。此策略适用于在集合中首次出现的字符串，无法保证重现 TLC 在其他模块或更早符号中已经分配的所有字符串编号。
+
+[白盒测试](../t21_wbtest.mbt)核对重复项、及早停止与集合规范形式，[黑盒测试](../t21_test.mbt)核对最短反例、生成数、深度和独立回放。CLI 的 replay 通过 `validate_trace_sources` 读取规约、配置、依赖和 ITF。三条不变量见证须在原 CFG 下准确报出最后一步的违例，再只去掉该不变量验证整条路径。两条死锁见证须原配置回放成功且末态没有后继。
+
+### 早停和完整图的区别
+
+| 工业 ID | 原始 D/G/H | 完整 D/G/H | 完整图有向边 | 见证状态数 |
+| --- | ---: | ---: | ---: | ---: |
+| MergeHistory | 18/18/2 | 18/18/2 | 9 | 2 |
+| MergeLegacy | 10/10/2 | 18/18/2 | 9 | 2 |
+| Rollback | 77/117/15 | 79/119/16 | 108 | 14 |
+| DoubleConversion | 3/3/3 | 95/151/15 | 140 | 3 |
+| LegacyPhase | 2/2/2 | 41/57/12 | 52 | 2 |
+
+D/G/H 分别是唯一态、生成态和深度。原配置先核对判定和 BFS 计数。第二次仅在临时 CFG 中移除不变量并关闭死锁停止，保留常量、初态、转移和约束。逐一比较两端所有状态赋值、初态集合和去重有向边，并在公共图上验证两条轨迹的每一步与终点。两个死锁是模型完成工作后没有后继，不能据此断言数据库会挂起。其余七张工业图含 6,092 状态的 ResolvedTS。KafkaOffload 与 LedgerChaining 只比判定和统计。KafkaLive 和 ResolvedTS 都满足所检查的时序性质，无失败回环。
+
+本机全量对拍以 `--jobs 5` 运行互相独立的模型，单个 TLC 仍使用一个 worker。工业部分含五次补图的 Java 耗时合计 35.16 秒。默认和 CI 仍按分片内串行执行。计时包含进程启动，不用于速度排名。旧 660 组与新增 14 组共 674 组，覆盖率开关前后的检查输出一致。旧语料 608 组上游成功配置仅有原有 ThreeCorrect 警告。
+
+### 扩展诊断扫描
+
+14 组工业配置、存档双键 MC.cfg 以及单独配置 RTSpec 的 ResolvedTS 模块均无诊断。额外在临时目录按同名 CFG 扫描四个固定归档的 71 份模块。独立模块可能需要入口和配置，不能将所有警告当成上游错误。
+
+独立扫描的 71 份中有 46 份无诊断。其余提示包含配置引用、模块依赖、未使用常量和动作分支赋值等。Cosmos 通用模型的 Reals 及 PingCAP TwoPC/TLAPS 的具名 AXIOM 仍超出当前支持范围。归档扫描和 Java 对照的具体记录只保存在本机 `demo/out/t21-lint-findings.md`，不计入 14 组对拍。
+
+<a id="t21-bench"></a>
+### T21 同机基准
+
+Windows 11，Intel Core Ultra 9 275HX，24 个逻辑处理器，OpenJDK 17.0.10，moonc v1.0.0-rc3。完整对拍和诊断结束后串行启动进程，Native release 单线程，TLC v1.7.4 各用 1 和 4 个 worker，每轮轮换起始端。每格为 5 次冷进程的墙钟毫秒 / 峰值工作集 MiB，均取中位数，包含启动开销，关闭图导出。短任务受 JVM 启动影响较大。
+
+| 配置 | Native | TLC 1 | TLC 4 | TLC 4 各轮深度 |
+| --- | ---: | ---: | ---: | --- |
+| IndexSmoke | 56.0 / 9.8 | 831.6 / 173.4 | 868.5 / 192.4 | 34, 34, 34, 34, 34 |
+| ResolvedTS | 281.8 / 12.8 | 1,354.1 / 211.9 | 1,188.4 / 220.6 | 22, 22, 22, 22, 22 |
+| LedgerChaining | 14,400.5 / 53.8 | 9,111.9 / 1,446.8 | 3,862.8 / 1,559.2 | 40, 40, 40, 40, 40 |
+| KafkaPair | 567.2 / 10.4 | 1,330.4 / 323.3 | 1,269.1 / 294.9 | 19, 19, 19, 19, 19 |
+| KafkaOffload | 15,288.7 / 18.1 | 4,009.4 / 904.7 | 2,048.9 / 926.4 | 27, 27, 27, 27, 27 |
+| CosmosEventual | 19.2 / 9.7 | 839.2 / 169.5 | 853.9 / 167.0 | 34, 34, 34, 34, 34 |
+
+Native 在 IndexSmoke、ResolvedTS、KafkaPair、CosmosEventual 上耗时低于两种 TLC 设置。两种 TLC 在 LedgerChaining、KafkaOffload 上均更快。
+
+[机器回执](verification-receipt.json)保留工业矩阵的 90 条原始样本及各组中位数。所有正式样本的判定、唯一态、生成态与见证均须匹配单 worker 参考，Native 和 TLC 单 worker 还必须严格匹配深度。并行搜索可能先发现更长的路径，四 worker 的实测深度单列。第一次运行在 LedgerChaining 第 5 轮因四 worker 报告 41 而单 worker 为 40 中止。表格取重新完整运行的五轮，未混入中止批次。单 worker 差分门禁保持不变。
 
 ## 1. 支持矩阵
 
@@ -22,7 +71,7 @@
 2. **算子与值**。仅支持有限可枚举的状态。实际求值时遇到未覆盖的无界 `CHOOSE` 会报错，需要在 `.cfg` 赋模型值。函数整体取值要求有限域，递归深度和有限集合枚举有上限。任意高阶参数转传、模块限定 `.cfg` 覆盖和无限集运算（除符号化 `\in` 与 `\subseteq` 场景外）仍有限制。数值采用 64 位整数。
 3. **时序与配置**。时序量化 `\AA` 和 `\EE` 支持语法解析（便于加载包含精化定理的模块），但在求值与模型检验时明确拒止。动作时序与公平性见第 11 节。`VIEW` 需要保留被检查性质关心的状态和可达行为。丢失这些信息的投影不能用于推断原状态空间中的性质。
 4. **搜索资源**。引擎采用单线程、内存状态图。在 Init 枚举原始候选和 BFS 存入新状态时实行资源上限。表达式中仍可能物化有限集合，并受到相关枚举上限约束。
-5. **跨实现检查**。599 组 TLA+ 配置匹配判定、搜索计数和深度，其中 568 组来自 113 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。296 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组，T12 有 16 组，T13 有 20 组，T14 有 32 组，T15 有 22 组，T16 有 35 组，T17 有 40 组，T18 有 14 组，T20 有 9 组。11 份 PlusCal 算法有 61 组现场翻译对拍，合计 660/660 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
+5. **跨实现检查**。613 组 TLA+ 配置匹配判定、搜索计数和深度，其中 568 组来自 113 个上游入口，含 1 组 MCCRDT 的有限等价 Java 参考关系。308 组配置还比较了完整赋值、初态和有向边，其中 T4 有 82 组，T7、T8 各 8 组，T11 有 10 组，T12 有 16 组，T13 有 20 组，T14 有 32 组，T15 有 22 组，T16 有 35 组，T17 有 40 组，T18 有 14 组，T20 有 9 组，T21 有 12 组。11 份 PlusCal 算法有 61 组现场翻译对拍，合计 674/674 组通过。安全违例的计数到第一个反例为止。上游复制日志原配置的两端都报告 InSync 违例，选择了长度不同的商图 lasso。
 6. **PlusCal**。每次翻译接受一个算法注释块。标号写法遵守 PlusCal 的语句边界规则，同一进程或过程内重复的标号、未定义的跳转和调用会报出原始行列。无标号单进程可自动补标号。官方翻译器的 `-label`、`-spec`、校验和与 Toolbox 元数据未复刻。省略变量初值时，在 `.cfg` 中为生成的 `defaultInitValue` 指定模型值。过程调用和打印分别需要源模块引入 `Sequences` 和 `TLC`。本机及浏览器检验器会求值 `print` 的表达式，打印输出由 Java TLC 实现。生成代码使用的 TLA+ 表达式仍受本节所列模型检验边界约束。 [PlusCal C-syntax 用户手册](https://lamport.azurewebsites.net/tla/c-manual.pdf) · [P-syntax 用户手册](https://lamport.azurewebsites.net/tla/p-manual.pdf)
 
 ## 3. PlusCal 端到端对拍
@@ -511,7 +560,7 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 
 ### CI 分片
 
-省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 660 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单。T20 的 10 组追加在原 589 组之后，两个区段内各自先排完整图组，再排其余组，各组内忽略 `upstream/` 前缀按名称排序，同名按完整 ID 排序，连续轮询分配。PlusCal 按 ID 排序轮询，两个套件数量均为奇数时，将最后一组 PlusCal 分给 TLA+ 较少的一片。第一片 300 组 TLA+（148 组完整图，含 T18 10 组 / 7 图）与 30 组 PlusCal，第二片 299 组 TLA+（148 组完整图，含 T18 10 组 / 7 图）与 31 组 PlusCal，每片合计 330 组。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。
+省略 `--shard` 时，`python demo/verify_tlc.py` 单次运行全部 674 组并保留原输出路径。CI 的 `tlc-oracle-1` 和 `tlc-oracle-2` 分别使用 `--shard 1/2`、`--shard 2/2`。先核对完整清单。T20 的 10 组和 T21 的 14 组依次追加在原 589 组之后，三个区段内各自先排完整图组，再排其余组，各组内忽略 `upstream/` 前缀按名称排序，同名按完整 ID 排序，连续轮询分配。PlusCal 按 ID 排序轮询，两个套件数量均为奇数时，将最后一组 PlusCal 分给 TLA+ 较少的一片。第一片 307 组 TLA+（154 组完整图，含 T18 10 组 / 7 图）与 30 组 PlusCal，第二片 306 组 TLA+（154 组完整图，含 T18 10 组 / 7 图）与 31 组 PlusCal，每片合计 337 组。运行结束后按分片清单核对结果，漏项、额外项和重复项都会失败。两路报告分别写入 `demo/out/shard-1-of-2/` 和 `demo/out/shard-2-of-2/`。`verify` 仍要求整个矩阵成功。
 
 <a id="t19"></a>
 ## T19 活性性能实测
@@ -711,9 +760,9 @@ python demo/benchmark_liveness.py --baseline-bin $env:T16_BIN --moon-bin _build/
 
 精化动作在同一条边上反复求值相同记录投影。现在每个变量在当前态和后继态各保留一个投影，记录行、键数组身份与字段名都匹配才复用。复合表达式求后继值时也检查槽位数组身份，嵌套 `ENABLED` 切换后继后回退。缓存随单条边的求值结束而释放。单独复用后继在整组上未显示稳定收益，组合改动主要改善精化。仅不变量的读数反而升高，不能据此声称 BFS 提速。开发期消融与下面的独立矩阵分开计量。
 
-### T20 同机活性基准
+### T20 同机活性基准（历史数据）
 
-Windows 11（26200），Intel Core Ultra 9 275HX，24 个逻辑处理器，Moon 0.1.20261218，moonc v1.0.0-rc3+59b6157b9，OpenJDK 17.0.10，官方 Java TLC v1.7.4。T19 取 `aa221f0`，T20 取验真回执中 `commit` 指向的源码，均为单线程 Native release，关闭图导出。TLC 分别传入 `-workers 1` 和 `-workers 4`，每次核对 TLC 报告的 worker 数。前八项同场比较四端，新增两项只比较 T20 和两种 TLC 设置。
+Windows 11（26200），Intel Core Ultra 9 275HX，24 个逻辑处理器，Moon 0.1.20261218，moonc v1.0.0-rc3+59b6157b9，OpenJDK 17.0.10，官方 Java TLC v1.7.4。T19 取 `aa221f0`，T20 取历史回执对应的 `7acb0c1`，均为单线程 Native release，关闭图导出。TLC 分别传入 `-workers 1` 和 `-workers 4`，每次核对 TLC 报告的 worker 数。前八项同场比较四端，新增两项只比较 T20 和两种 TLC 设置。
 
 每项串行跑 5 轮，逐轮轮换起始引擎，共 190 个冷进程。每格为含启动开销的墙钟毫秒 / Windows 峰值工作集 MiB，各自取中位数。末两列为 TLC 耗时除以 T20 耗时。各次判定、唯一态、生成态、深度和见证指标均通过核对，MCChangRoberts 均报告 `Termination`，长度 6、锚点 6，其余 9 项均通过。
 
@@ -736,11 +785,13 @@ T20 在九项上快于两种 TLC 设置。EnvironmentController.Immediate 上，
 
 ### 复核步骤
 
-[验真回执](verification-receipt.json)记录源码提交、工具版本、上游版本、对拍结果和实测中位数。准备 Python 3.11+、MoonBit、Native 编译器、JDK 17 和[固定 ZIP](../demo/specs/upstream/README.md)。在干净检出目录依次运行，基准期间停止其他验证进程。
+[验真回执](verification-receipt.json)记录源码提交、工具版本、上游版本、对拍结果和实测中位数。准备 Python 3.11+、MoonBit、Native 编译器、JDK 17 和[固定 ZIP](../demo/specs/upstream/README.md)，并按[工业规约清单](../demo/specs/industrial/README.md)缓存四个 ZIP。在干净检出目录依次运行，基准期间停止其他验证进程。
 
 ```powershell
 python demo/audit_upstream.py demo/.tlc-cache/Examples-efba04f0a2b0bafea3959d7564c0a3d4019b1cea.zip
 python demo/verify_tlc.py
+python demo/verify_diagnostics.py
+python demo/benchmark_liveness.py --industrial --tlc-workers 1,4 --repeats 5 --save-results
 python demo/benchmark_liveness.py --extended --tlc-workers 1,4 --repeats 5 --save-results
 python demo/generate_verification_receipt.py --compare
 ```

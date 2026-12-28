@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import tempfile
 
+from oracle_manifest import INDUSTRIAL_DIR, T21, state_limit
+from verification_evidence import digest
 from verify_pcal import pluscal_cases, strip_pluscal_translation
 from verify_tlc import (
     OUT_DIR, UPSTREAM_DIR, find_moon_tla_bin, normalize_moon_verdict, oracle_cases, run_moon_tla,
@@ -15,7 +17,7 @@ from verify_tlc import (
 
 def models(binary, directory):
     for name, tla, cfg, _ in oracle_cases():
-        limit = 400_000 if name == "upstream/SimpleRegular" else None
+        limit = state_limit(name)
         yield name, tla, cfg, False, limit
     for entry, algorithm, configs in pluscal_cases(UPSTREAM_DIR):
         source = UPSTREAM_DIR / entry
@@ -93,7 +95,7 @@ def main():
             else:
                 assert not mapped, (name, "unexpected source map on plain TLA+")
             verdict = normalize_moon_verdict(plain)
-            if name.startswith(("upstream/", "pluscal/")):
+            if name.startswith(("upstream/", "pluscal/", "industrial/")):
                 diagnostics = lint(binary, tla, cfg, pluscal)
                 rows.append({"name": name, "verdict": verdict, "diagnostics": diagnostics})
                 for diag in diagnostics:
@@ -102,7 +104,23 @@ def main():
             print(f"COVERAGE_OK {name}")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUT_DIR / "diagnostics-results.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
-    normal = [row for row in rows if row["verdict"] == "OK"]
+    industrial = [row for row in rows if row["name"] in T21]
+    assert {r["name"] for r in industrial} == T21.keys()
+    for row in industrial:
+        assert row["verdict"] == T21[row["name"]][0], row
+    # Also lint the archived two-key configuration and its library directly.
+    root = INDUSTRIAL_DIR / "pingcap/ResolvedTS"
+    archive = lint(binary, root / "MC.tla", root / "MC.cfg")
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = Path(tmp) / "Library.cfg"
+        cfg.write_text("CONSTANT RM = {k1}\nSPECIFICATION RTSpec\n", encoding="utf-8")
+        library = lint(binary, root / "ResolvedTS.tla", cfg)
+    scan = dict(binary_sha256=digest(binary), cases=industrial, archived=archive, library=library)
+    (OUT_DIR / "industrial-lint.json").write_text(json.dumps(scan, indent=2), encoding="utf-8")
+    print(f"Industrial lint: {len(industrial)} cases, "
+          f"{sum(len(r['diagnostics']) for r in industrial)} diagnostics, "
+          f"{len(archive)} archived, {len(library)} library")
+    normal = [row for row in rows if row["verdict"] == "OK" and row["name"] not in T21]
     print(f"Lint: {len(normal)} upstream success cases; "
           f"{sum(bool(row['diagnostics']) for row in normal)} with diagnostics; "
           f"{dict(Counter(d['code'] for row in normal for d in row['diagnostics']))}")

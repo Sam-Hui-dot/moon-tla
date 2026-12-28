@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from zipfile import ZipFile
 
+from oracle_manifest import INDUSTRIAL_DIR, industrial_cases
 from verification_evidence import digest, inputs
 
 REVISION = "efba04f0a2b0bafea3959d7564c0a3d4019b1cea"
@@ -49,7 +50,7 @@ def audit_licenses():
     vouchers, bundled, holders = set(), set(), set()
     scanned = 0
     for path in sorted(SPECS.rglob("*")):
-        if not path.is_file():
+        if INDUSTRIAL_DIR in path.parents or not path.is_file():
             continue
         scanned += 1
         header = path.read_bytes().decode("utf-8-sig", errors="replace")
@@ -103,6 +104,78 @@ def audit_licenses():
         "tlapm_license": "_libraries/LICENSE-tlapm",
         "bundled_references": sorted(p.relative_to(UPSTREAM).as_posix() for p in bundled),
     }
+
+
+INDUSTRIAL_MANIFEST = ROOT / "demo/industrial_sources.json"
+PINS = {
+    "pingcap": ("pingcap/tla-plus", "da5121c0e04e930360ca9a6efd4c84bc8ce2c0b9", "Apache-2.0"),
+    "bookkeeper": ("vanlightly/bookkeeper-tlaplus", "fe199dc717b5723f5308aca74eda6ab3b03917e5", "MIT"),
+    "kafka": ("vanlightly/kafka-tlaplus", "3950008779f5fcc2b35669de2507238422cfeed0", "MIT"),
+    "cosmos": ("Azure/azure-cosmos-tla", "a8357c9c0a8d0ed710c68a64bc3a9ed0dc860a8a", "MIT"),
+}
+
+
+def check_industrial_manifest(data):
+    if data.keys() != PINS.keys():
+        raise ValueError("industrial repository inventory differs")
+    notices = [(ROOT / path).read_text(encoding="utf-8")
+               for path in ("NOTICE", "docs/NOTICE", "THIRD_PARTY_NOTICES.md")]
+    if (ROOT / "demo/.moonignore").read_text(encoding="utf-8").splitlines()[-1] != "*":
+        raise ValueError("demo must stay excluded from Mooncakes")
+    for key, (repo, sha, license_id) in PINS.items():
+        row = data[key]
+        if (row["repository"], row["commit"], row["license"]) != (repo, sha, license_id):
+            raise ValueError(f"industrial pin mismatch: {key}")
+        for token in (f"{repo} @ {sha}", f"{license_id}   demo/specs/industrial/{key}/LICENSE",
+                      row["attribution"]):
+            if not token or any(token not in text for text in notices):
+                raise ValueError(f"industrial attribution missing: {key} {token}")
+        for relative, spec in row["files"].items():
+            path = INDUSTRIAL_DIR / key / relative
+            if not path.resolve().is_relative_to((INDUSTRIAL_DIR / key).resolve()) or digest(path) != spec["sha256"]:
+                raise ValueError(f"industrial SHA-256 mismatch: {path}")
+
+
+def audit_industrial():
+    from collections import Counter
+    data = json.loads(INDUSTRIAL_MANIFEST.read_text(encoding="utf-8"))
+    check_industrial_manifest(data)
+    readme = INDUSTRIAL_DIR / "README.md"
+    expected = {readme}
+    counts = Counter()
+    for key, (repo, sha, license_id) in PINS.items():
+        row = data[key]
+        archive = DEFAULT_ARCHIVE.parent / f"{sha[:12]}.zip"
+        if not archive.is_file():
+            raise FileNotFoundError(f"Save https://codeload.github.com/{repo}/zip/{sha} as {archive}")
+        with ZipFile(archive) as source:
+            if source.comment != sha.encode():
+                raise ValueError(f"industrial git archive revision differs: {key}")
+            prefix = source.namelist()[0]
+            if "LICENSE" not in row["files"]:
+                raise ValueError(f"missing industrial license: {key}")
+            license_text = source.read(prefix + "LICENSE").decode("utf-8")
+            if license_id == "MIT" and row["attribution"] not in license_text:
+                raise ValueError(f"copyright differs: {key}")
+            for relative, spec in row["files"].items():
+                path = INDUSTRIAL_DIR / key / relative
+                expected.add(path)
+                if spec["origin"] == "upstream":
+                    if path.read_bytes() != source.read(prefix + relative):
+                        raise ValueError(f"industrial upstream bytes differ: {path}")
+                elif spec["origin"] != "local" or not path.match("Bounded*.cfg"):
+                    raise ValueError(f"invalid local industrial file: {path}")
+                counts[spec["origin"] + (path.suffix or ".license")] += 1
+    actual = {p for p in INDUSTRIAL_DIR.rglob("*") if p.is_file()}
+    if actual != expected or counts != {"upstream.tla": 8, "upstream.cfg": 8,
+                                        "upstream.license": 4, "local.cfg": 7}:
+        raise ValueError(f"industrial inventory differs: {actual ^ expected} {counts}")
+    scheduled = {cfg for _, _, cfg, _ in industrial_cases()}
+    if scheduled != set(INDUSTRIAL_DIR.rglob("*.cfg")) - {INDUSTRIAL_DIR / "pingcap/ResolvedTS/MC.cfg"}:
+        raise ValueError("industrial scheduling inventory differs")
+    print("Industrial audit:", dict(counts))
+    return dict(sources=data, counts=dict(counts), readme_sha256=digest(readme),
+                manifest_sha256=digest(INDUSTRIAL_MANIFEST))
 
 
 def audit(archive_path):
@@ -167,7 +240,7 @@ def audit(archive_path):
     }:
         raise ValueError("Reconcile counts with upstream/README.md and THIRD_PARTY_NOTICES.md")
 
-    return {"revision": REVISION, "archive_sha256": digest(archive_path),
+    return {"industrial": audit_industrial(), "revision": REVISION, "archive_sha256": digest(archive_path),
             "inputs_sha256": inputs(), "counts": counts, "licenses": licenses,
             "notices": {name: digest(ROOT / name) for name in
                         ("NOTICE", "docs/NOTICE", "THIRD_PARTY_NOTICES.md")}}

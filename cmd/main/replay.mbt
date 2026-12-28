@@ -37,21 +37,24 @@ async fn cmd_replay(args : Array[String]) -> Int32 {
   guard format == "text" || format == "json" || format == "svg" else {
     raise @moon-tla.TlaError::InvalidInput("unsupported --format: \{format}")
   }
-  let module_ = load_tla_with_modules(args[1], pluscal~)
-  let config = match cfg_path {
-    Some(cfg) => @moon-tla.parse_cfg(read_text(cfg))
-    None => @moon-tla.default_config()
+  let source = read_text(args[1])
+  let cfg_source = match cfg_path {
+    Some(cfg) => read_text(cfg)
+    None => ""
   }
-  let config = if pluscal &&
-    config.specification is None &&
-    config.init is None &&
-    config.next is None {
-    { ..config, specification: Some("Spec"), }
-  } else {
-    config
-  }
-  let trace = @moon-tla.parse_trace_itf_json(read_text(path))
-  let report = @moon-tla.validate_trace(module_, trace, config~, allow_stutter~)
+  let tla = if pluscal { @moon-tla.translate_pluscal(source) } else { source }
+  let (_, extra_module_sources) = load_module_dependencies(
+    @moon-tla.parse_modules(tla),
+    args[1],
+  )
+  let report = @moon-tla.validate_trace_sources(
+    source,
+    read_text(path),
+    cfg_source~,
+    pluscal~,
+    extra_module_sources~,
+    allow_stutter~,
+  )
   let output = match format {
     "json" => @json.ToJson::to_json(report).stringify()
     "svg" => @moon-tla.render_trace_validation_svg(report)

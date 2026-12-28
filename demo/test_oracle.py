@@ -28,9 +28,9 @@ class OracleCoverageTest(unittest.TestCase):
         self.assertEqual(full, inventory((1, 1)))
         left, right = [inventory(verify_tlc.parse_shard(part)) for part in ("1/2", "2/2")]
         self.assertEqual({group: len(ids) for group, ids in full.items()},
-                         {"tla": 599, "graphs": 296, "pluscal": 61})
+                         {"tla": 613, "graphs": 308, "pluscal": 61})
         self.assertEqual([len(part["tla"]) + len(part["pluscal"]) for part in (left, right)],
-                         [330, 330])
+                         [337, 337])
         self.assertEqual(len(set(verify_tlc.UPSTREAM_MODELS)), 113)
         self.assertEqual(len(verify_tlc.T16_GRAPH_CASES), 35)
         self.assertTrue(verify_tlc.T16_GRAPH_CASES <= set(full["graphs"]))
@@ -69,6 +69,23 @@ class OracleCoverageTest(unittest.TestCase):
                 self.assertEqual(Counter(left[group] + right[group]), Counter(names))
                 for index, subset in enumerate((left, right), 1):
                     verify_tlc.require_cases(group, subset[group], (index, 2))
+
+    def test_industrial_inventory_and_frozen_base(self):
+        cases = verify_tlc.oracle_cases()
+        industrial = [(n, t, c) for n, t, c, strict in cases if n.startswith("industrial/") and strict]
+        self.assertEqual({n for n, _, _ in industrial}, set(verify_tlc.T21))
+        self.assertEqual(len(industrial), 14)
+        self.assertEqual(len(cases) - len(industrial), 599)
+        self.assertEqual(sum(verify_tlc.compare_graph(n, t) for n, t, *_ in cases
+                             if n not in verify_tlc.T21), 296)
+        for n, tla, cfg in industrial:
+            self.assertTrue(tla.is_file() and cfg.is_file())
+            if verify_tlc.T21[n][1] <= 5000:
+                self.assertTrue(verify_tlc.compare_graph(n, tla))
+            self.assertEqual(n in verify_tlc.T21_COMPLETIONS, bool(verify_tlc.T21[n][4]))
+        for part in [(1, 2), (2, 2)]:
+            self.assertEqual(len(verify_tlc.case_ids("graphs", part) & verify_tlc.T21.keys()), 6)
+            self.assertEqual(len(verify_tlc.case_ids("tla", part) & verify_tlc.T21.keys()), 7)
 
     def test_safety_pairs_only_toggle_symmetry(self):
         with tempfile.TemporaryDirectory() as tmp:

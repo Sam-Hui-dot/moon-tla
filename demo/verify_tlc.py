@@ -8,12 +8,13 @@ import sys
 import tempfile
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
 from pathlib import Path
 
-from oracle_manifest import T20, case_ids, require_cases
+from oracle_manifest import T20, T21, T21_COMPLETIONS, case_ids, industrial_cases, require_cases, state_limit
 from verification_evidence import digest, environment
-from verify_graph import value_key, verify_graph
+from verify_graph import valuation, value_key, verify_graph
 from verify_pcal import pluscal_report, verify_pluscal
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -274,6 +275,8 @@ T11_GRAPH_CASES = {
 
 
 def compare_graph(name, tla):
+    if name in T21:
+        return T21[name][-1] is not None
     return ((tla.parent.parent == UPSTREAM_DIR and tla.stem in T4_MODELS + T14_MODELS + T15_MODELS)
             or name in T7_GRAPH_CASES | T8_GRAPH_CASES | T11_GRAPH_CASES
             | T12_GRAPH_CASES | T13_GRAPH_CASES | T15_GRAPH_CASES | T16_GRAPH_CASES
@@ -300,6 +303,7 @@ def oracle_cases(shard=None):
 
 
 def discover_cases():
+    yield from industrial_cases()
     for name in SPEC_ORDER:
         tla = SPECS_DIR / f"{name}.tla"
         yield name, tla, tla.with_suffix(".cfg"), name == "BoundedView"
@@ -350,6 +354,76 @@ def ensure_tlc_jar(custom_path: str | None) -> Path:
             if attempt == 3:
                 raise
             time.sleep(2)
+
+
+def itf_filename(name):
+    return name.replace("/", "-") + ".itf.json"
+
+
+def replay_industrial(binary, tla, cfg, itf, name):
+    verdict, _, _, _, length, _, _ = T21[name]
+    command = [binary, "replay", tla, "--trace", itf, "--format", "json", "--cfg"]
+    def run(config, code):
+        proc = subprocess.run([*command, config], capture_output=True, encoding="utf-8")
+        if proc.returncode != code:
+            raise AssertionError(f"{name} replay: {proc.stdout[-500:]} {proc.stderr}")
+        return json.loads(proc.stdout)
+
+    replay = run(cfg, int(verdict.startswith("INVARIANT:")))
+    if verdict.startswith("INVARIANT:"):
+        invariant = verdict.split(":")[1]
+        failure = replay["failure"]
+        if (failure["step"], failure["reason"]) != (length - 1, f"INVARIANT {invariant} is false"):
+            raise AssertionError(f"{name} wrong failing observation: {failure}")
+        # Replay every transition, retaining all the other invariants.
+        source, count = re.subn(rf"(?m)^INVARIANT[ \t]+{re.escape(invariant)}[ \t]*$", "",
+                                cfg.read_text(encoding="utf-8"))
+        if count != 1:
+            raise AssertionError(f"{name} expected one standalone invariant")
+        with tempfile.TemporaryDirectory() as tmp:
+            reduced = Path(tmp) / "Path.cfg"
+            reduced.write_text(source, encoding="utf-8")
+            replay = run(reduced, 0)
+    if not replay["valid"] or replay["projected"] or len(replay["steps"]) != length:
+        raise AssertionError(f"{name} incomplete ITF replay")
+    return [tuple(sorted((v["name"], value_key(v["value"])) for v in step["bindings"]))
+            for step in replay["steps"]]
+
+
+def complete_and_replay(binary, jar, tla, cfg, name, out, native, java):
+    """Compare the full relation beyond safety stops, then check both paths on it."""
+    itf = out / itf_filename(name)
+    subprocess.run([binary, "check", tla, "--cfg", cfg, "--format", "itf", "--out", itf,
+                    "--exit-zero"], check=True)
+    path = replay_industrial(binary, tla, cfg, itf, name)
+    blocks = re.findall(r"^State (\d+): <[^\n]+>\n(.*?)(?=\n\n)", java["raw"], re.M | re.S)
+    if [int(i) for i, _ in blocks] != list(range(1, len(path) + 1)):
+        raise AssertionError(f"{name} missing TLC states")
+    java_path = [valuation(block) for _, block in blocks]
+    moon_path = [tuple(sorted((b["name"], value_key(b["value"])) for b in step["bindings"]))
+                 for step in native["trace"]]
+    if path != moon_path or path[-1] != java_path[-1]:
+        raise AssertionError(f"{name} ITF path or TLC endpoint differs")
+    with tempfile.TemporaryDirectory() as tmp:
+        full, dot = Path(tmp) / "Full.cfg", Path(tmp) / "full.dot"
+        source = re.sub(r"(?m)^INVARIANT[ \t]+\w+[ \t]*$", "", cfg.read_text(encoding="utf-8"))
+        full.write_text(source + "\nCHECK_DEADLOCK FALSE\n", encoding="utf-8")
+        counts = T21_COMPLETIONS[name]
+        checked, _ = run_moon_tla(binary, tla, full, graph_nodes=counts[0])
+        reference, ms = run_java_tlc(jar, tla, full, graph_path=dot)
+        for r, verdict in ((reference, reference["verdict"]), (checked, normalize_moon_verdict(checked))):
+            if verdict != "OK" or (r["distinct_states"], r["states_generated"], r["diameter"]) != counts:
+                raise AssertionError(f"{name} incomplete exhaustive search")
+        graph = verify_graph(checked, dot, name)
+        nodes = {n["id"]: valuation(n["detail"]) for n in checked["graph_nodes"]}
+        starts = {nodes[n["id"]] for n in checked["graph_nodes"] if n["is_init"]}
+        edges = {(nodes[e["from"]], nodes[e["to"]]) for e in checked["graph_edges"]}
+        for trace in (path, java_path):
+            if trace[0] not in starts or not set(zip(trace, trace[1:])) <= edges:
+                raise AssertionError(f"{name} illegal path")
+        if java["verdict"] == "DEADLOCK" and any(a == path[-1] for a, _ in edges):
+            raise AssertionError(f"{name} deadlock has successor")
+        return graph, ms, digest(itf)
 
 
 def witness_filename(name: str) -> str:
@@ -604,10 +678,13 @@ def verify_results(rows, pcal_rows, shard=None):
 def main() -> None:
     parser = argparse.ArgumentParser(description="Differential oracle against official Java TLC v1.7.4")
     parser.add_argument("--tlc-jar", default=None, help="Path to pre-downloaded tla2tools.jar")
+    parser.add_argument("--jobs", type=int, default=1, help="concurrent independent models (default serial)")
     parser.add_argument("--pluscal-only", action="store_true", help="Run only the PlusCal translation oracle")
     parser.add_argument("--shard", type=parse_shard, metavar="INDEX/TOTAL",
                         help="Run a 1-based round-robin partition of each selected suite")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
     shard = args.shard
     out = OUT_DIR
     if shard:
@@ -628,7 +705,7 @@ def main() -> None:
         evidence.unlink(missing_ok=True)
     start = environment(bin_path, jar)
     pcal_rows = verify_pluscal(
-        bin_path, jar, UPSTREAM_DIR, shard=shard,
+        bin_path, jar, UPSTREAM_DIR, shard=shard, jobs=args.jobs,
         run_java=run_java_tlc, run_moon=run_moon_tla, normalize_moon=normalize_moon_verdict,
     )
     if args.pluscal_only:
@@ -640,14 +717,19 @@ def main() -> None:
     if args.pluscal_only:
         return
 
-    rows = []
-    total_moon_ms = 0.0
-    total_tlc_ms = 0.0
-
-    for name, tla, cfg, strict_witness in cases:
-        # The verbatim eight-process SimpleRegular configuration exceeds the CLI default.
-        max_states = 400000 if tla.stem == "SimpleRegular" and cfg.stem == "SimpleRegular" else None
-        if compare_graph(name, tla):
+    def verify_case(case):
+        name, tla, cfg, strict_witness = case
+        max_states = state_limit(name)
+        evidence = {}
+        if name in T21_COMPLETIONS:
+            m_res, m_ms = run_moon_tla(bin_path, tla, cfg, graph_nodes=0)
+            t_res, t_ms = run_java_tlc(jar, tla, cfg)
+            graph, extra_ms, itf_hash = complete_and_replay(
+                bin_path, jar, tla, cfg, name, out, m_res, t_res)
+            evidence = {"completion": T21_COMPLETIONS[name], "itf_sha256": itf_hash,
+                        "completion_tlc_ms": extra_ms}
+            print(f"GRAPH_ITF_OK {name} {graph}")
+        elif compare_graph(name, tla):
             # Run ordinary search for timing, then export both complete graphs.
             m_res, m_ms = run_moon_tla(bin_path, tla, cfg, graph_nodes=0)
             with tempfile.TemporaryDirectory(prefix="tlc_graph_") as tmp:
@@ -752,51 +834,58 @@ def main() -> None:
                 )
             parity_note = f"exact shortest trace={m_trace} states"
 
-        if name in T20:
+        if name in T20 or name in T21:
+            expected = (T21 if name in T21 else T20)[name]
             observed = (m_verdict, m_distinct, m_res["states_generated"], m_diam,
                         m_witness, m_res.get("lasso_loop_start"), graph and graph["edges"])
-            if observed != T20[name]:
-                raise AssertionError(f"{name}: expected {T20[name]}, got {observed}")
+            if observed != expected:
+                raise AssertionError(f"{name}: expected {expected}, got {observed}")
             if m_res.get("lasso_loop_start") is not None:
                 trace = m_res["trace"]
                 if trace[m_res["lasso_loop_start"] - 1]["state_id"] != trace[-1]["state_id"]:
                     raise AssertionError(f"{name}: unclosed lasso")
-            if m_witness:
+            if m_witness and name in T20:
                 (out / witness_filename(name)).write_text(json.dumps({
                     "name": name, "native": m_res["trace"],
                     "tlc": t_res["raw"].split("State 1:", 1)[-1].split("Progress(", 1)[0],
                 }, indent=2), encoding="utf-8")
 
-        total_moon_ms += m_ms
-        total_tlc_ms += t_ms
         speedup = t_ms / m_ms if m_ms > 0 else 0.0
-        rows.append(
-            {
-                "name": name,
-                "verdict": m_verdict,
-                "tlc_verdict": t_verdict,
-                "moon_distinct": m_distinct,
-                "tlc_distinct": t_distinct,
-                "moon_generated": m_res["states_generated"],
-                "tlc_generated": t_res["states_generated"],
-                "moon_diam": m_diam,
-                "tlc_diam": t_diam,
-                "trace_len": m_trace,
-                "moon_witness_states": m_witness,
-                "tlc_trace_len": t_trace,
-                "moon_loop_start": m_res.get("lasso_loop_start"),
-                "tlc_loop_start": t_res["loop_start"],
-                "moon_ms": m_ms,
-                "tlc_ms": t_ms,
-                "speedup": speedup,
-                "parity_note": parity_note,
-                "graph": graph,
-            }
-        )
+        row = {
+            **evidence, "name": name,
+            "verdict": m_verdict,
+            "tlc_verdict": t_verdict,
+            "moon_distinct": m_distinct,
+            "tlc_distinct": t_distinct,
+            "moon_generated": m_res["states_generated"],
+            "tlc_generated": t_res["states_generated"],
+            "moon_diam": m_diam,
+            "tlc_diam": t_diam,
+            "trace_len": m_trace,
+            "moon_witness_states": m_witness,
+            "tlc_trace_len": t_trace,
+            "moon_loop_start": m_res.get("lasso_loop_start"),
+            "tlc_loop_start": t_res["loop_start"],
+            "moon_ms": m_ms,
+            "tlc_ms": t_ms,
+            "speedup": speedup,
+            "parity_note": parity_note,
+            "graph": graph,
+        }
         print(
             f"ORACLE_OK {name:20s} verdict={m_verdict:26s} {parity_note:32s} "
             f"moon={m_ms:6.1f}ms vs TLC={t_ms:7.1f}ms ({speedup:5.1f}x)"
         )
+
+        return row
+
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        rows = list(pool.map(verify_case, cases))
+    total_moon_ms = sum(r["moon_ms"] for r in rows)
+    total_tlc_ms = sum(r["tlc_ms"] for r in rows)
+    industrial_ms = sum(r["tlc_ms"] + r.get("completion_tlc_ms", 0)
+                        for r in rows if r["name"] in T21)
+    print(f"Industrial Java time including exhaustive reruns: {industrial_ms:.1f} ms")
 
     # Only the shard containing the demo exports its showcase SVGs.
     if any(row["name"] == "RaftSplitBrainBuggy" for row in rows):
@@ -827,6 +916,7 @@ def main() -> None:
         f"Passed {len(rows)} TLA+ and {len(pcal_rows)} PlusCal configurations.",
         "",
         f"Verified **{len(rows)}/{len(rows)}** model configurations against official `tlaplus/tlaplus v1.7.4` (single worker). All TLA+ verdicts and search counters matched. Safety failures stop exploration at the first violation.",
+        f"{args.jobs} concurrent model slot(s). Timings are diagnostic only.",
         *notes,
         "",
         f"**{exact} exact matches** including PlusCal, with {len(supplemental)} additional counterexample "

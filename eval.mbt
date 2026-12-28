@@ -1413,10 +1413,19 @@ fn visit_init_domain(
     raise EvalError("maximum domain recursion depth (256) exceeded")
   }
   match expr {
-    Ident(name) if !ctx.locals.contains(name) &&
-      !ctx.consts.contains(name) &&
-      !ctx.var_index.contains(name) =>
-      if ctx.lookup_op(name) is Some(op) && op.params.is_empty() {
+    Ident(name) if !ctx.locals.contains(name) && !ctx.var_index.contains(name) =>
+      if ctx.lookup_op(name) is Some(op) &&
+        op.params.is_empty() &&
+        // A cached constant definition has already lost its enumeration
+        // order. Only recover literal order when the configured value agrees.
+        (
+          !ctx.consts.contains(name) ||
+          (
+            op.body is SetEnum(items) &&
+            items.all(item => item is StrLit(_)) &&
+            ctx.consts.get(name) == Some(eval_expr(ctx, op.body))
+          )
+        ) {
         return visit_init_domain(
           { ..ctx, depth: ctx.depth + 1, },
           op.body,
@@ -1424,6 +1433,21 @@ fn visit_init_domain(
           emit,
         )
       }
+    // TLC orders strings by intern ID. For fresh string literals their
+    // first occurrence is the declaration order, not lexical order. Preserve
+    // that order only while generating Init, never in canonical set values.
+    SetEnum(items) if items.all(item => item is StrLit(_)) => {
+      let seen : Set[String] = Set([])
+      for item in items {
+        if item is StrLit(s) && !seen.contains(s) {
+          seen.insert(s)
+          if !emit(Str(s)) {
+            return false
+          }
+        }
+      }
+      return true
+    }
     Bin(Range, lo, hi) => {
       let mut n = expect_int(eval_expr(ctx, lo), "interval lower bound")
       let end = expect_int(eval_expr(ctx, hi), "interval upper bound")

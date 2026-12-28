@@ -46,3 +46,17 @@ The upstream conformance tree contains 230 TLA+ files, including 216 Examples so
 
 - The `Functions`, `Folds`, `BagsExt`, `SequencesExt` and `FiniteSetsExt` modules come from [tlaplus/CommunityModules at debd73d](https://github.com/tlaplus/CommunityModules/tree/debd73dfc00836b85ce6691ca6a1273c4308f68c/modules). The [MIT license](demo/specs/upstream/_libraries/LICENSE-CommunityModules) and original source headers are preserved.
 - The `TLAPS`, `FiniteSetTheorems`, `WellFoundedInduction` and `NaturalsInduction` modules used by Java TLC come from [tlaplus/tlapm at a24a388](https://github.com/tlaplus/tlapm/tree/a24a3881daff16863f73c81caffcbaf097446ea4/library). Copyright (c) 2008 INRIA and Microsoft Corporation. Copyright (c) 2023 Linux Foundation. The [redistribution terms](demo/specs/upstream/_libraries/LICENSE-tlapm) and original source headers are preserved.
+
+## 4. Industrial verification fixtures
+
+[Industrial models](demo/specs/industrial/README.md) are used only for repository verification.
+The [file inventory](demo/industrial_sources.json) records the SHA-256 of each source,
+configuration and license. It distinguishes the seven local `Bounded*.cfg` files
+from the eight upstream configurations. All TLA+ modules retain their original bytes.
+
+| Repository and revision | License and original text | Attribution |
+| --- | --- | --- |
+| [pingcap/tla-plus @ da5121c0e04e930360ca9a6efd4c84bc8ce2c0b9](https://github.com/pingcap/tla-plus/tree/da5121c0e04e930360ca9a6efd4c84bc8ce2c0b9) | [Apache-2.0   demo/specs/industrial/pingcap/LICENSE](demo/specs/industrial/pingcap/LICENSE) | pingcap/tla-plus contributors (no separate copyright line in the selected files) |
+| [vanlightly/kafka-tlaplus @ 3950008779f5fcc2b35669de2507238422cfeed0](https://github.com/vanlightly/kafka-tlaplus/tree/3950008779f5fcc2b35669de2507238422cfeed0) | [MIT   demo/specs/industrial/kafka/LICENSE](demo/specs/industrial/kafka/LICENSE) | Copyright (c) 2022 Jack Vanlightly |
+| [vanlightly/bookkeeper-tlaplus @ fe199dc717b5723f5308aca74eda6ab3b03917e5](https://github.com/vanlightly/bookkeeper-tlaplus/tree/fe199dc717b5723f5308aca74eda6ab3b03917e5) | [MIT   demo/specs/industrial/bookkeeper/LICENSE](demo/specs/industrial/bookkeeper/LICENSE) | Copyright (c) 2021 Jack Vanlightly |
+| [Azure/azure-cosmos-tla @ a8357c9c0a8d0ed710c68a64bc3a9ed0dc860a8a](https://github.com/Azure/azure-cosmos-tla/tree/a8357c9c0a8d0ed710c68a64bc3a9ed0dc860a8a) | [MIT   demo/specs/industrial/cosmos/LICENSE](demo/specs/industrial/cosmos/LICENSE) | Copyright (c) Microsoft Corporation. All rights reserved. |

@@ -598,7 +598,21 @@
     "upstream/nbacc_ray97",
     "upstream/nbacc_ray97.N1",
     "upstream/nbacg_guer01.N1",
-    "upstream/nbacg_guer01.N2"
+    "upstream/nbacg_guer01.N2",
+    "industrial/CosmosEventual",
+    "industrial/CosmosSession",
+    "industrial/CosmosStrong",
+    "industrial/DoubleConversion",
+    "industrial/IndexSmoke",
+    "industrial/KafkaLive",
+    "industrial/KafkaOffload",
+    "industrial/KafkaPair",
+    "industrial/LedgerChaining",
+    "industrial/LegacyPhase",
+    "industrial/MergeHistory",
+    "industrial/MergeLegacy",
+    "industrial/ResolvedTS",
+    "industrial/Rollback"
   ],
   "pluscal": [
     "2PCwithBTM/2PCwithBTM",
@@ -959,6 +973,18 @@
     "upstream/good",
     "upstream/kvstore",
     "upstream/nbacc_ray97.N1",
-    "upstream/nbacg_guer01.N2"
+    "upstream/nbacg_guer01.N2",
+    "industrial/CosmosEventual",
+    "industrial/CosmosSession",
+    "industrial/CosmosStrong",
+    "industrial/DoubleConversion",
+    "industrial/IndexSmoke",
+    "industrial/KafkaLive",
+    "industrial/KafkaPair",
+    "industrial/LegacyPhase",
+    "industrial/MergeHistory",
+    "industrial/MergeLegacy",
+    "industrial/ResolvedTS",
+    "industrial/Rollback"
   ]
 }

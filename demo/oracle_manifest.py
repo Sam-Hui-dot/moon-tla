@@ -22,6 +22,70 @@ T20 = {
 }
 
 
+# Verdict, distinct/generated/depth, witness length, anchor and complete
+# directed edges. A safety prefix is checked separately from the full graph.
+T21 = {
+    "industrial/MergeHistory": ("DEADLOCK", 18, 18, 2, 2, None, 9),
+    "industrial/MergeLegacy": ("INVARIANT:SkippedHistoryRetired", 10, 10, 2, 2, None, 9),
+    "industrial/Rollback": ("DEADLOCK", 77, 117, 15, 14, None, 108),
+    "industrial/DoubleConversion": ("INVARIANT:FirstTransitionStable", 3, 3, 3, 3, None, 140),
+    "industrial/LegacyPhase": ("INVARIANT:CurrentRollbackStartsDeleteOnly", 2, 2, 2, 2, None, 52),
+    "industrial/IndexSmoke": ("OK", 560, 2207, 34, 0, None, 1333),
+    "industrial/ResolvedTS": ("OK", 6092, 19310, 22, 0, None, 10922),
+    "industrial/KafkaLive": ("OK", 7, 17, 7, 0, None, 7),
+    "industrial/KafkaPair": ("OK", 997, 3849, 19, 0, None, 2720),
+    "industrial/KafkaOffload": ("OK", 19489, 101119, 27, 0, None, None),
+    "industrial/LedgerChaining": ("OK", 375963, 2207914, 40, 0, None, None),
+    "industrial/CosmosEventual": ("OK", 623, 623, 34, 0, None, 622),
+    "industrial/CosmosStrong": ("OK", 26, 26, 26, 0, None, 25),
+    "industrial/CosmosSession": ("OK", 26, 26, 26, 0, None, 25),
+}
+
+# Exhaustive search without first-error stopping: distinct/generated/depth.
+T21_COMPLETIONS = {
+    "industrial/MergeHistory": (18, 18, 2),
+    "industrial/MergeLegacy": (18, 18, 2),
+    "industrial/Rollback": (79, 119, 16),
+    "industrial/DoubleConversion": (95, 151, 15),
+    "industrial/LegacyPhase": (41, 57, 12),
+}
+
+INDUSTRIAL_DIR = MANIFEST.parent / "specs/industrial"
+
+
+def industrial_cases():
+    for tag, module, config in (
+        ("MergeHistory", "FastAddIndexMergeHistory", ""),
+        ("MergeLegacy", "FastAddIndexMergeHistory", "LegacyWitness"),
+        ("Rollback", "FastAddIndexRollback", ""),
+        ("DoubleConversion", "FastAddIndexRollback", "DoubleConversionWitness"),
+        ("LegacyPhase", "FastAddIndexRollback", "LegacyPhaseWitness"),
+        ("IndexSmoke", "FastAddIndex", "Smoke"),
+    ):
+        tla = INDUSTRIAL_DIR / "pingcap/DDL" / (module + ".tla")
+        yield "industrial/" + tag, tla, tla.with_name(module + config + ".cfg"), True
+    tla = INDUSTRIAL_DIR / "pingcap/ResolvedTS/MC.tla"
+    yield "industrial/ResolvedTS", tla, tla.with_name("BoundedOneKey.cfg"), True
+    tla = INDUSTRIAL_DIR / "bookkeeper/LedgerChaining.tla"
+    yield "industrial/LedgerChaining", tla, tla.with_suffix(".cfg"), True
+    for prefix, path, configs in (
+        ("Kafka", "kafka/groupprotocol/consumergroup/consumer_group_protocol.tla",
+         ("Live", "Pair", "Offload")),
+        ("Cosmos", "cosmos/scenario1/swscop.tla", ("Eventual", "Strong", "Session")),
+    ):
+        tla = INDUSTRIAL_DIR / path
+        for tag in configs:
+            yield "industrial/" + prefix + tag, tla, tla.with_name(f"Bounded{tag}.cfg"), True
+
+
+def state_limit(name):
+    if name == "upstream/SimpleRegular":
+        return 400_000
+    if name in T21 and T21[name][1] > 200_000:
+        return T21[name][1] + 1
+    return None
+
+
 def case_ids(group, shard=None):
     entries = Counter(json.loads(MANIFEST.read_text(encoding="utf-8"))[group])
     repeated = sorted(name for name, count in entries.items() if count > 1)
@@ -43,7 +107,7 @@ def case_ids(group, shard=None):
         # Interleave local and upstream models by basename. The full ID
         # breaks ties for examples such as DieHard and TwoPhase.
         # Append the new block to preserve the balanced T13–T19 partitions.
-        ordered.sort(key=lambda name: (name in T20, name not in graphs,
+        ordered.sort(key=lambda name: (name in T21, name in T20, name not in graphs,
                                        name.removeprefix("upstream/"), name))
     elif group == "pluscal":
         # Give the odd final batch to the shard with fewer TLA+ cases.

@@ -2,3 +2,4 @@
 demo/specs/upstream/**/*.tla -text -whitespace
 demo/specs/upstream/**/*.cfg -text -whitespace
 demo/specs/upstream/LICENSE-byihive -text whitespace=cr-at-eol
+demo/specs/industrial/** -text -whitespace

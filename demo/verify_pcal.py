@@ -1,4 +1,5 @@
 """Three-way translation oracle, including the checked-in Java baseline."""
+from concurrent.futures import ThreadPoolExecutor
 import re
 import shutil
 import subprocess
@@ -67,9 +68,10 @@ def compile_pluscal(command: list[str], directory: Path) -> None:
         raise RuntimeError(f"{' '.join(command)} failed:\n{result.stdout}{result.stderr}")
 
 
-def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moon, shard=None):
-    rows = []
-    for entry, algorithm, configs in pluscal_cases(upstream, shard):
+def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moon, shard=None, jobs=1):
+    def batch(case):
+        entry, algorithm, configs = case
+        rows = []
         vendor = upstream / entry
         with tempfile.TemporaryDirectory(prefix="moon-pcal-oracle-") as temporary:
             root = Path(temporary)
@@ -159,6 +161,10 @@ def verify_pluscal(bin_path, jar, upstream, *, run_java, run_moon, normalize_moo
                 )
                 if graph:
                     print(f"PLUSCAL_GRAPH_OK {name} {graph}")
+        return rows
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        rows = [row for group in pool.map(batch, pluscal_cases(upstream, shard)) for row in group]
     require_cases("pluscal", (row["name"] for row in rows), shard)
     return rows
 

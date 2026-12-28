@@ -10,7 +10,7 @@ from statistics import median
 import tempfile
 
 from verification_evidence import digest, environment
-from oracle_manifest import T20
+from oracle_manifest import T20, T21, industrial_cases, state_limit
 from benchmark import PeakMemoryRunner
 from benchmark_matrix import COUNTERS
 from verify_tlc import (
@@ -68,12 +68,27 @@ def workloads(tmp, *, legacy=False, extended=False):
             yield case, tla, tla.with_name(f"{config}.cfg"), T20[case][1:4], None
 
 
+def industrial_workloads():
+    selected = {"IndexSmoke", "ResolvedTS", "KafkaPair", "KafkaOffload", "CosmosEventual", "LedgerChaining"}
+    for name, tla, cfg, _ in industrial_cases():
+        if name.split("/")[1] in selected:
+            yield name, tla, cfg, T21[name][1:4], None
+
+
 def worker_list(value):
     workers = value.split(",")
     if (len(set(workers)) != len(workers)
             or any(not re.fullmatch(r"auto|[1-9][0-9]*", w) for w in workers)):
         raise argparse.ArgumentTypeError("expected distinct positive counts or auto, e.g. 1,4")
     return workers
+
+
+def benchmark_counts_match(actual, reference, *, parallel_industrial):
+    # Parallel TLC can discover a longer path first. The one-worker oracle
+    # and all existing workloads always require the exact reference depth.
+    return (tuple(actual) == tuple(reference) or
+            (parallel_industrial and tuple(actual[:2]) == tuple(reference[:2])
+             and reference[2] < actual[2] <= reference[0]))
 
 
 def measure(engines, jar, repeats, name, tla, cfg, counts, witness, *, workers=None, log=None):
@@ -96,7 +111,9 @@ def measure(engines, jar, repeats, name, tla, cfg, counts, witness, *, workers=N
                 expected = "LIVENESS" if witness else "OK"
                 loop = result["trace_len"], result["loop_start"]
             else:
-                result, _ = run_moon_tla(exe, tla, cfg, runner=runner, graph_nodes=0)
+                limit = state_limit(name)
+                result, _ = run_moon_tla(exe, tla, cfg, runner=runner, graph_nodes=0,
+                                         **({"max_states": limit} if limit else {}))
                 verdict = normalize_moon_verdict(result)
                 expected = f"LIVENESS:{witness[0]}" if witness else "OK"
                 trace = result["trace"]
@@ -106,10 +123,13 @@ def measure(engines, jar, repeats, name, tla, cfg, counts, witness, *, workers=N
                                 or trace[anchor - 1]["state_id"] != trace[-1]["state_id"]):
                     raise AssertionError(f"{context}: unclosed lasso")
             stats = tuple(result[key] for key in COUNTERS)
-            # Pin both engines to the same audited reference on every run.
-            if verdict != expected or stats != counts or loop != (witness[1:] if witness else (0, None)):
+            parallel = name in T21 and label == "TLC-4" and exe is None and workers and workers[label] == "4"
+            if (verdict != expected or not benchmark_counts_match(stats, counts, parallel_industrial=parallel)
+                    or loop != (witness[1:] if witness else (0, None))):
                 raise AssertionError(f"{context}: expected {expected} {counts} {witness}, "
                                      f"got {verdict} {stats} {loop}")
+            if stats != counts:
+                print(f"{context}: parallel depth {stats[2]}, one-worker depth {counts[2]}", flush=True)
             if not all(math.isfinite(v) and v > 0 for v in (runner.wall_ms, runner.peak_mib)):
                 raise AssertionError(f"{context}: invalid wall time or peak RSS")
             samples[label].append((runner.wall_ms, runner.peak_mib))
@@ -140,10 +160,16 @@ def main():
                         help="Compare the original three workloads to --baseline-bin without Java")
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--tlc-workers", type=worker_list, default="1", metavar="1,4")
+    parser.add_argument("--industrial", action="store_true", help="run the T21 industrial matrix")
     parser.add_argument("--extended", action="store_true", help="include T20 protocols")
     parser.add_argument("--save-results", dest="json_out", action="store_const",
                         const=OUT_DIR / "liveness.json", help="save demo/out/liveness.json")
     args = parser.parse_args()
+    if args.industrial:
+        if args.extended or args.baseline_bin or args.native_only:
+            parser.error("--industrial is a separate Native/TLC matrix")
+        if args.json_out:
+            args.json_out = OUT_DIR / "industrial-bench.json"
     if args.native_only and (args.extended or args.json_out or args.tlc_workers != ["1"]):
         parser.error("extended, worker and evidence options require Java")
     if args.repeats < 1:
@@ -165,14 +191,16 @@ def main():
         baseline = digest(args.baseline_bin) if args.baseline_bin else None
         args.json_out.unlink(missing_ok=True)
     ratios = [label for label, _ in engines if label != "Native"]
-    columns = ["Workload", "Verdict", "Distinct", "Generated", "Depth"]
+    columns = ["Workload", "Verdict", "Distinct", "Generated", "Oracle depth"]
     columns += [f"{label} ms / MiB" for label, _ in engines]
     columns += [f"{label} / Native" for label in ratios]
     print(f"Median of {args.repeats} cold processes per cell. Ratios compare wall time.")
     print("| " + " | ".join(columns) + " |")
     print("| --- | --- |" + " ---: |" * (len(columns) - 2))
     with tempfile.TemporaryDirectory(prefix="moon-liveness-") as tmp:
-        for case in workloads(Path(tmp), legacy=args.native_only, extended=args.extended):
+        matrix = (industrial_workloads() if args.industrial else
+                  workloads(Path(tmp), legacy=args.native_only, extended=args.extended))
+        for case in matrix:
             name, _, _, counts, witness = case
             # Baselines may predate the evaluator support needed by the new models.
             active = [(k, v) for k, v in engines if k != "Baseline" or name not in T20]

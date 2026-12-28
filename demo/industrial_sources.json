@@ -1,0 +1,142 @@
+{
+  "pingcap": {
+    "repository": "pingcap/tla-plus",
+    "commit": "da5121c0e04e930360ca9a6efd4c84bc8ce2c0b9",
+    "license": "Apache-2.0",
+    "attribution": "pingcap/tla-plus contributors (no separate copyright line in the selected files)",
+    "files": {
+      "DDL/FastAddIndex.tla": {
+        "origin": "upstream",
+        "sha256": "1a9691d8d90565bc2c909aa5f5f0d3caea95769267be625e9cea86bd8d7e6be3"
+      },
+      "DDL/FastAddIndexMergeHistory.cfg": {
+        "origin": "upstream",
+        "sha256": "2f033531043e72d9856c5e84d80c54a8940b9debcb2b405b81707d1780572261"
+      },
+      "DDL/FastAddIndexMergeHistory.tla": {
+        "origin": "upstream",
+        "sha256": "e5722c87790388a4d3a02b019e4cbec1579709239106a8f3f8e28c363fc8f424"
+      },
+      "DDL/FastAddIndexMergeHistoryLegacyWitness.cfg": {
+        "origin": "upstream",
+        "sha256": "7a09eff7fe2721572e990eac12878c2300f4dd28d5f67d2f0d31d0883048ca2d"
+      },
+      "DDL/FastAddIndexRollback.cfg": {
+        "origin": "upstream",
+        "sha256": "28e2b46cd098a625ef76289addf29104e5afbb8fc1840da234d3967f50ffa7fc"
+      },
+      "DDL/FastAddIndexRollback.tla": {
+        "origin": "upstream",
+        "sha256": "c094d1df8c4dc6b279122dd6646bac809de123a96f655bb4a732dcf06d4f8a4c"
+      },
+      "DDL/FastAddIndexRollbackDoubleConversionWitness.cfg": {
+        "origin": "upstream",
+        "sha256": "1bb2950fa60538a74c1a167f6aaf783e1c22e9e52632fe53eead2b86e14539a5"
+      },
+      "DDL/FastAddIndexRollbackLegacyPhaseWitness.cfg": {
+        "origin": "upstream",
+        "sha256": "9406cbdba850bcb5c3499556bbb85ef51f62c0cb4b17a26ae297f05210b0e0e7"
+      },
+      "DDL/FastAddIndexSmoke.cfg": {
+        "origin": "upstream",
+        "sha256": "eab56080f746d9208284603f7a831db8dade16dbe5f31af5ac253e36b8bbc4ef"
+      },
+      "LICENSE": {
+        "origin": "upstream",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      "ResolvedTS/BoundedOneKey.cfg": {
+        "origin": "local",
+        "sha256": "a7c6365414250d8dbe7369e1cd180969cf0b0536d87dd06370dfd4a8aff3568c"
+      },
+      "ResolvedTS/MC.cfg": {
+        "origin": "upstream",
+        "sha256": "3ef88ab834321c4ba7bdce610b0e2a62f30229e3f83a792cb25f29b845afb700"
+      },
+      "ResolvedTS/MC.tla": {
+        "origin": "upstream",
+        "sha256": "dba4e20d92e6d6d50de2d5cf8a85bb2d08770cd3b0119a06c271b9629360547c"
+      },
+      "ResolvedTS/ResolvedTS.tla": {
+        "origin": "upstream",
+        "sha256": "b3ee306e6d0ebcf9c167af691952aafa15c42b0bcad81cd238fb65607f3aacc8"
+      }
+    }
+  },
+  "kafka": {
+    "repository": "vanlightly/kafka-tlaplus",
+    "commit": "3950008779f5fcc2b35669de2507238422cfeed0",
+    "license": "MIT",
+    "attribution": "Copyright (c) 2022 Jack Vanlightly",
+    "files": {
+      "groupprotocol/consumergroup/BoundedLive.cfg": {
+        "origin": "local",
+        "sha256": "1f3809bd7cc3261d36de32b352c863a217b18e0f0d8eb6c904568991d8f31b63"
+      },
+      "groupprotocol/consumergroup/BoundedOffload.cfg": {
+        "origin": "local",
+        "sha256": "450dac4866f757a246b9aa116f3ac1ee6f1ef2975faee20e3e1a8483668008b9"
+      },
+      "groupprotocol/consumergroup/BoundedPair.cfg": {
+        "origin": "local",
+        "sha256": "695df3e09e111cbd324e4859711e99a338e2e36408f741abb1f4a63b77d0ed1a"
+      },
+      "groupprotocol/consumergroup/consumer_group_protocol.tla": {
+        "origin": "upstream",
+        "sha256": "f92da0dd36473b9f830dbf3a172bc97deb43e39c491dbb48de6d4008ba6341f0"
+      },
+      "LICENSE": {
+        "origin": "upstream",
+        "sha256": "b19eed37047d46b1e3316a9985809dbd4de86a06fc1dc6f8a9ab8d67057db0a7"
+      }
+    }
+  },
+  "bookkeeper": {
+    "repository": "vanlightly/bookkeeper-tlaplus",
+    "commit": "fe199dc717b5723f5308aca74eda6ab3b03917e5",
+    "license": "MIT",
+    "attribution": "Copyright (c) 2021 Jack Vanlightly",
+    "files": {
+      "LedgerChaining.cfg": {
+        "origin": "upstream",
+        "sha256": "ece5d33e6d351f4760667f8a88e85fc2ff0780f381132be2d6d5c8090dc9268a"
+      },
+      "LedgerChaining.tla": {
+        "origin": "upstream",
+        "sha256": "8369cb72363bc83b6bd66a71a2915584d079264e23193fb73e54cbc51d7c60fc"
+      },
+      "LICENSE": {
+        "origin": "upstream",
+        "sha256": "fcd39437b68b60a05b23abdecafb78bdb58f99fac5c29eae0128b0bba016a1d3"
+      }
+    }
+  },
+  "cosmos": {
+    "repository": "Azure/azure-cosmos-tla",
+    "commit": "a8357c9c0a8d0ed710c68a64bc3a9ed0dc860a8a",
+    "license": "MIT",
+    "attribution": "Copyright (c) Microsoft Corporation. All rights reserved.",
+    "files": {
+      "LICENSE": {
+        "origin": "upstream",
+        "sha256": "27ebda9d51f0a56b7e281ccd8230a27236dcb51c05f64b07869ecf6e965d68b0"
+      },
+      "scenario1/BoundedEventual.cfg": {
+        "origin": "local",
+        "sha256": "09d50f84a785e7e974308ec32aeffe8f402863bcc099d9e096ebb6c85c480822"
+      },
+      "scenario1/BoundedSession.cfg": {
+        "origin": "local",
+        "sha256": "31683fdce2a3668c758d24195a788fee851938fb302b2dff65fa9c18a81113d4"
+      },
+      "scenario1/BoundedStrong.cfg": {
+        "origin": "local",
+        "sha256": "3105e37da289e5ebff81d628094768b0cca2a9729465f6b12d8f6f5c0c43d788"
+      },
+      "scenario1/swscop.tla": {
+        "origin": "upstream",
+        "sha256": "5ab6a5c97e5e826b29d87ab090660bbfe05369855baf56dbe74bad8eb7c71584"
+      }
+    }
+  }
+}

@@ -11,13 +11,14 @@ from unittest.mock import patch
 import benchmark_liveness as bench
 import generate_verification_receipt as receipt
 import verification_evidence
-from oracle_manifest import T20
+from oracle_manifest import T20, T21
 
 
-def synthetic_benchmark():
+def synthetic_benchmark(industrial=False):
     samples = {}
     with tempfile.TemporaryDirectory() as tmp:
-        for name, _, _, stats, failure in bench.workloads(Path(tmp), extended=True):
+        matrix = bench.industrial_workloads() if industrial else bench.workloads(Path(tmp), extended=True)
+        for name, _, _, stats, failure in matrix:
             rows = samples[name] = []
             order = ["Native", "TLC-1", "TLC-4"]
             for i in range(5):
@@ -79,7 +80,15 @@ class ReceiptTests(unittest.TestCase):
             with patch.object(receipt, "ROOT", root), patch.object(verification_evidence, "ROOT", root), \
                  patch.object(receipt, "RECEIPT", path), patch.object(receipt, "assemble", report), \
                  patch("sys.argv", ["receipt"]), patch("builtins.print"):
+                with patch("sys.argv", ["receipt", "--staged"]):
+                    receipt.main()
+                with patch("sys.argv", ["receipt", "--check"]):
+                    receipt.main()
+                    git("add", "receipt.json")
+                    with self.assertRaisesRegex(ValueError, "staged tree changed"):
+                        receipt.main()
                 receipt.main()
+                self.assertNotIn("staged_tree", receipt.load(path))
                 self.assertEqual(receipt.load(path)["branch"], "feature")
                 git("add", "receipt.json")
                 git("commit", "-m", "receipt")
@@ -132,6 +141,88 @@ class ReceiptTests(unittest.TestCase):
                     dict(moon_diam=8, tlc_diam=8)):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 receipt.check_tla({**row, **bad})
+
+    def test_industrial_completion_is_not_the_first_error_prefix(self):
+        row = dict(name="industrial/MergeLegacy", verdict="INVARIANT:SkippedHistoryRetired",
+                   tlc_verdict="INVARIANT:SkippedHistoryRetired", moon_distinct=10, tlc_distinct=10,
+                   moon_generated=10, tlc_generated=10, moon_diam=2, tlc_diam=2,
+                   trace_len=2, moon_witness_states=2, tlc_trace_len=2,
+                   moon_loop_start=None, tlc_loop_start=None, completion=[18, 18, 2],
+                   graph=dict(states=18, initial=9, edges=9), itf_sha256="a" * 64)
+        self.assertEqual(receipt.check_tla(row)["distinct"], 10)
+        for bad in (dict(completion=[10, 10, 2]), dict(graph=None), dict(itf_sha256="bad"),
+                    dict(graph=dict(states=18, initial=8, edges=9)), dict(tlc_trace_len=3),
+                    dict(moon_generated=11, tlc_generated=11)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                receipt.check_tla({**row, **bad})
+
+    def test_industrial_benchmark_rotation_and_inventory(self):
+        data = synthetic_benchmark(industrial=True)
+        self.assertEqual(receipt.summarize_bench(data, industrial=True)["processes"], 90)
+        row = data["samples"]["industrial/KafkaOffload"][1]
+        for bad in (dict(workers=4), dict(engine="Native"), dict(counts=[7, 17, 7]),
+                    dict(witness=[1, 1]), dict(ms=-1), dict(peak_mib=math.inf)):
+            copy_data = copy.deepcopy(data)
+            copy_data["samples"]["industrial/KafkaOffload"][1] = {**row, **bad}
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                receipt.summarize_bench(copy_data, industrial=True)
+        del data["samples"]["industrial/KafkaPair"]
+        with self.assertRaises(ValueError):
+            receipt.summarize_bench(data, industrial=True)
+
+    def test_industrial_scan_requires_all_verdicts_and_no_unreviewed_findings(self):
+        env = dict(binary_sha256="a" * 64)
+        cases = [dict(name=n, verdict=r[0], diagnostics=[]) for n, r in T21.items()]
+        scan = dict(**env, cases=cases, archived=[], library=[])
+        receipt.verify_industrial_scan(scan, env)
+        for change in (dict(binary_sha256="x"), dict(cases=cases[:-1]), dict(archived=["new"]),
+                       dict(cases=[{**cases[0], "verdict": "OK"}, *cases[1:]])):
+            with self.assertRaises(ValueError):
+                receipt.verify_industrial_scan({**scan, **change}, env)
+
+    def test_parallel_timing_keeps_observed_depth_and_exact_serial_counts(self):
+        run = synthetic_benchmark(industrial=True)
+        key = "industrial/LedgerChaining"
+        samples = run["samples"][key]
+        samples[2]["counts"][2] += 1
+        summary = receipt.summarize_bench(run, industrial=True)["workloads"][key]
+        self.assertEqual(summary["tlc_4_depths"], [41, 40, 40, 40, 40])
+        self.assertEqual(summary["counts"], [375963, 2207914, 40])
+        for index, field, delta in [(0, 2, 1), (1, 2, 1), (2, 1, 1), (2, 0, -1), (2, 2, -2)]:
+            changed = copy.deepcopy(run)
+            changed["samples"][key][index]["counts"][field] += delta
+            with self.assertRaises(ValueError):
+                receipt.summarize_bench(changed, industrial=True)
+
+    def test_industrial_record_binds_summary_timing_and_replays(self):
+        data = synthetic_benchmark(industrial=True)
+        env = dict(binary_sha256="a" * 64)
+        cases = [dict(name=n, verdict=r[0], diagnostics=[]) for n, r in T21.items()]
+        record = dict(lint=dict(**env, cases=cases, archived=[], library=[]),
+                      itf_sha256={k: "b" * 64 for k in receipt.T21_COMPLETIONS},
+                      oracle_java_ms=dict.fromkeys(T21, 1.0), total_java_ms=len(T21),
+                      benchmark=receipt.summarize_bench(data, industrial=True), samples=data["samples"])
+        receipt.verify_industrial_record(record, env)
+        for bad in (dict(itf_sha256={}), dict(total_java_ms=0), dict(oracle_java_ms={})):
+            with self.assertRaises(ValueError):
+                receipt.verify_industrial_record({**record, **bad}, env)
+        record["benchmark"]["workloads"]["industrial/IndexSmoke"]["medians"]["Native"]["peak_mib"] += 1
+        with self.assertRaisesRegex(ValueError, "medians differ"):
+            receipt.verify_industrial_record(record, env)
+
+    def test_industrial_rejects_pin_license_attribution_and_file_hash_tampering(self):
+        audit = receipt.audit_upstream
+        originals = receipt.load(audit.INDUSTRIAL_MANIFEST)
+        for key in ("commit", "license", "repository", "attribution", "sha256"):
+            changed = copy.deepcopy(originals)
+            row = changed["pingcap"]
+            if key == "sha256":
+                row["files"]["DDL/FastAddIndex.tla"][key] = "0" * 64
+            else:
+                row[key] = "bogus"
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                # Reject the manifest before accessing a ZIP in a clean CI checkout.
+                audit.check_industrial_manifest(changed)
 
     def test_pluscal_all_four_runs_required(self):
         row = dict(name="QueensPluscal/UnfairTermination", expected="LIVENESS:Termination",

@@ -1,4 +1,4 @@
-"""Create a T20 receipt from a completed full oracle, raw benchmark and ZIP audit."""
+"""Create a T21 receipt from a completed full oracle, raw benchmark and ZIP audit."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -11,13 +11,14 @@ import subprocess
 import tempfile
 
 import audit_upstream
-from benchmark_liveness import workloads
-from oracle_manifest import T20, case_ids
+from benchmark_liveness import benchmark_counts_match, industrial_workloads, workloads
+from oracle_manifest import T20, T21, T21_COMPLETIONS, case_ids, industrial_cases
 from verification_evidence import DEMO, ROOT, digest, inputs, version
 from verify_graph import valuation, value_key
 from verify_pcal import EXPECTED_FAILURES, PLUSCAL_MODELS
 from verify_tlc import (CACHE_DIR, OUT_DIR, TLC_SHA1, UPSTREAM_DIR, built_binary, is_official_jar,
-                        normalize_moon_verdict, run_moon_tla, verify_results, witness_filename)
+                        itf_filename, normalize_moon_verdict, replay_industrial, run_moon_tla,
+                        verify_results, witness_filename)
 
 RECEIPT = ROOT / "docs/verification-receipt.json"
 ORACLE_FILES = ("tlc-oracle-results.json", "pcal-oracle-results.json")
@@ -76,7 +77,21 @@ def check_tla(row):
     require(type(row["trace_len"]) is int and row["trace_len"] == length + int(loop is not None),
             f"{name}: inconsistent closing state")
     graph = row["graph"]
-    graph_check(graph, stats, name)
+    if name in T21_COMPLETIONS:
+        expected = list(T21_COMPLETIONS[name])
+        counters(row["completion"], name)
+        require(row["completion"] == expected and re.fullmatch("[0-9a-f]{64}", row["itf_sha256"]),
+                f"{name}: wrong exhaustive counts or ITF hash")
+        graph_check(graph, expected, name)
+    else:
+        graph_check(graph, stats, name)
+    if name in T21:
+        require((verdict, *stats, length, loop, graph and graph["edges"]) == T21[name]
+                and (length, loop) == (row["tlc_trace_len"], row["tlc_loop_start"]),
+                f"{name}: T21 reference mismatch")
+        if graph:
+            require(graph["initial"] == (9 if name in ("industrial/MergeHistory", "industrial/MergeLegacy")
+                                         else 1), f"{name}: industrial initial states")
     if name in T20:
         require((verdict, *stats, length, loop, graph and graph["edges"]) == T20[name],
                 f"{name}: T20 reference mismatch")
@@ -128,7 +143,15 @@ def summarize_oracle(rows, pcal):
             stable[name].pop("witnesses")
             if row["expected"].startswith("INVARIANT:"):
                 stable[name].pop("stats")
+    legacy = {name: item for name, item in stable.items() if name not in T21}
+    baseline = hashlib.sha256(json.dumps(legacy, sort_keys=True).encode()).hexdigest()
+    require(len(legacy) == 660 and baseline ==
+            "e3e644eac44ed1c110a28ecaa69fd0b2a5613ac0535bdd1be6419ccd7bd90870",
+            "frozen T20 semantic digest differs")
     return {
+        "legacy_660_sha256": baseline,
+        "industrial": {name: cases[name] for name in T21},
+        "exhaustive_counts": {r["name"]: r["completion"] for r in rows if r["name"] in T21_COMPLETIONS},
         "semantic_sha256": hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest(),
         "total": len(rows) + len(pcal), "tla": len(rows), "pluscal": len(pcal),
         "pluscal_algorithms": len({r["name"].split("/")[0] for r in pcal}),
@@ -198,7 +221,7 @@ def confirm_witnesses(cases, binary):
         row["witness_sha256"] = digest(file)
 
 
-def summarize_bench(data):
+def summarize_bench(data, *, industrial=False):
     repeats, samples = data["repeats"], data["samples"]
     require(type(repeats) is int and repeats == 5, "expected five cold rounds")
     baseline = data["baseline_sha256"]
@@ -206,7 +229,9 @@ def summarize_bench(data):
         require(re.fullmatch("[0-9a-f]{64}", baseline)
                 and baseline != data["environment"]["binary_sha256"], "invalid baseline")
     with tempfile.TemporaryDirectory() as tmp:
-        matrix = list(workloads(Path(tmp), extended=True))
+        matrix = list(industrial_workloads() if industrial else workloads(Path(tmp), extended=True))
+    if industrial:
+        require(baseline is None, "unexpected industrial baseline")
     require(set(samples) == {case[0] for case in matrix}, "incomplete liveness matrix")
     summary = {}
     for name, _, _, stats, failure in matrix:
@@ -228,7 +253,8 @@ def summarize_bench(data):
                         f"{name}: wrong engine, worker count or rotation")
                 counters(r["counts"], name)
                 witness(verdict, *r["witness"], name)
-                require(r["verdict"] == expected and r["counts"] == list(stats)
+                match = benchmark_counts_match(r["counts"], stats, parallel_industrial=industrial and count == 4)
+                require(r["verdict"] == expected and match
                         and r["witness"] == expected_loop, f"{name}: benchmark parity")
                 require(all(type(r[key]) in (int, float) and math.isfinite(r[key]) and r[key] > 0
                             for key in ("ms", "peak_mib")), f"{name}: invalid measurement")
@@ -242,10 +268,59 @@ def summarize_bench(data):
                             "time_over_native": round(m["ms"] / medians["Native"]["ms"], 4)}
                         for k, m in medians.items()},
         }
+        if industrial:
+            summary[name]["tlc_4_depths"] = [r["counts"][2] for r in groups["TLC-4"]]
     return {"rounds": repeats, "processes": sum(map(len, samples.values())),
             "baseline_sha256": baseline, "platform": data["platform"],
             "processor": data["processor"], "logical_cpus": data["logical_cpus"],
             "workloads": summary}
+
+
+def verify_industrial_scan(scan, env):
+    require(scan["binary_sha256"] == env["binary_sha256"], "stale industrial scan")
+    cases = scan["cases"]
+    require(len(cases) == len(T21) and {r["name"] for r in cases} == T21.keys(),
+            "industrial lint inventory differs")
+    require(all(r["verdict"] == T21[r["name"]][0] and r["diagnostics"] == [] for r in cases)
+            and scan["archived"] == [] and scan["library"] == [], "industrial diagnostics changed")
+
+
+def industrial_evidence(rows, binary, env):
+    by_name = {r["name"]: r for r in rows if r["name"] in T21}
+    hashes = {}
+    for name, tla, cfg, _ in industrial_cases():
+        if name in T21_COMPLETIONS:
+            itf = OUT_DIR / itf_filename(name)
+            hashes[name] = digest(itf)
+            require(hashes[name] == by_name[name]["itf_sha256"], f"{name}: ITF changed")
+            replay_industrial(binary, tla, cfg, itf, name)
+    scan = load(OUT_DIR / "industrial-lint.json")
+    verify_industrial_scan(scan, env)
+    data = load(OUT_DIR / "industrial-bench.json")
+    require(data["environment"] == env and data["benchmark_sha256"] == digest(DEMO / "benchmark_liveness.py")
+            and data["runner_sha256"] == digest(DEMO / "benchmark.py"), "stale industrial benchmark")
+    summary = summarize_bench(data, industrial=True)
+    times = {name: round(row["tlc_ms"] + row.get("completion_tlc_ms", 0), 3)
+             for name, row in by_name.items()}
+    return dict(itf_sha256=hashes, lint=scan, benchmark=summary, samples=data["samples"],
+                oracle_java_ms=times, total_java_ms=round(sum(times.values()), 3))
+
+
+def verify_industrial_record(recorded, env):
+    verify_industrial_scan(recorded["lint"], env)
+    summary = recorded["benchmark"]
+    verify_recorded_matrix(summary)
+    raw = {**summary, "repeats": summary["rounds"], "samples": recorded["samples"]}
+    require(summarize_bench(raw, industrial=True) == summary, "industrial benchmark medians differ")
+    hashes = recorded["itf_sha256"]
+    require(hashes.keys() == T21_COMPLETIONS.keys()
+            and all(re.fullmatch("[0-9a-f]{64}", h) for h in hashes.values()),
+            "industrial witness inventory differs")
+    times = recorded["oracle_java_ms"]
+    require(times.keys() == T21.keys()
+            and all(type(v) in (float, int) and math.isfinite(v) and v > 0 for v in times.values())
+            and round(sum(times.values()), 3) == recorded["total_java_ms"],
+            "industrial oracle timing differs")
 
 
 def assemble(archive):
@@ -269,9 +344,12 @@ def assemble(archive):
     binary = built_binary(ROOT / "_build/native/release/build/cmd/main")
     require(digest(binary) == env["binary_sha256"], "native executable changed after oracle")
     confirm_witnesses(results["t20"], binary)
+    industrial = industrial_evidence(load(OUT_DIR / ORACLE_FILES[0]), binary, env)
+    verify_industrial_record(industrial, env)
     files.update({name: digest(OUT_DIR / name) for name in
-                  ("oracle-evidence.json", "liveness.json", "upstream-audit.json")})
-    return {"schema": 1, "environment": {**env, "tlc_jar_sha1": TLC_SHA1},
+                  ("oracle-evidence.json", "liveness.json", "upstream-audit.json",
+                   "industrial-bench.json", "industrial-lint.json")})
+    return {"schema": 2, "industrial": industrial, "environment": {**env, "tlc_jar_sha1": TLC_SHA1},
             "artifact_sha256": files, "oracle": results, "liveness": summarize_bench(benchmark),
             "upstream": audit}
 
@@ -306,6 +384,8 @@ def main():
     parser.add_argument("--archive", type=Path, default=audit_upstream.DEFAULT_ARCHIVE)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--compare", action="store_true", help="compare independent rerun semantics")
+    mode.add_argument("--staged", action="store_true",
+                      help="preflight the indexed source tree before the first source commit")
     mode.add_argument("--check", action="store_true", help="recompute from the same local evidence")
     args = parser.parse_args()
     require(__debug__, "run with Python assertions enabled")
@@ -323,6 +403,11 @@ def main():
                 "independent oracle result differs")
         for key in ("licenses", "revision", "counts"):
             require(saved["upstream"][key] == report["upstream"][key], f"upstream {key} differs")
+        require(saved["upstream"]["industrial"]["sources"] == report["upstream"]["industrial"]["sources"],
+                "industrial sources differ")
+        verify_industrial_record(saved["industrial"], saved["environment"])
+        require(saved["upstream"]["industrial"]["counts"] == report["upstream"]["industrial"]["counts"],
+                "industrial inventory differs")
         for key in ("tlc", "jar_sha256"):
             require(saved["environment"][key] == report["environment"][key], f"{key} differs")
         expected = saved["liveness"]["workloads"]
@@ -334,8 +419,10 @@ def main():
                 require(expected[name][key] == actual[name][key], f"{name}: {key} differs")
         print("REPRODUCED", report["oracle"]["semantic_sha256"])
         return
+    candidate = None
     if args.check:
         saved = load(RECEIPT)
+        candidate = saved.get("staged_tree")
         source = saved["commit"]
         # A fast-forward or detached checkout preserves the original provenance.
         branch = saved["branch"]
@@ -348,11 +435,18 @@ def main():
         branch = version("git", "rev-parse", "--abbrev-ref", "HEAD")
         source = current
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if args.staged or candidate is not None:
+        # A preflight receipt lives only in the working tree. Bind its source
+        # to the entire index and require the recorded base to remain HEAD.
+        tree = version("git", "write-tree")
+        require(current == source and (args.staged or candidate == tree), "staged tree changed")
+        report["staged_tree"] = tree
+        candidate = tree
     # The checked-in receipt necessarily follows the source commit. Permit
     # changes to the review prose and receipt only, never to measured code.
     paths = ["*.mbt", "moon.mod", "moon.pkg", "cmd", "demo", "NOTICE", "docs/NOTICE",
              "THIRD_PARTY_NOTICES.md"]
-    subprocess.run(["git", "diff", "--quiet", source, "--", *paths], cwd=ROOT, check=True)
+    subprocess.run(["git", "diff", "--quiet", candidate or source, "--", *paths], cwd=ROOT, check=True)
     require(not subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard",
                                          "--", *paths], cwd=ROOT), "untracked verification inputs")
     report.update(branch=branch, commit=source, generated_at=stamp)
@@ -362,7 +456,8 @@ def main():
     else:
         RECEIPT.write_text(payload, encoding="utf-8")
     print(f"RECEIPT_OK {source} {report['oracle']['total']} configurations, "
-          f"{report['liveness']['processes']} benchmark processes")
+          f"{report['liveness']['processes']} liveness processes, "
+          f"{report.get('industrial', {}).get('benchmark', {}).get('processes', 0)} industrial processes")
 
 
 if __name__ == "__main__":

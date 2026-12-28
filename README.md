@@ -4,7 +4,7 @@
 
 [仓库脚本](demo/make_demo_gif.py)驱动真实的本地 Studio 构建自动录制，展示 Raft 双重投票、两把锁的死锁守卫、源码跳转和 ITF 回放。
 
-**[T20 评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.11.0 published on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.11.0 发版回执](docs/release-verification.json)
+**[T21 评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.11.0 published on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.11.0 发版回执](docs/release-verification.json)
 
 ## 评审 30 秒快速上手
 
@@ -43,10 +43,18 @@ Pure-MoonBit PlusCal compiler and TLA+ model checker with SVG counterexamples an
 - The root library imports only `moonbitlang/core`. The CLI uses the official `moonbitlang/async@0.22.4`, verified across all four MoonBit targets (`wasm`, `wasm-gc`, `js`, `native`) with `--deny-warn`.
 - **Zero JVM dependency**: compiles directly to native binaries and browser JS/Wasm for millisecond-scale startup and interactive exploration.
 - **Replay production and simulation traces** from ITF JSON against the same TLA+ or PlusCal model used for checking. Export checker counterexamples with typed state values and replay full traces or selected variables.
-- **660/660 configurations passed the Java TLC v1.7.4 oracle** across 599 TLA+ checks (including 296 complete graph matches) and 61 fresh-translation checks against `pcal.trans` across eleven upstream PlusCal algorithms. Of these, 654 match all counters and witness metrics and six are supplemental counterexample checks. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
+- **674/674 configurations passed the Java TLC v1.7.4 oracle** across 613 TLA+ checks (including 308 complete graph matches) and 61 fresh-translation checks against `pcal.trans` across eleven upstream PlusCal algorithms. Of these, 668 match all counters and witness metrics and six are supplemental counterexample checks. The TLA+ count includes one MCCRDT check using an equivalent finite Java reference.
 - **Interactive Zero-Upload Browser Studio**: [https://sam-hui-dot.github.io/moon-tla/](https://sam-hui-dot.github.io/moon-tla/) — edit real TLA+ specs in the browser, toggle Symmetry Reduction and switch between safe and faulty models (Raft split-brain, Two-Phase Commit, Peterson Mutex, Fair Starvation Lasso, Two Locks), and inspect native SVG counterexample timelines and state-space graphs without uploading any files.
 
 Try **[Simulate] Two-Phase Commit (24 RMs, Early Commit)** in Studio. The preset opens the [seeded simulation](#seeded-safety-simulation) with coverage enabled. The 27 presets comprise 26 checker examples and this simulation.
+
+## T21 工业规约
+
+本开发分支加入 [14 组工业配置](demo/specs/industrial/README.md)，覆盖 TiDB 在线 DDL、TiKV ResolvedTS、Kafka Consumer Group、BookKeeper 账本切换与 Cosmos DB 单客户端一致性。原 660 组的语义摘要与冻结版相同。新增的 12 张完整图与原有 302 张合计 314 张。
+
+在 TiDB 旧版合并逻辑中，一条已跳过的删除记录仍留在临时索引。两端都在第 2 个状态重现 `SkippedHistoryRetired`，发现错误时共生成 10 个状态。移除停止条件后，两端完整图均有 18 个状态、9 个初态、9 条边。另两条回滚历史违例及两个终止态死锁也通过了 ITF 回放。[修复与限制](docs/conformance.md#t21) · [同机基准](docs/conformance.md#t21-bench) · [机器回执](docs/verification-receipt.json)
+
+五轮独立冷启动，含进程启动开销。Native 在 IndexSmoke、ResolvedTS、KafkaPair、CosmosEventual 上耗时低于两种 TLC 设置。两种 TLC 在 LedgerChaining、KafkaOffload 上均更快。
 
 ## T20 真实协议与复核
 
@@ -54,11 +62,13 @@ Try **[Simulate] Two-Phase Commit (24 RMs, Early Commit)** in Studio. The preset
 
 核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async@0.22.4`。Mooncakes 0.11.0 已涵盖 T19–T20。搜索采用单线程内存图和 64 位整数，时序量化 `\AA`、`\EE` 仅能解析。有限配置的通过结论只适用于表中边界。
 
-[验真回执](docs/verification-receipt.json)记录源码提交、工具版本、上游版本、对拍结果和实测中位数。准备 Python 3.11+、MoonBit、Native 编译器、JDK 17 和[固定 ZIP](demo/specs/upstream/README.md)。在干净检出目录依次运行，基准期间停止其他验证进程。
+[验真回执](docs/verification-receipt.json)记录源码提交、工具版本、上游版本、对拍结果和实测中位数。准备 Python 3.11+、MoonBit、Native 编译器、JDK 17 和[固定 ZIP](demo/specs/upstream/README.md)，并按[工业规约清单](demo/specs/industrial/README.md)缓存四个 ZIP。在干净检出目录依次运行，基准期间停止其他验证进程。
 
 ```powershell
 python demo/audit_upstream.py demo/.tlc-cache/Examples-efba04f0a2b0bafea3959d7564c0a3d4019b1cea.zip
 python demo/verify_tlc.py
+python demo/verify_diagnostics.py
+python demo/benchmark_liveness.py --industrial --tlc-workers 1,4 --repeats 5 --save-results
 python demo/benchmark_liveness.py --extended --tlc-workers 1,4 --repeats 5 --save-results
 python demo/generate_verification_receipt.py --compare
 ```
@@ -67,9 +77,9 @@ python demo/generate_verification_receipt.py --compare
 
 [逐配置计数、反例定位与消融](docs/conformance.md#t20)
 
-### T20 同机活性基准
+### T20 同机活性基准（历史数据）
 
-Windows 11（26200），Intel Core Ultra 9 275HX，24 个逻辑处理器，Moon 0.1.20261218，moonc v1.0.0-rc3+59b6157b9，OpenJDK 17.0.10，官方 Java TLC v1.7.4。T19 取 `aa221f0`，T20 取验真回执中 `commit` 指向的源码，均为单线程 Native release，关闭图导出。TLC 分别传入 `-workers 1` 和 `-workers 4`，每次核对 TLC 报告的 worker 数。前八项同场比较四端，新增两项只比较 T20 和两种 TLC 设置。
+Windows 11（26200），Intel Core Ultra 9 275HX，24 个逻辑处理器，Moon 0.1.20261218，moonc v1.0.0-rc3+59b6157b9，OpenJDK 17.0.10，官方 Java TLC v1.7.4。T19 取 `aa221f0`，T20 取历史回执对应的 `7acb0c1`，均为单线程 Native release，关闭图导出。TLC 分别传入 `-workers 1` 和 `-workers 4`，每次核对 TLC 报告的 worker 数。前八项同场比较四端，新增两项只比较 T20 和两种 TLC 设置。
 
 每项串行跑 5 轮，逐轮轮换起始引擎，共 190 个冷进程。每格为含启动开销的墙钟毫秒 / Windows 峰值工作集 MiB，各自取中位数。末两列为 TLC 耗时除以 T20 耗时。各次判定、唯一态、生成态、深度和见证指标均通过核对，MCChangRoberts 均报告 `Termination`，长度 6、锚点 6，其余 9 项均通过。
 
@@ -149,13 +159,13 @@ moon-tla check demo/specs/LockOrderBuggy.tla --cfg demo/specs/LockOrder.cfg --co
 
 The [deadlock analysis](deadlock.mbt) evaluates current-state preconditions on the typed terminal state after the solver finds no successor. CLI JSON exposes `diagnosis.deadlock.blocked_actions`. Markdown and SVG show the same evidence. The highlighted step is the deadlocked state. Unsupported branches, missing evidence and empty witness domains keep the generic summary.
 
-The three-process gate and two-lock pairs are separate Studio examples outside the 660 configurations. Run `python -u demo/verify_tlc.py` for the other pairs. For `StarvationBuggy`, the T11 shard recorded 7 witness states looping to state 2 in moon-tla and 5 looping to state 3 in TLC. The Studio trace includes the closing state. Both witnesses violate `StarvationFree`. For unrecognized failures, Studio keeps the summary and raw trace without suggesting a fix.
+The three-process gate and two-lock pairs are separate Studio examples outside the 674 configurations. Run `python -u demo/verify_tlc.py` for the other pairs. For `StarvationBuggy`, the T11 shard recorded 7 witness states looping to state 2 in moon-tla and 5 looping to state 3 in TLC. The Studio trace includes the closing state. Both witnesses violate `StarvationFree`. For unrecognized failures, Studio keeps the summary and raw trace without suggesting a fix.
 
 ![Raft Split-Brain Counterexample Trace](docs/assets/raft-splitbrain-trace.svg)
 
 ## Official Java TLC `v1.7.4` Differential Oracle
 
-Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the representative configuration for each of the 113 upstream entries in the 599-case TLA+ suite. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
+Run `python -u demo/verify_tlc.py` to build the native release and replay both suites against Java TLC v1.7.4 with one worker. The table gives the representative configuration for each of the 113 Examples entries in the 613-case TLA+ suite. The [14 industrial configurations](demo/specs/industrial/README.md) have a separate table. [Upstream provenance and configuration notes](demo/specs/upstream/README.md)
 
 | Upstream model | Matched configurations | Verdict | Distinct states | Generated states | Depth | Witness states |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
@@ -276,13 +286,13 @@ Run `python -u demo/verify_tlc.py` to build the native release and replay both s
 
 Safety-failure counters describe the search prefix through the first violation. Search depth numbers the initial layer as 1. The Chang–Roberts `Termination` counterexamples at 3, 4 and 5 nodes match on verdict, witness length and anchor (4@4, 5@5 and 6@6). The `BoundedView` fixture matches at 4 distinct states, 14 generated states and depth 4, with state and action constraints and a projected fingerprint.
 
-The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All 599 TLA+ configurations match verdicts and search counters, including 568 configurations across 113 upstream models. The 296 graph checks (82 T4, eight T7, eight T8, ten T11, sixteen T12, twenty T13, thirty-two T14, twenty-two T15, thirty-five T16, forty T17, fourteen T18 and nine T20) compare complete assignments, initial states, and directed edges. The original replicated-log configuration checks both AllExtending and InSync. The checkers report the expected InSync violation with different quotient lassos.
+The verifier writes the TLA+ results to `demo/out/tlc-oracle-summary.md` and `demo/out/tlc-oracle-results.json`. All 613 TLA+ configurations match verdicts and search counters, including 568 configurations across 113 upstream models. The 308 graph checks (82 T4, eight T7, eight T8, ten T11, sixteen T12, twenty T13, thirty-two T14, twenty-two T15, thirty-five T16, forty T17, fourteen T18, nine T20 and twelve T21) compare complete assignments, initial states, and directed edges. The original replicated-log configuration checks both AllExtending and InSync. The checkers report the expected InSync violation with different quotient lassos.
 
-Across both suites, 654 cases (595 TLA+ and 59 PlusCal) match all counters and witness metrics. Six counterexample cases allow different valid lassos or different exploration prefixes up to the first safety violation. All 20 [T18 additions](demo/specs/upstream/README.md#t18-additions) (14 complete graphs, 5 symmetry runs, and 1 `SafetyInvariant` counterexample via `LET ... == INSTANCE`) and all 40 [T17 additions](demo/specs/upstream/README.md#t17-additions) match exactly. The four new Chang–Roberts translation checks also match exactly. Six PlusCal graphs (Chang–Roberts and five 2PCwithBTM configurations) are checked separately from the 296 TLA+ graphs.
+Across both suites, 668 cases (609 TLA+ and 59 PlusCal) match all counters and witness metrics. Six counterexample cases allow different valid lassos or different exploration prefixes up to the first safety violation. All 20 [T18 additions](demo/specs/upstream/README.md#t18-additions) (14 complete graphs, 5 symmetry runs, and 1 `SafetyInvariant` counterexample via `LET ... == INSTANCE`) and all 40 [T17 additions](demo/specs/upstream/README.md#t17-additions) match exactly. The four new Chang–Roberts translation checks also match exactly. Six PlusCal graphs (Chang–Roberts and five 2PCwithBTM configurations) are checked separately from the 308 TLA+ graphs.
 
 [The oracle manifest](demo/oracle_cases.json) lists the expected TLA+, PlusCal and graph comparison IDs. Both discovery and completed checks must match those lists, including when a configuration goes missing or a duplicate replaces another case. Only the six IDs in `ALLOWED_DIFFERENCES` in [verify_tlc.py](demo/verify_tlc.py) may differ on the metrics described above. An exact match on any of those cases also passes. CI runs `python demo/verify_tlc.py --shard 1/2` and `--shard 2/2` in parallel. Each has a 30-minute limit. The other matrix jobs have 15 minutes each. The verify gate requires the entire matrix to pass.
 
-The verifier checks discovery against the full manifest before alternating sorted IDs. The T20 block follows the earlier entries to preserve their allocation. Graph runs come first within each block. Within each group, local and upstream models sort together by name without the `upstream/` prefix, with full IDs breaking ties. Both shards run 330 cases. Shard 1 has 300 TLA+ cases (148 graphs, 10 T18 / 7 graphs) and 30 fresh translations. Shard 2 has 299 TLA+ cases (148 graphs, 10 T18 / 7 graphs) and 31 fresh translations. Shard reports go to `demo/out/shard-1-of-2/` and `demo/out/shard-2-of-2/`. For fresh translations alone, use `--pluscal-only` with or without a shard.
+The verifier checks discovery against the full manifest before alternating sorted IDs. The T20 and T21 blocks follow the earlier entries to preserve their allocation. Graph runs come first within each block. Within each group, local and upstream models sort together by name without the `upstream/` prefix, with full IDs breaking ties. Both shards run 337 cases. Shard 1 has 307 TLA+ cases (154 graphs, 10 T18 / 7 graphs) and 30 fresh translations. Shard 2 has 306 TLA+ cases (154 graphs, 10 T18 / 7 graphs) and 31 fresh translations. Shard reports go to `demo/out/shard-1-of-2/` and `demo/out/shard-2-of-2/`. For fresh translations alone, use `--pluscal-only` with or without a shard.
 
 The PlusCal oracle removes each vendored translation, reruns official `pcal.trans` and MoonBit on the algorithm comment, and checks both generated files with Java TLC. It checks the original vendored translation in Java and checks MoonBit's translation with the native engine. `--pluscal-only` runs the 61-case compiler suite. Results are in `demo/out/pcal-oracle-summary.md` and `demo/out/pcal-oracle-results.json`. [PlusCal case results](docs/conformance.md#3-pluscal-端到端对拍)
 
@@ -571,7 +581,7 @@ python3 demo/build_web.py
 # Check the CommunityModules reference and sampled 24-RM counterexample
 python3 demo/test_t12.py
 
-# Compare the 599 TLA+ and 61 freshly translated PlusCal configurations
+# Compare the 613 TLA+ and 61 freshly translated PlusCal configurations
 python3 demo/test_oracle.py
 python3 demo/test_receipt.py
 python3 -u demo/verify_tlc.py
@@ -595,7 +605,7 @@ python3 demo/make_demo_gif.py
 ## Current Scope
 
 - `--max-states` (default 200,000) limits complete `Init` candidates before deduplication and distinct states during BFS. `Init` streams branches and selected finite product domains. Predicates that reject candidates can still require scanning the domain, and expressions outside those streaming paths can still materialize finite sets.
-- The checker uses single-worker in-memory BFS. Pure safety search retains the frontier and graph prefix, then replays predecessor choices to reconstruct the shortest counterexample. Temporal graph checks retain concrete states and edges. The differential suite uses one TLC worker. T20 liveness measurements also use four.
+- The checker uses single-worker in-memory BFS. Pure safety search retains the frontier and graph prefix, then replays predecessor choices to reconstruct the shortest counterexample. Temporal graph checks retain concrete states and edges. The differential suite uses one TLC worker. T21 industrial and liveness measurements also use four.
 - The German refinement runs compare concrete graphs without symmetry. Six bounded MCParReach models check Inv and Termination. Six more check Inv and the original Refines property, including weak fairness. Four EWD840 models also check TDSpec. All ten refinement graphs match Java TLC. [Models and bounds](demo/specs/upstream/README.md#t11-refinement) · [ENABLED limits](docs/conformance.md#t11-refinement)
 - The checker has limited proof-script parsing and excludes temporal quantification. TLA+ expressions in a generated module are subject to the checker's existing evaluation limits. [Conformance matrix](docs/conformance.md)
 
