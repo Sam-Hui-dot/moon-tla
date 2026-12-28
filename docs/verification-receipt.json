@@ -1,8 +1,1881 @@
 {
-  "schema": 1,
+  "schema": 2,
+  "industrial": {
+    "itf_sha256": {
+      "industrial/MergeHistory": "04f110acca9b5bd898f21f45e87255cbf0a827fafbe62340ec5bae896f2727c6",
+      "industrial/MergeLegacy": "dfe61f093c0e11e72c5246ec056fde58e36a8682e932488fe3a75a9d72f0be7f",
+      "industrial/Rollback": "99fa89db7e6ca58cbefc0bbe927f8bdb34a2214ca2f783fc760c5e024c601c6e",
+      "industrial/DoubleConversion": "aed42658947e6d9cf1714683157cbf35661ea1856baf6454ff848f56f7219b90",
+      "industrial/LegacyPhase": "aa58e32c997e90e81588c0f04e112ee708a673ee4089f76a228a07531b93c865"
+    },
+    "lint": {
+      "binary_sha256": "1f8879aabf2023521f2653b46a2a107a33928980d36c5d6991bbe5d8c86a0d3f",
+      "cases": [
+        {
+          "name": "industrial/MergeHistory",
+          "verdict": "DEADLOCK",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/MergeLegacy",
+          "verdict": "INVARIANT:SkippedHistoryRetired",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/Rollback",
+          "verdict": "DEADLOCK",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/DoubleConversion",
+          "verdict": "INVARIANT:FirstTransitionStable",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/LegacyPhase",
+          "verdict": "INVARIANT:CurrentRollbackStartsDeleteOnly",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/IndexSmoke",
+          "verdict": "OK",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/ResolvedTS",
+          "verdict": "OK",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/LedgerChaining",
+          "verdict": "OK",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/KafkaLive",
+          "verdict": "OK",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/KafkaPair",
+          "verdict": "OK",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/KafkaOffload",
+          "verdict": "OK",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/CosmosEventual",
+          "verdict": "OK",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/CosmosStrong",
+          "verdict": "OK",
+          "diagnostics": []
+        },
+        {
+          "name": "industrial/CosmosSession",
+          "verdict": "OK",
+          "diagnostics": []
+        }
+      ],
+      "archived": [],
+      "library": []
+    },
+    "benchmark": {
+      "rounds": 5,
+      "processes": 90,
+      "baseline_sha256": null,
+      "platform": "Windows-11-10.0.26200-SP0",
+      "processor": "Intel(R) Core(TM) Ultra 9 275HX",
+      "logical_cpus": 24,
+      "workloads": {
+        "industrial/IndexSmoke": {
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "medians": {
+            "Native": {
+              "ms": 55.957,
+              "peak_mib": 9.848,
+              "time_over_native": 1.0
+            },
+            "TLC-1": {
+              "ms": 831.628,
+              "peak_mib": 173.41,
+              "time_over_native": 14.8619
+            },
+            "TLC-4": {
+              "ms": 868.545,
+              "peak_mib": 192.41,
+              "time_over_native": 15.5216
+            }
+          },
+          "tlc_4_depths": [
+            34,
+            34,
+            34,
+            34,
+            34
+          ]
+        },
+        "industrial/ResolvedTS": {
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "medians": {
+            "Native": {
+              "ms": 281.791,
+              "peak_mib": 12.848,
+              "time_over_native": 1.0
+            },
+            "TLC-1": {
+              "ms": 1354.084,
+              "peak_mib": 211.871,
+              "time_over_native": 4.8053
+            },
+            "TLC-4": {
+              "ms": 1188.443,
+              "peak_mib": 220.645,
+              "time_over_native": 4.2175
+            }
+          },
+          "tlc_4_depths": [
+            22,
+            22,
+            22,
+            22,
+            22
+          ]
+        },
+        "industrial/LedgerChaining": {
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "medians": {
+            "Native": {
+              "ms": 14400.514,
+              "peak_mib": 53.848,
+              "time_over_native": 1.0
+            },
+            "TLC-1": {
+              "ms": 9111.896,
+              "peak_mib": 1446.785,
+              "time_over_native": 0.6327
+            },
+            "TLC-4": {
+              "ms": 3862.798,
+              "peak_mib": 1559.199,
+              "time_over_native": 0.2682
+            }
+          },
+          "tlc_4_depths": [
+            40,
+            40,
+            40,
+            40,
+            40
+          ]
+        },
+        "industrial/KafkaPair": {
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "medians": {
+            "Native": {
+              "ms": 567.183,
+              "peak_mib": 10.43,
+              "time_over_native": 1.0
+            },
+            "TLC-1": {
+              "ms": 1330.366,
+              "peak_mib": 323.254,
+              "time_over_native": 2.3456
+            },
+            "TLC-4": {
+              "ms": 1269.11,
+              "peak_mib": 294.852,
+              "time_over_native": 2.2376
+            }
+          },
+          "tlc_4_depths": [
+            19,
+            19,
+            19,
+            19,
+            19
+          ]
+        },
+        "industrial/KafkaOffload": {
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "medians": {
+            "Native": {
+              "ms": 15288.707,
+              "peak_mib": 18.055,
+              "time_over_native": 1.0
+            },
+            "TLC-1": {
+              "ms": 4009.434,
+              "peak_mib": 904.664,
+              "time_over_native": 0.2622
+            },
+            "TLC-4": {
+              "ms": 2048.855,
+              "peak_mib": 926.41,
+              "time_over_native": 0.134
+            }
+          },
+          "tlc_4_depths": [
+            27,
+            27,
+            27,
+            27,
+            27
+          ]
+        },
+        "industrial/CosmosEventual": {
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "medians": {
+            "Native": {
+              "ms": 19.207,
+              "peak_mib": 9.711,
+              "time_over_native": 1.0
+            },
+            "TLC-1": {
+              "ms": 839.191,
+              "peak_mib": 169.508,
+              "time_over_native": 43.691
+            },
+            "TLC-4": {
+              "ms": 853.869,
+              "peak_mib": 167.02,
+              "time_over_native": 44.4552
+            }
+          },
+          "tlc_4_depths": [
+            34,
+            34,
+            34,
+            34,
+            34
+          ]
+        }
+      }
+    },
+    "samples": {
+      "industrial/IndexSmoke": [
+        {
+          "engine": "Native",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 57.858000000123866,
+          "peak_mib": 9.953125
+        },
+        {
+          "engine": "TLC-1",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 879.8862000112422,
+          "peak_mib": 195.7578125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 1,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 870.2430999983335,
+          "peak_mib": 192.41015625
+        },
+        {
+          "engine": "TLC-1",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 852.8417999914382,
+          "peak_mib": 197.02734375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 868.5447999887401,
+          "peak_mib": 186.0703125
+        },
+        {
+          "engine": "Native",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 54.4439999939641,
+          "peak_mib": 9.84375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 879.7333999973489,
+          "peak_mib": 198.40625
+        },
+        {
+          "engine": "Native",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 57.65469999460038,
+          "peak_mib": 9.84765625
+        },
+        {
+          "engine": "TLC-1",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 831.6281000006711,
+          "peak_mib": 166.578125
+        },
+        {
+          "engine": "Native",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 55.957199991098605,
+          "peak_mib": 9.84765625
+        },
+        {
+          "engine": "TLC-1",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 822.0812999934424,
+          "peak_mib": 173.41015625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 4,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 814.1810999950394,
+          "peak_mib": 186.7421875
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 819.1728000092553,
+          "peak_mib": 170.7578125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 813.6284000065643,
+          "peak_mib": 198.9921875
+        },
+        {
+          "engine": "Native",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            560,
+            2207,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 51.80590000236407,
+          "peak_mib": 9.85546875
+        }
+      ],
+      "industrial/ResolvedTS": [
+        {
+          "engine": "Native",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 275.90980000968557,
+          "peak_mib": 12.8359375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1006.5547000122024,
+          "peak_mib": 238.11328125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 1,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1047.2738999960711,
+          "peak_mib": 233.05859375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 985.2439999958733,
+          "peak_mib": 250.00390625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1229.1154999984428,
+          "peak_mib": 237.4296875
+        },
+        {
+          "engine": "Native",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 301.46740000054706,
+          "peak_mib": 12.87890625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1188.443000006373,
+          "peak_mib": 220.64453125
+        },
+        {
+          "engine": "Native",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 408.1819999992149,
+          "peak_mib": 12.8828125
+        },
+        {
+          "engine": "TLC-1",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1354.0837000036845,
+          "peak_mib": 211.87109375
+        },
+        {
+          "engine": "Native",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 281.79109998745844,
+          "peak_mib": 12.8359375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1522.3888000036823,
+          "peak_mib": 211.171875
+        },
+        {
+          "engine": "TLC-4",
+          "round": 4,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1742.7909999969415,
+          "peak_mib": 189.109375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1499.3010999896796,
+          "peak_mib": 207.22265625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1037.340700000641,
+          "peak_mib": 211.80859375
+        },
+        {
+          "engine": "Native",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            6092,
+            19310,
+            22
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 278.93760000006296,
+          "peak_mib": 12.84765625
+        }
+      ],
+      "industrial/LedgerChaining": [
+        {
+          "engine": "Native",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 14400.514099994325,
+          "peak_mib": 53.828125
+        },
+        {
+          "engine": "TLC-1",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 9111.896299989894,
+          "peak_mib": 1434.421875
+        },
+        {
+          "engine": "TLC-4",
+          "round": 1,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 5929.593400011072,
+          "peak_mib": 1559.19921875
+        },
+        {
+          "engine": "TLC-1",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 9254.467200007639,
+          "peak_mib": 1444.83984375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3949.618200000259,
+          "peak_mib": 1566.51953125
+        },
+        {
+          "engine": "Native",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 13773.123699997086,
+          "peak_mib": 53.76171875
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3747.224399994593,
+          "peak_mib": 1553.796875
+        },
+        {
+          "engine": "Native",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 13499.740200000815,
+          "peak_mib": 53.84765625
+        },
+        {
+          "engine": "TLC-1",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 8051.148600003216,
+          "peak_mib": 1446.78515625
+        },
+        {
+          "engine": "Native",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 14900.91310000571,
+          "peak_mib": 53.890625
+        },
+        {
+          "engine": "TLC-1",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 8882.70349999948,
+          "peak_mib": 1455.9921875
+        },
+        {
+          "engine": "TLC-4",
+          "round": 4,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3719.6962000016356,
+          "peak_mib": 1544.6328125
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 9142.01409999805,
+          "peak_mib": 1447.0
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3862.797599998885,
+          "peak_mib": 1562.875
+        },
+        {
+          "engine": "Native",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            375963,
+            2207914,
+            40
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 14539.508400004706,
+          "peak_mib": 53.84765625
+        }
+      ],
+      "industrial/KafkaPair": [
+        {
+          "engine": "Native",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 567.1827000041958,
+          "peak_mib": 10.41015625
+        },
+        {
+          "engine": "TLC-1",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1359.705800001393,
+          "peak_mib": 327.51171875
+        },
+        {
+          "engine": "TLC-4",
+          "round": 1,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1192.225699996925,
+          "peak_mib": 268.44921875
+        },
+        {
+          "engine": "TLC-1",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1316.1134999973,
+          "peak_mib": 324.19140625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1207.7035999973305,
+          "peak_mib": 253.1484375
+        },
+        {
+          "engine": "Native",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 560.91970000125,
+          "peak_mib": 10.43359375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1269.12280000397,
+          "peak_mib": 294.8515625
+        },
+        {
+          "engine": "Native",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 578.6578999977792,
+          "peak_mib": 10.421875
+        },
+        {
+          "engine": "TLC-1",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1268.5075999906985,
+          "peak_mib": 303.2578125
+        },
+        {
+          "engine": "Native",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 557.051900002989,
+          "peak_mib": 10.4453125
+        },
+        {
+          "engine": "TLC-1",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1375.6983000057517,
+          "peak_mib": 323.25390625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 4,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1305.654499999946,
+          "peak_mib": 301.3125
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1330.366199996206,
+          "peak_mib": 313.58984375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1269.1100999945775,
+          "peak_mib": 297.23828125
+        },
+        {
+          "engine": "Native",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            997,
+            3849,
+            19
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 591.8504000001121,
+          "peak_mib": 10.4296875
+        }
+      ],
+      "industrial/KafkaOffload": [
+        {
+          "engine": "Native",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 14518.698500003666,
+          "peak_mib": 18.06640625
+        },
+        {
+          "engine": "TLC-1",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3734.5726000057766,
+          "peak_mib": 908.92578125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 1,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 2038.224199990509,
+          "peak_mib": 919.60546875
+        },
+        {
+          "engine": "TLC-1",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 3804.5091000094544,
+          "peak_mib": 886.5546875
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 2048.8549000001512,
+          "peak_mib": 929.70703125
+        },
+        {
+          "engine": "Native",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 14828.516900000977,
+          "peak_mib": 18.0390625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 2047.872000010102,
+          "peak_mib": 926.41015625
+        },
+        {
+          "engine": "Native",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 15288.706799998181,
+          "peak_mib": 17.96484375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 4327.978500004974,
+          "peak_mib": 912.7109375
+        },
+        {
+          "engine": "Native",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 15857.817900003283,
+          "peak_mib": 18.0546875
+        },
+        {
+          "engine": "TLC-1",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 4172.926900006132,
+          "peak_mib": 899.30859375
+        },
+        {
+          "engine": "TLC-4",
+          "round": 4,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 2157.3506999993697,
+          "peak_mib": 902.77734375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 4009.4342999946093,
+          "peak_mib": 904.6640625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 2284.596199999214,
+          "peak_mib": 936.0546875
+        },
+        {
+          "engine": "Native",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            19489,
+            101119,
+            27
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 15948.184599998058,
+          "peak_mib": 18.08984375
+        }
+      ],
+      "industrial/CosmosEventual": [
+        {
+          "engine": "Native",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 23.962999999639578,
+          "peak_mib": 9.7109375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 1,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 836.7182999936631,
+          "peak_mib": 169.6953125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 1,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 979.514200007543,
+          "peak_mib": 168.375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 821.3049000041792,
+          "peak_mib": 170.1015625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 2,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 834.5363999978872,
+          "peak_mib": 166.8203125
+        },
+        {
+          "engine": "Native",
+          "round": 2,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 19.561199995223433,
+          "peak_mib": 9.73828125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 3,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 853.8689999986673,
+          "peak_mib": 167.01953125
+        },
+        {
+          "engine": "Native",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 18.354400002863258,
+          "peak_mib": 9.703125
+        },
+        {
+          "engine": "TLC-1",
+          "round": 3,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 856.4540000079433,
+          "peak_mib": 167.24609375
+        },
+        {
+          "engine": "Native",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 19.20740000787191,
+          "peak_mib": 9.78515625
+        },
+        {
+          "engine": "TLC-1",
+          "round": 4,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 857.5636999885319,
+          "peak_mib": 169.5078125
+        },
+        {
+          "engine": "TLC-4",
+          "round": 4,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 1001.283899997361,
+          "peak_mib": 167.5859375
+        },
+        {
+          "engine": "TLC-1",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 839.1913000086788,
+          "peak_mib": 166.94140625
+        },
+        {
+          "engine": "TLC-4",
+          "round": 5,
+          "workers": 4,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 811.7707999917911,
+          "peak_mib": 167.00390625
+        },
+        {
+          "engine": "Native",
+          "round": 5,
+          "workers": 1,
+          "verdict": "OK",
+          "counts": [
+            623,
+            623,
+            34
+          ],
+          "witness": [
+            0,
+            null
+          ],
+          "ms": 17.385300001478754,
+          "peak_mib": 9.7109375
+        }
+      ]
+    },
+    "oracle_java_ms": {
+      "industrial/MergeHistory": 1804.07,
+      "industrial/MergeLegacy": 1795.247,
+      "industrial/Rollback": 1817.219,
+      "industrial/DoubleConversion": 1803.851,
+      "industrial/LegacyPhase": 2108.168,
+      "industrial/IndexSmoke": 1038.198,
+      "industrial/ResolvedTS": 2249.418,
+      "industrial/LedgerChaining": 11460.128,
+      "industrial/KafkaLive": 1102.432,
+      "industrial/KafkaPair": 1894.678,
+      "industrial/KafkaOffload": 5107.412,
+      "industrial/CosmosEventual": 1083.355,
+      "industrial/CosmosStrong": 979.278,
+      "industrial/CosmosSession": 919.666
+    },
+    "total_java_ms": 35163.12
+  },
   "environment": {
-    "inputs_sha256": "81748770d9c9c855220caa700941cce2c0cb6c61e2bcfdb1c3d2ba83a4c4956b",
-    "binary_sha256": "795ffe54201684b029396bc4ce1254bb9e9020e9e32be3380ec70733037806e8",
+    "inputs_sha256": "ef6216c78efb1599c16e3ddc03b4c62b41db337204f436e27bdd564d78dc8048",
+    "binary_sha256": "1f8879aabf2023521f2653b46a2a107a33928980d36c5d6991bbe5d8c86a0d3f",
     "moon": "moon 0.1.20261218 (6ec65ea 2026-12-18)",
     "moonc": "v1.0.0-rc3+59b6157b9 (2026-12-22)",
     "java": "openjdk version \"17.0.10\" 2024-01-16",
@@ -11,21 +1884,227 @@
     "tlc_jar_sha1": "bee4a54f3ee3d4afc347c3240ec2d9e93b075104"
   },
   "artifact_sha256": {
-    "tlc-oracle-results.json": "8380fda7dce8488bb5b3ea5e50856c4bb95c05e7b1edfbb3968f51cfbea1b758",
+    "tlc-oracle-results.json": "4e312a552cfeda46b815a16099a6e4b7f42ecdeac20ecd635fe3667f3982bf22",
     "pcal-oracle-results.json": "eae6433bad38cf2ed14f25c4f230daa5149c06662160ed523bfc853d599aefa7",
-    "oracle-evidence.json": "9d706f21210de1e2911c076d48621bb8738ea922e6a57a73bd2ddf9c3535fe64",
-    "liveness.json": "56450226597921b8e5c14b35f955bec76d304e0aad94f1cf4caf47604364f90c",
-    "upstream-audit.json": "22f9f01c7e346c9f4b8fa707d169120df6cc9b1349f41aae205b75db271aadaa"
+    "oracle-evidence.json": "1e4615366040b0bf63aaa0116060513ccb1e23cf229fcebd2f28ecadc7e42ca1",
+    "liveness.json": "026c5c1fe8703dd46c8e6962ffbfa16f3428c3177a5539925145875803426d75",
+    "upstream-audit.json": "d7af79c376f5d0bc4e2bff70256b67452d859d543a5e7ab290c50b161a10bf7c",
+    "industrial-bench.json": "07d0be3ade89426865a796a4380ef18c74d2f66554e43e3aa2119bf0fced514a",
+    "industrial-lint.json": "7d47be37986bdd422e48b376ef5402ba9ec55039d814a458d63d8689c1966557"
   },
   "oracle": {
-    "semantic_sha256": "e3e644eac44ed1c110a28ecaa69fd0b2a5613ac0535bdd1be6419ccd7bd90870",
-    "total": 660,
-    "tla": 599,
+    "legacy_660_sha256": "e3e644eac44ed1c110a28ecaa69fd0b2a5613ac0535bdd1be6419ccd7bd90870",
+    "industrial": {
+      "industrial/MergeHistory": {
+        "verdict": "DEADLOCK",
+        "distinct": 18,
+        "generated": 18,
+        "depth": 2,
+        "witness_states": 2,
+        "loop_start": null,
+        "graph": {
+          "states": 18,
+          "initial": 9,
+          "edges": 9
+        }
+      },
+      "industrial/MergeLegacy": {
+        "verdict": "INVARIANT:SkippedHistoryRetired",
+        "distinct": 10,
+        "generated": 10,
+        "depth": 2,
+        "witness_states": 2,
+        "loop_start": null,
+        "graph": {
+          "states": 18,
+          "initial": 9,
+          "edges": 9
+        }
+      },
+      "industrial/Rollback": {
+        "verdict": "DEADLOCK",
+        "distinct": 77,
+        "generated": 117,
+        "depth": 15,
+        "witness_states": 14,
+        "loop_start": null,
+        "graph": {
+          "states": 79,
+          "initial": 1,
+          "edges": 108
+        }
+      },
+      "industrial/DoubleConversion": {
+        "verdict": "INVARIANT:FirstTransitionStable",
+        "distinct": 3,
+        "generated": 3,
+        "depth": 3,
+        "witness_states": 3,
+        "loop_start": null,
+        "graph": {
+          "states": 95,
+          "initial": 1,
+          "edges": 140
+        }
+      },
+      "industrial/LegacyPhase": {
+        "verdict": "INVARIANT:CurrentRollbackStartsDeleteOnly",
+        "distinct": 2,
+        "generated": 2,
+        "depth": 2,
+        "witness_states": 2,
+        "loop_start": null,
+        "graph": {
+          "states": 41,
+          "initial": 1,
+          "edges": 52
+        }
+      },
+      "industrial/IndexSmoke": {
+        "verdict": "OK",
+        "distinct": 560,
+        "generated": 2207,
+        "depth": 34,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 560,
+          "initial": 1,
+          "edges": 1333
+        }
+      },
+      "industrial/ResolvedTS": {
+        "verdict": "OK",
+        "distinct": 6092,
+        "generated": 19310,
+        "depth": 22,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 6092,
+          "initial": 1,
+          "edges": 10922
+        }
+      },
+      "industrial/KafkaLive": {
+        "verdict": "OK",
+        "distinct": 7,
+        "generated": 17,
+        "depth": 7,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 7,
+          "initial": 1,
+          "edges": 7
+        }
+      },
+      "industrial/KafkaPair": {
+        "verdict": "OK",
+        "distinct": 997,
+        "generated": 3849,
+        "depth": 19,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 997,
+          "initial": 1,
+          "edges": 2720
+        }
+      },
+      "industrial/KafkaOffload": {
+        "verdict": "OK",
+        "distinct": 19489,
+        "generated": 101119,
+        "depth": 27,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": null
+      },
+      "industrial/LedgerChaining": {
+        "verdict": "OK",
+        "distinct": 375963,
+        "generated": 2207914,
+        "depth": 40,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": null
+      },
+      "industrial/CosmosEventual": {
+        "verdict": "OK",
+        "distinct": 623,
+        "generated": 623,
+        "depth": 34,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 623,
+          "initial": 1,
+          "edges": 622
+        }
+      },
+      "industrial/CosmosStrong": {
+        "verdict": "OK",
+        "distinct": 26,
+        "generated": 26,
+        "depth": 26,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 26,
+          "initial": 1,
+          "edges": 25
+        }
+      },
+      "industrial/CosmosSession": {
+        "verdict": "OK",
+        "distinct": 26,
+        "generated": 26,
+        "depth": 26,
+        "witness_states": 0,
+        "loop_start": null,
+        "graph": {
+          "states": 26,
+          "initial": 1,
+          "edges": 25
+        }
+      }
+    },
+    "exhaustive_counts": {
+      "industrial/MergeHistory": [
+        18,
+        18,
+        2
+      ],
+      "industrial/MergeLegacy": [
+        18,
+        18,
+        2
+      ],
+      "industrial/Rollback": [
+        79,
+        119,
+        16
+      ],
+      "industrial/DoubleConversion": [
+        95,
+        151,
+        15
+      ],
+      "industrial/LegacyPhase": [
+        41,
+        57,
+        12
+      ]
+    },
+    "semantic_sha256": "67ec7bdd1f2dcfcc11a02c0bddf3fbb18c0c31c6d27eaf2ba2a7e787e53aa709",
+    "total": 674,
+    "tla": 613,
     "pluscal": 61,
     "pluscal_algorithms": 11,
     "upstream_models": 113,
     "upstream_configs": 568,
-    "exact": 654,
+    "exact": 668,
     "semantic_counterexamples": 6,
     "semantic_cases": [
       "ComplexLtlBuggy",
@@ -36,7 +2115,7 @@
       "upstream/MCDistributedReplicatedLog"
     ],
     "complete_graphs": {
-      "tla": 296,
+      "tla": 308,
       "pluscal": 6
     },
     "finite_java_reference": [
@@ -70,10 +2149,10 @@
         },
         "replay_graph": "upstream/APspanning.Isolated",
         "different_steps": [
-          5,
-          8
+          4,
+          5
         ],
-        "witness_sha256": "48f4c5e50aefb8daf3433a46927371a2648df5f166003cfd80c68df812e84838"
+        "witness_sha256": "f4f3b0e1483dc534aa3647f0f2e92e3822a184403959ac58213a5a94b3d3ab11"
       },
       "upstream/EnvironmentController": {
         "verdict": "OK",
@@ -128,7 +2207,7 @@
         },
         "replay_graph": "upstream/EnvironmentController.NoTick",
         "different_steps": [],
-        "witness_sha256": "cc3988fa729dda5a915390d90aaf9b8b67af5e228a12b10a14158952ac9dc7ab"
+        "witness_sha256": "2cb325aef5cec35c6fad96a95e880eca533053a6369a606e98957f9931fbbfc6"
       },
       "upstream/LockHS": {
         "verdict": "OK",
@@ -166,7 +2245,7 @@
         "graph": null,
         "replay_graph": "upstream/TLCSailfish1",
         "different_steps": [],
-        "witness_sha256": "8d90efe69e12c97bf95dd333bbf248c15ceb8403523e20d6ece71fe50dcf6cae"
+        "witness_sha256": "f331fdcbfd1fdc85db41870d56c0b89280c9a5bd26f79c017648511e29923fcd"
       },
       "upstream/kvstore": {
         "verdict": "OK",
@@ -185,8 +2264,8 @@
   },
   "liveness": {
     "rounds": 5,
-    "processes": 190,
-    "baseline_sha256": "cb6f335a537734eabb737f839f848f4e3e693d2d695cdddfeeafed164d9600e5",
+    "processes": 150,
+    "baseline_sha256": null,
     "platform": "Windows-11-10.0.26200-SP0",
     "processor": "Intel(R) Core(TM) Ultra 9 275HX",
     "logical_cpus": 24,
@@ -203,25 +2282,20 @@
           null
         ],
         "medians": {
-          "Baseline": {
-            "ms": 580.036,
-            "peak_mib": 33.359,
-            "time_over_native": 1.0089
-          },
           "Native": {
-            "ms": 574.903,
-            "peak_mib": 33.418,
+            "ms": 689.416,
+            "peak_mib": 33.391,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 17233.977,
-            "peak_mib": 1475.871,
-            "time_over_native": 29.9772
+            "ms": 25473.392,
+            "peak_mib": 1378.281,
+            "time_over_native": 36.9492
           },
           "TLC-4": {
-            "ms": 6800.852,
-            "peak_mib": 1466.734,
-            "time_over_native": 11.8296
+            "ms": 9256.853,
+            "peak_mib": 1476.309,
+            "time_over_native": 13.4271
           }
         }
       },
@@ -237,25 +2311,20 @@
           null
         ],
         "medians": {
-          "Baseline": {
-            "ms": 31.588,
-            "peak_mib": 14.883,
-            "time_over_native": 0.967
-          },
           "Native": {
-            "ms": 32.666,
-            "peak_mib": 14.895,
+            "ms": 37.762,
+            "peak_mib": 14.809,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 970.355,
-            "peak_mib": 270.902,
-            "time_over_native": 29.7051
+            "ms": 1189.822,
+            "peak_mib": 283.328,
+            "time_over_native": 31.5084
           },
           "TLC-4": {
-            "ms": 1191.696,
-            "peak_mib": 292.016,
-            "time_over_native": 36.4809
+            "ms": 1386.041,
+            "peak_mib": 303.402,
+            "time_over_native": 36.7045
           }
         }
       },
@@ -271,25 +2340,20 @@
           null
         ],
         "medians": {
-          "Baseline": {
-            "ms": 52.748,
-            "peak_mib": 20.328,
-            "time_over_native": 1.0244
-          },
           "Native": {
-            "ms": 51.49,
-            "peak_mib": 20.348,
+            "ms": 59.526,
+            "peak_mib": 20.289,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1551.092,
-            "peak_mib": 312.484,
-            "time_over_native": 30.1238
+            "ms": 1890.713,
+            "peak_mib": 304.137,
+            "time_over_native": 31.763
           },
           "TLC-4": {
-            "ms": 1516.64,
-            "peak_mib": 334.52,
-            "time_over_native": 29.4548
+            "ms": 1915.873,
+            "peak_mib": 315.934,
+            "time_over_native": 32.1856
           }
         }
       },
@@ -305,25 +2369,20 @@
           null
         ],
         "medians": {
-          "Baseline": {
-            "ms": 49.251,
-            "peak_mib": 10.004,
-            "time_over_native": 1.0209
-          },
           "Native": {
-            "ms": 48.244,
-            "peak_mib": 10.023,
+            "ms": 58.085,
+            "peak_mib": 9.949,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 4068.661,
-            "peak_mib": 1410.949,
-            "time_over_native": 84.3344
+            "ms": 5698.215,
+            "peak_mib": 1414.848,
+            "time_over_native": 98.1008
           },
           "TLC-4": {
-            "ms": 2352.358,
-            "peak_mib": 1381.246,
-            "time_over_native": 48.7592
+            "ms": 2763.592,
+            "peak_mib": 1383.059,
+            "time_over_native": 47.5782
           }
         }
       },
@@ -339,25 +2398,20 @@
           null
         ],
         "medians": {
-          "Baseline": {
-            "ms": 293.335,
-            "peak_mib": 13.703,
-            "time_over_native": 1.1952
-          },
           "Native": {
-            "ms": 245.42,
-            "peak_mib": 13.566,
+            "ms": 266.05,
+            "peak_mib": 13.465,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 2766.789,
-            "peak_mib": 677.871,
-            "time_over_native": 11.2737
+            "ms": 3090.704,
+            "peak_mib": 668.797,
+            "time_over_native": 11.617
           },
           "TLC-4": {
-            "ms": 1944.622,
-            "peak_mib": 657.219,
-            "time_over_native": 7.9236
+            "ms": 2222.034,
+            "peak_mib": 656.609,
+            "time_over_native": 8.3519
           }
         }
       },
@@ -373,25 +2427,20 @@
           null
         ],
         "medians": {
-          "Baseline": {
-            "ms": 24.019,
-            "peak_mib": 10.375,
-            "time_over_native": 1.0226
-          },
           "Native": {
-            "ms": 23.488,
-            "peak_mib": 10.398,
+            "ms": 24.903,
+            "peak_mib": 10.32,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 834.262,
-            "peak_mib": 193.953,
-            "time_over_native": 35.5182
+            "ms": 904.133,
+            "peak_mib": 195.863,
+            "time_over_native": 36.3062
           },
           "TLC-4": {
-            "ms": 850.216,
-            "peak_mib": 188.566,
-            "time_over_native": 36.1974
+            "ms": 927.972,
+            "peak_mib": 191.152,
+            "time_over_native": 37.2635
           }
         }
       },
@@ -407,25 +2456,20 @@
           null
         ],
         "medians": {
-          "Baseline": {
-            "ms": 76.263,
-            "peak_mib": 10.742,
-            "time_over_native": 1.0052
-          },
           "Native": {
-            "ms": 75.866,
-            "peak_mib": 10.746,
+            "ms": 82.257,
+            "peak_mib": 10.512,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1000.59,
-            "peak_mib": 266.902,
-            "time_over_native": 13.1889
+            "ms": 1326.652,
+            "peak_mib": 273.535,
+            "time_over_native": 16.1281
           },
           "TLC-4": {
-            "ms": 992.02,
-            "peak_mib": 261.418,
-            "time_over_native": 13.076
+            "ms": 1205.126,
+            "peak_mib": 252.02,
+            "time_over_native": 14.6507
           }
         }
       },
@@ -441,25 +2485,20 @@
           6
         ],
         "medians": {
-          "Baseline": {
-            "ms": 62.291,
-            "peak_mib": 11.918,
-            "time_over_native": 1.0273
-          },
           "Native": {
-            "ms": 60.637,
-            "peak_mib": 11.93,
+            "ms": 67.993,
+            "peak_mib": 11.898,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1132.291,
-            "peak_mib": 298.688,
-            "time_over_native": 18.6732
+            "ms": 1235.25,
+            "peak_mib": 310.977,
+            "time_over_native": 18.1674
           },
           "TLC-4": {
-            "ms": 1114.32,
-            "peak_mib": 272.645,
-            "time_over_native": 18.3768
+            "ms": 1273.275,
+            "peak_mib": 277.004,
+            "time_over_native": 18.7266
           }
         }
       },
@@ -476,19 +2515,19 @@
         ],
         "medians": {
           "Native": {
-            "ms": 16.788,
-            "peak_mib": 9.781,
+            "ms": 22.8,
+            "peak_mib": 9.66,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 686.919,
-            "peak_mib": 118.148,
-            "time_over_native": 40.9178
+            "ms": 782.225,
+            "peak_mib": 118.113,
+            "time_over_native": 34.3088
           },
           "TLC-4": {
-            "ms": 700.529,
-            "peak_mib": 125.23,
-            "time_over_native": 41.7284
+            "ms": 770.565,
+            "peak_mib": 127.094,
+            "time_over_native": 33.7974
           }
         }
       },
@@ -505,28 +2544,180 @@
         ],
         "medians": {
           "Native": {
-            "ms": 1425.532,
-            "peak_mib": 15.789,
+            "ms": 1490.616,
+            "peak_mib": 15.699,
             "time_over_native": 1.0
           },
           "TLC-1": {
-            "ms": 1434.225,
-            "peak_mib": 365.953,
-            "time_over_native": 1.0061
+            "ms": 1548.892,
+            "peak_mib": 352.25,
+            "time_over_native": 1.0391
           },
           "TLC-4": {
-            "ms": 1202.23,
-            "peak_mib": 340.254,
-            "time_over_native": 0.8434
+            "ms": 1304.758,
+            "peak_mib": 334.191,
+            "time_over_native": 0.8753
           }
         }
       }
     }
   },
   "upstream": {
+    "industrial": {
+      "sources": {
+        "pingcap": {
+          "repository": "pingcap/tla-plus",
+          "commit": "da5121c0e04e930360ca9a6efd4c84bc8ce2c0b9",
+          "license": "Apache-2.0",
+          "attribution": "pingcap/tla-plus contributors (no separate copyright line in the selected files)",
+          "files": {
+            "DDL/FastAddIndex.tla": {
+              "origin": "upstream",
+              "sha256": "1a9691d8d90565bc2c909aa5f5f0d3caea95769267be625e9cea86bd8d7e6be3"
+            },
+            "DDL/FastAddIndexMergeHistory.cfg": {
+              "origin": "upstream",
+              "sha256": "2f033531043e72d9856c5e84d80c54a8940b9debcb2b405b81707d1780572261"
+            },
+            "DDL/FastAddIndexMergeHistory.tla": {
+              "origin": "upstream",
+              "sha256": "e5722c87790388a4d3a02b019e4cbec1579709239106a8f3f8e28c363fc8f424"
+            },
+            "DDL/FastAddIndexMergeHistoryLegacyWitness.cfg": {
+              "origin": "upstream",
+              "sha256": "7a09eff7fe2721572e990eac12878c2300f4dd28d5f67d2f0d31d0883048ca2d"
+            },
+            "DDL/FastAddIndexRollback.cfg": {
+              "origin": "upstream",
+              "sha256": "28e2b46cd098a625ef76289addf29104e5afbb8fc1840da234d3967f50ffa7fc"
+            },
+            "DDL/FastAddIndexRollback.tla": {
+              "origin": "upstream",
+              "sha256": "c094d1df8c4dc6b279122dd6646bac809de123a96f655bb4a732dcf06d4f8a4c"
+            },
+            "DDL/FastAddIndexRollbackDoubleConversionWitness.cfg": {
+              "origin": "upstream",
+              "sha256": "1bb2950fa60538a74c1a167f6aaf783e1c22e9e52632fe53eead2b86e14539a5"
+            },
+            "DDL/FastAddIndexRollbackLegacyPhaseWitness.cfg": {
+              "origin": "upstream",
+              "sha256": "9406cbdba850bcb5c3499556bbb85ef51f62c0cb4b17a26ae297f05210b0e0e7"
+            },
+            "DDL/FastAddIndexSmoke.cfg": {
+              "origin": "upstream",
+              "sha256": "eab56080f746d9208284603f7a831db8dade16dbe5f31af5ac253e36b8bbc4ef"
+            },
+            "LICENSE": {
+              "origin": "upstream",
+              "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+            },
+            "ResolvedTS/BoundedOneKey.cfg": {
+              "origin": "local",
+              "sha256": "a7c6365414250d8dbe7369e1cd180969cf0b0536d87dd06370dfd4a8aff3568c"
+            },
+            "ResolvedTS/MC.cfg": {
+              "origin": "upstream",
+              "sha256": "3ef88ab834321c4ba7bdce610b0e2a62f30229e3f83a792cb25f29b845afb700"
+            },
+            "ResolvedTS/MC.tla": {
+              "origin": "upstream",
+              "sha256": "dba4e20d92e6d6d50de2d5cf8a85bb2d08770cd3b0119a06c271b9629360547c"
+            },
+            "ResolvedTS/ResolvedTS.tla": {
+              "origin": "upstream",
+              "sha256": "b3ee306e6d0ebcf9c167af691952aafa15c42b0bcad81cd238fb65607f3aacc8"
+            }
+          }
+        },
+        "kafka": {
+          "repository": "vanlightly/kafka-tlaplus",
+          "commit": "3950008779f5fcc2b35669de2507238422cfeed0",
+          "license": "MIT",
+          "attribution": "Copyright (c) 2022 Jack Vanlightly",
+          "files": {
+            "groupprotocol/consumergroup/BoundedLive.cfg": {
+              "origin": "local",
+              "sha256": "1f3809bd7cc3261d36de32b352c863a217b18e0f0d8eb6c904568991d8f31b63"
+            },
+            "groupprotocol/consumergroup/BoundedOffload.cfg": {
+              "origin": "local",
+              "sha256": "450dac4866f757a246b9aa116f3ac1ee6f1ef2975faee20e3e1a8483668008b9"
+            },
+            "groupprotocol/consumergroup/BoundedPair.cfg": {
+              "origin": "local",
+              "sha256": "695df3e09e111cbd324e4859711e99a338e2e36408f741abb1f4a63b77d0ed1a"
+            },
+            "groupprotocol/consumergroup/consumer_group_protocol.tla": {
+              "origin": "upstream",
+              "sha256": "f92da0dd36473b9f830dbf3a172bc97deb43e39c491dbb48de6d4008ba6341f0"
+            },
+            "LICENSE": {
+              "origin": "upstream",
+              "sha256": "b19eed37047d46b1e3316a9985809dbd4de86a06fc1dc6f8a9ab8d67057db0a7"
+            }
+          }
+        },
+        "bookkeeper": {
+          "repository": "vanlightly/bookkeeper-tlaplus",
+          "commit": "fe199dc717b5723f5308aca74eda6ab3b03917e5",
+          "license": "MIT",
+          "attribution": "Copyright (c) 2021 Jack Vanlightly",
+          "files": {
+            "LedgerChaining.cfg": {
+              "origin": "upstream",
+              "sha256": "ece5d33e6d351f4760667f8a88e85fc2ff0780f381132be2d6d5c8090dc9268a"
+            },
+            "LedgerChaining.tla": {
+              "origin": "upstream",
+              "sha256": "8369cb72363bc83b6bd66a71a2915584d079264e23193fb73e54cbc51d7c60fc"
+            },
+            "LICENSE": {
+              "origin": "upstream",
+              "sha256": "fcd39437b68b60a05b23abdecafb78bdb58f99fac5c29eae0128b0bba016a1d3"
+            }
+          }
+        },
+        "cosmos": {
+          "repository": "Azure/azure-cosmos-tla",
+          "commit": "a8357c9c0a8d0ed710c68a64bc3a9ed0dc860a8a",
+          "license": "MIT",
+          "attribution": "Copyright (c) Microsoft Corporation. All rights reserved.",
+          "files": {
+            "LICENSE": {
+              "origin": "upstream",
+              "sha256": "27ebda9d51f0a56b7e281ccd8230a27236dcb51c05f64b07869ecf6e965d68b0"
+            },
+            "scenario1/BoundedEventual.cfg": {
+              "origin": "local",
+              "sha256": "09d50f84a785e7e974308ec32aeffe8f402863bcc099d9e096ebb6c85c480822"
+            },
+            "scenario1/BoundedSession.cfg": {
+              "origin": "local",
+              "sha256": "31683fdce2a3668c758d24195a788fee851938fb302b2dff65fa9c18a81113d4"
+            },
+            "scenario1/BoundedStrong.cfg": {
+              "origin": "local",
+              "sha256": "3105e37da289e5ebff81d628094768b0cca2a9729465f6b12d8f6f5c0c43d788"
+            },
+            "scenario1/swscop.tla": {
+              "origin": "upstream",
+              "sha256": "5ab6a5c97e5e826b29d87ab090660bbfe05369855baf56dbe74bad8eb7c71584"
+            }
+          }
+        }
+      },
+      "counts": {
+        "upstream.tla": 8,
+        "upstream.cfg": 8,
+        "upstream.license": 4,
+        "local.cfg": 7
+      },
+      "readme_sha256": "5f57fa5be8310c9bc1888407bd31a28db4746d01293f8b68af51a5657993a64c",
+      "manifest_sha256": "ae09a0cedc2965335a70d7449273f1c68e14e129e3c754d9d53da61e130ffdbf"
+    },
     "revision": "efba04f0a2b0bafea3959d7564c0a3d4019b1cea",
     "archive_sha256": "d201a8906da5f5940ecc71e4308073c4537bc221465a1f3cfbf271469896c80d",
-    "inputs_sha256": "81748770d9c9c855220caa700941cce2c0cb6c61e2bcfdb1c3d2ba83a4c4956b",
+    "inputs_sha256": "ef6216c78efb1599c16e3ddc03b4c62b41db337204f436e27bdd564d78dc8048",
     "counts": {
       "total_tla": 230,
       "library_files": 11,
@@ -578,12 +2769,12 @@
       ]
     },
     "notices": {
-      "NOTICE": "9042ec78cb95b9d704b7f55239c1d0e39e4472a8ea2d6ac8adb27317f6e132f2",
-      "docs/NOTICE": "9042ec78cb95b9d704b7f55239c1d0e39e4472a8ea2d6ac8adb27317f6e132f2",
-      "THIRD_PARTY_NOTICES.md": "6feacecdbe2fe52071938062535c919496169f55d785ecfe4dfe46b782a0926b"
+      "NOTICE": "9f1fc6e38944673135a02530e996de67c62e33f5411aa7fd753e6bceda72302a",
+      "docs/NOTICE": "9f1fc6e38944673135a02530e996de67c62e33f5411aa7fd753e6bceda72302a",
+      "THIRD_PARTY_NOTICES.md": "7e5cea201b3880a5d8a4762c34d88f8a321f61f9f359c223a93862b4b5166027"
     }
   },
-  "branch": "wave3/t20-real-protocols-and-receipts",
-  "commit": "7acb0c1ddf1c3d3a6db36f365ee4e9004ff14183",
-  "generated_at": "2026-12-27T19:51:05+00:00"
+  "branch": "wave4/t21-industrial-specs",
+  "commit": "5e941ade23a0ade24e96a80833dcebfaab4d15a1",
+  "generated_at": "2026-12-28T04:55:59+00:00"
 }
