@@ -1,6 +1,6 @@
 name = "Sam-Hui-dot/moon-tla"
 
-version = "0.10.1"
+version = "0.11.0"
 
 license = "Apache-2.0"
 

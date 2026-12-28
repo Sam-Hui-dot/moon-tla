@@ -4,7 +4,7 @@
 
 [仓库脚本](demo/make_demo_gif.py)驱动真实的本地 Studio 构建自动录制，展示 Raft 双重投票、两把锁的死锁守卫、源码跳转和 ITF 回放。
 
-**[T20 评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.10.1 published on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.10.1 发版回执](docs/release-verification.json)
+**[T20 评审导览 · 3 分钟核验 / Judging guide](docs/JUDGING.md)** · v0.11.0 published on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.11.0 发版回执](docs/release-verification.json)
 
 ## 评审 30 秒快速上手
 
@@ -52,7 +52,7 @@ Try **[Simulate] Two-Phase Commit (24 RMs, Early Commit)** in Studio. The preset
 
 五个新入口共 10 组对拍，9 组还比较完整图。`APspanning` 将孤立节点加入三节点路径后，`Termination` 在第 9 步停顿。恢复连通后通过。`EnvironmentController` 在 `d0=0`、`PHI=0` 时初态死锁，仅将 `PHI` 改为 1 后，4,848 个状态通过。`TLCSailfish1` 在一名拜占庭节点参与的三轮 DAG 中验证一致性，另用 `Falsy1` 找到 7 状态完成路径。`LockHS` 用历史变量和停顿变量精化两种锁，`kvstore` 检查 B 树目录中的抽象键值接口。
 
-核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async@0.22.4`。T20 是开发分支，已发布的 0.10.1 和发版回执仍对应 T18。搜索采用单线程内存图和 64 位整数，时序量化 `\AA`、`\EE` 仅能解析。有限配置的通过结论只适用于表中边界。
+核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async@0.22.4`。Mooncakes 0.11.0 已涵盖 T19–T20。搜索采用单线程内存图和 64 位整数，时序量化 `\AA`、`\EE` 仅能解析。有限配置的通过结论只适用于表中边界。
 
 [验真回执](docs/verification-receipt.json)记录源码提交、工具版本、上游版本、对拍结果和实测中位数。准备 Python 3.11+、MoonBit、Native 编译器、JDK 17 和[固定 ZIP](demo/specs/upstream/README.md)。在干净检出目录依次运行，基准期间停止其他验证进程。
 
@@ -92,7 +92,7 @@ T20 在九项上快于两种 TLC 设置。EnvironmentController.Immediate 上，
 
 ## T19 活性性能实测
 
-T19 分支在 8 项负载上的耗时和峰值工作集均低于 T16 与单 worker Java TLC v1.7.4。GermanData 从 1,325.1 ms 降至 389.2 ms，约合每个唯一态 67.3 µs，相对 T16 和 TLC 分别提速 3.40× 和 8.72×。SimpleAllocator 从 106.0 ms 降至 61.2 ms。发布版本仍为 `0.10.1`。
+T19 分支在 8 项负载上的耗时和峰值工作集均低于 T16 与单 worker Java TLC v1.7.4。GermanData 从 1,325.1 ms 降至 389.2 ms，约合每个唯一态 67.3 µs，相对 T16 和 TLC 分别提速 3.40× 和 8.72×。SimpleAllocator 从 106.0 ms 降至 61.2 ms。T19 测量时的发布版本为 `0.10.1`。
 
 T16 取 `aed3805`，与 T19 分别构建 native release。同机串行运行 5 轮，每轮轮换三端起始顺序，合计 120 个冷进程。表中分别取含启动时间的墙钟毫秒和 Windows 峰值工作集 MiB 的中位数，末两列按未舍入耗时计算。每次均校验判定、唯一态、生成态、深度和回环。末行的 `6@6` 表示 6 个见证状态，在第 6 个状态停顿。
 
@@ -437,11 +437,11 @@ See [docs/conformance.md](docs/conformance.md) for the complete TLC semantic con
 
 ## Library Usage (MoonBit)
 
-Version 0.10.1 is available on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla). The [0.10.1 发版回执](docs/release-verification.json) records the ZIP checksum and test results for all four targets. Run `moon add Sam-Hui-dot/moon-tla@0.10.1` or add the following import to `moon.mod`.
+Version 0.11.0 is available on [Mooncakes](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla). The [0.11.0 发版回执](docs/release-verification.json) records the ZIP checksum and test results for all four targets. Run `moon add Sam-Hui-dot/moon-tla@0.11.0` or add the following import to `moon.mod`.
 
 ```moonbit
 import {
-  "Sam-Hui-dot/moon-tla@0.10.1",
+  "Sam-Hui-dot/moon-tla@0.11.0",
 }
 ```
 
@@ -497,7 +497,7 @@ if (sample.ok) {
 
 Omit `checkDeadlock` to respect the configuration. The API also accepts `max_depth` and `check_deadlock`. The result includes the verdict, trace and optional coverage. The response carries `diagnosis`, `trace_svg`, `trace_itf` (JSON string), text and Markdown reports. With `pluscal: true` it includes the translated source and maps coverage back to labels. Sampling produces a timeline without constructing a state-space graph.
 
-Version 0.10.1 includes the T12–T18 verification work, including the [T17 liveness, fairness and counterexample-loop matrix](docs/conformance.md#t17) and [T18 local/parameterized module instances & built-in operator arguments](docs/conformance.md#t18). From the repository root, build the CLI below or run `moon run --target native cmd/main -- simulate ...`. The Node.js CLI uses `process.getBuiltinModule` (tested on Node 24). Both WebAssembly targets use MoonBit's runner.
+Version 0.11.0 includes the T12–T20 verification work, including the [T17 liveness, fairness and counterexample-loop matrix](docs/conformance.md#t17) and [T18 local/parameterized module instances & built-in operator arguments](docs/conformance.md#t18). From the repository root, build the CLI below or run `moon run --target native cmd/main -- simulate ...`. The Node.js CLI uses `process.getBuiltinModule` (tested on Node 24). Both WebAssembly targets use MoonBit's runner.
 
 ```bash
 moon-tla simulate demo/specs/TwoPhaseBuggy.tla --cfg demo/specs/TwoPhaseBuggyLarge.cfg \

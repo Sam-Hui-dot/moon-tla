@@ -1,6 +1,6 @@
 # `moon-tla` 与官方 Java TLC `v1.7.4` 语义对齐矩阵
 
-本文记录 `moon-tla` T20 开发分支（发布基线 0.10.1，含 T18）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[T20 评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
+本文记录 `moon-tla` 0.11.0（涵盖 T19–T20）对 TLA+ 语言子集、TLC `.cfg` 配置、对称性约简与时序活性检测的覆盖范围。[T20 评审导览](JUDGING.md) · [上游逐项结果](../README.md#official-java-tlc-v174-differential-oracle)
 
 **660/660 = 599 TLA+ + 61 PlusCal**，其中 296 组 TLA+ 完整状态图匹配。654 组（595 组 TLA+、59 组 PlusCal）搜索计数和见证指标完全一致。另 6 组反例的判定一致，允许有效回环或首次安全违例前的搜索前缀不同，范围限定在 [对拍脚本](../demo/verify_tlc.py) 的 `ALLOWED_DIFFERENCES`。分阶段记录按当时的样本范围统计。
 
@@ -516,7 +516,7 @@ T11 新增的 16 组均严格匹配，其中 10 组 TLA+ 精化配置全部通�
 <a id="t19"></a>
 ## T19 活性性能实测
 
-T19 分支在 8 项负载上的耗时和峰值工作集均低于 T16 与单 worker Java TLC v1.7.4。GermanData 从 1,325.1 ms 降至 389.2 ms，约合每个唯一态 67.3 µs，相对 T16 和 TLC 分别提速 3.40× 和 8.72×。SimpleAllocator 从 106.0 ms 降至 61.2 ms。发布版本仍为 `0.10.1`。
+T19 分支在 8 项负载上的耗时和峰值工作集均低于 T16 与单 worker Java TLC v1.7.4。GermanData 从 1,325.1 ms 降至 389.2 ms，约合每个唯一态 67.3 µs，相对 T16 和 TLC 分别提速 3.40× 和 8.72×。SimpleAllocator 从 106.0 ms 降至 61.2 ms。T19 测量时的发布版本为 `0.10.1`。
 
 T16 取 `aed3805`，与 T19 分别构建 native release。同机串行运行 5 轮，每轮轮换三端起始顺序，合计 120 个冷进程。表中分别取含启动时间的墙钟毫秒和 Windows 峰值工作集 MiB 的中位数，末两列按未舍入耗时计算。每次均校验判定、唯一态、生成态、深度和回环。末行的 `6@6` 表示 6 个见证状态，在第 6 个状态停顿。
 
@@ -668,7 +668,7 @@ python demo/benchmark_liveness.py --baseline-bin $env:T16_BIN --moon-bin _build/
 <a id="t20"></a>
 ## T20 真实协议、反例与机器回执
 
-核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async@0.22.4`。T20 是开发分支，已发布的 0.10.1 和发版回执仍对应 T18。搜索采用单线程内存图和 64 位整数，时序量化 `\AA`、`\EE` 仅能解析。有限配置的通过结论只适用于表中边界。
+核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async@0.22.4`。Mooncakes 0.11.0 已涵盖 T19–T20。搜索采用单线程内存图和 64 位整数，时序量化 `\AA`、`\EE` 仅能解析。有限配置的通过结论只适用于表中边界。
 
 ### 新增对拍
 

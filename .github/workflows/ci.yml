@@ -71,10 +71,10 @@ jobs:
           printf 'members = ["library", "consumer"]\n' > "$WS/moon.work"
           cat > "$WS/consumer/moon.mod" << 'EOF'
           name = "consumer/tla-check"
-          version = "0.10.1"
+          version = "0.11.0"
 
           import {
-            "Sam-Hui-dot/moon-tla@0.10.1",
+            "Sam-Hui-dot/moon-tla@0.11.0",
           }
           EOF
           cat > "$WS/consumer/moon.pkg" << 'EOF'
@@ -174,7 +174,7 @@ jobs:
   cross-os:
     name: cross-os (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

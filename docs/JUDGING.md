@@ -1,6 +1,6 @@
 # moon-tla · T20 评审导览
 
-**T20 分支 660/660 = 599 TLA+ + 61 PlusCal**，其中 296 组 TLA+ 完整状态图匹配。当前已发布版本为 0.10.1（含 [T18 局部/带参模块实例与内置运算符实参](conformance.md#t18) 及 [T16 精确对称约简、安全性 BFS 加速与死锁守卫诊断](conformance.md#t16)）。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
+**T20 660/660 = 599 TLA+ + 61 PlusCal**，其中 296 组 TLA+ 完整状态图匹配。当前已发布版本为 0.11.0（涵盖 T19–T20、[T18 局部/带参模块实例与内置运算符实参](conformance.md#t18) 及 [T16 精确对称约简、安全性 BFS 加速与死锁守卫诊断](conformance.md#t16)）。[GitHub Actions CI](https://github.com/Sam-Hui-dot/moon-tla/actions/workflows/ci.yml) · [GitHub Pages Studio](https://sam-hui-dot.github.io/moon-tla/)
 
 ## 验证闭环实录：Oracle / 回归实际拦截的代表性缺陷
 
@@ -102,7 +102,7 @@ T15 列沿用同机提交 `c8113f9` 的历史中位数，T16 与 Java TLC 为本
 
 五个新入口共 10 组对拍，9 组还比较完整图。`APspanning` 将孤立节点加入三节点路径后，`Termination` 在第 9 步停顿。恢复连通后通过。`EnvironmentController` 在 `d0=0`、`PHI=0` 时初态死锁，仅将 `PHI` 改为 1 后，4,848 个状态通过。`TLCSailfish1` 在一名拜占庭节点参与的三轮 DAG 中验证一致性，另用 `Falsy1` 找到 7 状态完成路径。`LockHS` 用历史变量和停顿变量精化两种锁，`kvstore` 检查 B 树目录中的抽象键值接口。
 
-核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async@0.22.4`。T20 是开发分支，已发布的 0.10.1 和发版回执仍对应 T18。搜索采用单线程内存图和 64 位整数，时序量化 `\AA`、`\EE` 仅能解析。有限配置的通过结论只适用于表中边界。
+核心库仅依赖 `moonbitlang/core`，CLI 工具使用官方 `moonbitlang/async@0.22.4`。Mooncakes 0.11.0 已涵盖 T19–T20。搜索采用单线程内存图和 64 位整数，时序量化 `\AA`、`\EE` 仅能解析。有限配置的通过结论只适用于表中边界。
 
 [验真回执](verification-receipt.json)记录源码提交、工具版本、上游版本、对拍结果和实测中位数。准备 Python 3.11+、MoonBit、Native 编译器、JDK 17 和[固定 ZIP](../demo/specs/upstream/README.md)。在干净检出目录依次运行，基准期间停止其他验证进程。
 
@@ -142,7 +142,7 @@ T20 在九项上快于两种 TLC 设置。EnvironmentController.Immediate 上，
 
 ## T19 活性性能实测
 
-T19 分支在 8 项负载上的耗时和峰值工作集均低于 T16 与单 worker Java TLC v1.7.4。GermanData 从 1,325.1 ms 降至 389.2 ms，约合每个唯一态 67.3 µs，相对 T16 和 TLC 分别提速 3.40× 和 8.72×。SimpleAllocator 从 106.0 ms 降至 61.2 ms。发布版本仍为 `0.10.1`。
+T19 分支在 8 项负载上的耗时和峰值工作集均低于 T16 与单 worker Java TLC v1.7.4。GermanData 从 1,325.1 ms 降至 389.2 ms，约合每个唯一态 67.3 µs，相对 T16 和 TLC 分别提速 3.40× 和 8.72×。SimpleAllocator 从 106.0 ms 降至 61.2 ms。T19 测量时的发布版本为 `0.10.1`。
 
 T16 取 `aed3805`，与 T19 分别构建 native release。同机串行运行 5 轮，每轮轮换三端起始顺序，合计 120 个冷进程。表中分别取含启动时间的墙钟毫秒和 Windows 峰值工作集 MiB 的中位数，末两列按未舍入耗时计算。每次均校验判定、唯一态、生成态、深度和回环。末行的 `6@6` 表示 6 个见证状态，在第 6 个状态停顿。
 
@@ -205,4 +205,4 @@ python3 demo/benchmark_liveness.py
 
 **边界**　单线程内存搜索面向有限可枚举模型，采用 64 位整数并假定状态指纹无碰撞。未覆盖时序量化 `\AA`、`\EE`、一般证明检查和官方翻译器全部选项。ITF 回放只验证给定执行的安全语义。详见[支持范围与非目标](conformance.md#2-当前边界)和 [ENABLED 无法判定的情形](conformance.md#enabled-的边界)。
 
-**包与合规**　[Mooncakes 已发布版本](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.10.1 发版回执](release-verification.json) · [0.10.1 模块清单](../moon.mod) · [LICENSE](../LICENSE) · [NOTICE](../NOTICE) · [Studio LICENSE](LICENSE) · [Studio NOTICE](NOTICE) · [第三方声明](../THIRD_PARTY_NOTICES.md) · [示例许可](../demo/specs/LICENSE)
+**包与合规**　[Mooncakes 已发布版本](https://mooncakes.io/docs/Sam-Hui-dot/moon-tla) · [0.11.0 发版回执](release-verification.json) · [0.11.0 模块清单](../moon.mod) · [LICENSE](../LICENSE) · [NOTICE](../NOTICE) · [Studio LICENSE](LICENSE) · [Studio NOTICE](NOTICE) · [第三方声明](../THIRD_PARTY_NOTICES.md) · [示例许可](../demo/specs/LICENSE)
