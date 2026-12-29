@@ -401,6 +401,9 @@ fn compile_search_predicate(
 
 ///|
 fn search_constant(ctx : EvalCtx, name : String) -> TlaVal? {
+  if is_reserved_value(name) {
+    return Some(Tuple([]))
+  }
   match ctx.locals.get(name) {
     Some(_) as value => value
     None => ctx.consts.get(name)
@@ -459,17 +462,17 @@ fn search_membership(
   match expr {
     Ident(name) if ctx.named_set_body(name) is Some(body) =>
       search_membership({ ..ctx, depth: ctx.depth + 1, }, body, budget)
-    BuiltinSet("Nat") if !ctx.defs.contains("Nat") &&
-      !ctx.consts.contains("Nat") => Some(v => v is Int(n) && n >= 0L)
-    Call("Seq", [inner]) if !ctx.defs.contains("Seq") => {
+    BuiltinSet("Nat") if ctx.builtin_set_available("Nat") =>
+      Some(v => v is Int(n) && n >= 0L)
+    Call("Seq", [inner]) if ctx.builtin_set_available("Seq") => {
       guard search_membership(ctx, inner, budget) is Some(accepts) else {
         return None
       }
       Some(v => v is Tuple(items) && items.all(accepts))
     }
     SetEnum([Unary(Neg, IntLit(n))]) => Some(v => v is Int(k) && k == -n)
-    BuiltinSet("BOOLEAN") if !ctx.defs.contains("BOOLEAN") &&
-      !ctx.consts.contains("BOOLEAN") => Some(v => v is Bool(_))
+    BuiltinSet("BOOLEAN") if ctx.builtin_set_available("BOOLEAN") =>
+      Some(v => v is Bool(_))
     FuncSet(dom, cod) => {
       guard static_set(ctx, dom) is Some(keys) &&
         search_membership(ctx, cod, budget) is Some(accepts) else {

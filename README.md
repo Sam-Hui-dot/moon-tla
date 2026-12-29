@@ -302,7 +302,9 @@ The PlusCal oracle removes each vendored translation, reruns official `pcal.tran
 
 The separate [hot graph check](demo/verify_hot_graphs.py) compares SimpleRegular P7 and ten paired graphs against TLC. It enumerates permutations independently for symmetry runs. Five paired safety workloads use the same specification and change only the SYMMETRY directive. [Reduction limits](docs/conformance.md#t14) · [Measurements](#performance-and-peak-memory)
 
-The [diagnostic replay](demo/verify_diagnostics.py) found one warning across 582 successful upstream checks. In [Faulty(i), lines 54–55](demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L54-L55), the V1 branch writes `nSnt0F'` twice and leaves `nSnt1F'` unassigned. The warning at `Next` disappears when only that target is corrected in a temporary copy. The fault-free configuration cannot execute this branch.
+The [diagnostic replay](demo/verify_diagnostics.py) found one `unassigned-prime` warning from `moon-tla lint` across 582 successful upstream checks. In [cf1s_folklore.tla, Faulty(i), lines 54–55](demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L54-L55), the V1 branch writes `nSnt0F'` twice and leaves `nSnt1F'` unassigned. The warning at `Next` disappears when only that target is corrected in a temporary copy. The fault-free configuration cannot execute this branch.
+
+The incorrect assignment on line 54 caused Java TLC to silently explore 563,612 fewer states at the default `F = 1` and exit with code 75 at `F = 2`. The maintainer and original author confirmed the report in [tlaplus/Examples#259](https://github.com/tlaplus/Examples/issues/259), and the fix was merged into `master` in [PR #260](https://github.com/tlaplus/Examples/pull/260).
 
 ## ITF trace export and replay
 

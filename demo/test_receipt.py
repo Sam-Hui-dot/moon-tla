@@ -211,6 +211,10 @@ class ReceiptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "medians differ"):
             receipt.verify_industrial_record(record, env)
 
+    def test_industrial_manifest_accepts_checked_in_sources(self):
+        audit = receipt.audit_upstream
+        audit.check_industrial_manifest(receipt.load(audit.INDUSTRIAL_MANIFEST))
+
     def test_industrial_rejects_pin_license_attribution_and_file_hash_tampering(self):
         audit = receipt.audit_upstream
         originals = receipt.load(audit.INDUSTRIAL_MANIFEST)

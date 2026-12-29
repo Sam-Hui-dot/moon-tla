@@ -106,7 +106,9 @@ def main():
     (OUT_DIR / "diagnostics-results.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
     industrial = [row for row in rows if row["name"] in INDUSTRIAL]
     assert {r["name"] for r in industrial} == INDUSTRIAL.keys()
+    assert len(industrial) == 16
     for row in industrial:
+        assert row["diagnostics"] == [], row
         assert row["verdict"] == INDUSTRIAL[row["name"]][0], row
     # Also lint the archived two-key configuration and its library directly.
     root = INDUSTRIAL_DIR / "pingcap/ResolvedTS"

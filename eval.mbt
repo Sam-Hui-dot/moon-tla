@@ -773,6 +773,15 @@ fn visit_bound_contexts(
 }
 
 ///|
+fn EvalCtx::builtin_set_available(self : EvalCtx, name : String) -> Bool {
+  !self.locals.contains(name) &&
+  !self.local_ops.contains(name) &&
+  !self.consts.contains(name) &&
+  !self.var_index.contains(name) &&
+  !self.defs.contains(name)
+}
+
+///|
 /// Follow the same value and operator shadowing order as eval_expr.
 fn EvalCtx::named_set_body(self : EvalCtx, name : String) -> Expr? {
   if self.locals.contains(name) {
@@ -807,13 +816,13 @@ fn symbolic_subset_rhs(ctx : EvalCtx, rhs : Expr) -> Bool {
     }
   }
   match expr {
-    BuiltinSet(name) => !ctx.defs.contains(name) && !ctx.consts.contains(name)
+    BuiltinSet(name) => ctx.builtin_set_available(name)
     SetFilter(_, _, _)
     | FuncSet(_, _)
     | RecordSet(_)
     | Unary(Subset | Union, _)
     | Bin(Range | SetUnion | SetInter | SetDiff | Cross, _, _) => true
-    Call("Seq", args) => args.length() == 1 && !ctx.defs.contains("Seq")
+    Call("Seq", args) => args.length() == 1 && ctx.builtin_set_available("Seq")
     _ => false
   }
 }
@@ -833,7 +842,7 @@ fn eval_membership(
     return eval_membership({ ..ctx, depth: ctx.depth + 1, }, val, body)
   }
   match set_expr {
-    BuiltinSet(name) if ctx.defs.contains(name) || ctx.consts.contains(name) =>
+    BuiltinSet(name) if !ctx.builtin_set_available(name) =>
       set_contains(expect_set(eval_expr(ctx, Ident(name)), name), val)
     BuiltinSet("BOOLEAN") =>
       match val {
@@ -962,7 +971,7 @@ fn eval_membership(
         _ => false
       }
     }
-    Call("Seq", args) if args.length() == 1 && !ctx.defs.contains("Seq") =>
+    Call("Seq", args) if args.length() == 1 && ctx.builtin_set_available("Seq") =>
       match val {
         Tuple(items) => {
           for item in items {
@@ -1174,9 +1183,10 @@ fn eval_builtin_call(
     }
     "IsFiniteSet" if args.length() == 1 =>
       match args[0] {
-        BuiltinSet("Nat" | "Int" | "STRING" as name) if !ctx.defs.contains(name) =>
-          Some(Bool(false))
-        Call("Seq", [domain]) if !ctx.defs.contains("Seq") =>
+        BuiltinSet("Nat" | "Int" | "STRING" as name) if ctx.builtin_set_available(
+            name,
+          ) => Some(Bool(false))
+        Call("Seq", [domain]) if ctx.builtin_set_available("Seq") =>
           Some(Bool(expect_set(eval_expr(ctx, domain), "Seq").is_empty()))
         _ => {
           let _ = expect_set(eval_expr(ctx, args[0]), "IsFiniteSet")
@@ -1570,7 +1580,7 @@ fn eval_expr(ctx : EvalCtx, expr : Expr) -> TlaVal raise TlaError {
           raise EvalError(
             "cannot evaluate unbounded CHOOSE (assign its definition in .cfg)",
           )
-        _ if ctx.defs.contains(name) => eval_expr(ctx, Ident(name))
+        _ if !ctx.builtin_set_available(name) => eval_expr(ctx, Ident(name))
         "BOOLEAN" => make_set([Bool(false), Bool(true)])
         _ =>
           raise EvalError(

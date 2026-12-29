@@ -70,6 +70,8 @@
 
 诊断回放中，582 组上游成功检查只有一条 `unassigned-prime`，其余 581 组无诊断。[cf1s_folklore.tla 第 54–55 行](../demo/specs/upstream/cf1s_folklore/cf1s_folklore.tla#L53-L55)有真实拼写缺陷。第 54 行 `IF pc[i] = "V1" THEN nSnt0F' = nSnt1F + 1` 应写入 `nSnt1F'`，第 55 行 `UNCHANGED` 也未覆盖它。Linter 在第 96 行 `Next` 报告漏赋。`ThreeCorrect` 的 `F = 0` 使该动作不可达。[验证脚本](../demo/verify_diagnostics.py)只在临时副本改正左值，警告随之消失。原件保持不变，本轮观察到 0 条误报。
 
+`moon-tla lint` 的 `unassigned-prime` 诊断定位到 `tlaplus/Examples` 中 `Faulty(i)` 第 54 行的赋值错误，默认 `F = 1` 时 Java TLC 少探索了 563,612 个状态且未报错，`F = 2` 时以退出码 75 终止。维护者和原作者在 [#259](https://github.com/tlaplus/Examples/issues/259) 确认了该问题，修复已通过 [#260](https://github.com/tlaplus/Examples/pull/260) 合入 `master`。
+
 ### T13 · 在 Studio 复现 24 个资源管理器的违例
 
 选择 **[Simulate] Two-Phase Commit (24 RMs, Early Commit)**，预设会自动用 50 条轨迹、深度 64、seed 42 运行。点击 **Root** 跳到高亮的 `TMCommit`，展开查看变量变化。**Action Coverage** 展示采到的动作，**Replay trace** 直接用当前规约验真，**Download ITF** 可保存这条反例。回放在索引 17 报告 `TCConsistent` 失败。修改参数后按 **Ctrl+Enter** 重跑，`SAMPLED` 只表示采样内未见违例。
